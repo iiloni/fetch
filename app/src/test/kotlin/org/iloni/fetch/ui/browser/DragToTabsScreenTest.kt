@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -34,6 +35,7 @@ import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.FloatingTab
 import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.browser.SplitPair
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
@@ -51,8 +53,10 @@ import org.iloni.fetch.ui.bar.BAR_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.bar.MINI_PILL_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
+import org.iloni.fetch.ui.floating.FLOATING_ROW_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.tabs.DropTarget
 import org.iloni.fetch.ui.tabs.TAB_CARD_TAG
 import org.iloni.fetch.ui.tabs.TAB_DROP_FLOAT_TAG
 import org.iloni.fetch.ui.tabs.TAB_DROP_NAME_TAG
@@ -61,6 +65,7 @@ import org.iloni.fetch.ui.tabs.TAB_NEW_TAG
 import org.iloni.fetch.ui.tabs.TAB_PICK_BAR_TAG
 import org.iloni.fetch.ui.tabs.TAB_PICK_PAGE_TAG
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
+import org.iloni.fetch.ui.tabs.sideTargetTag
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -548,10 +553,6 @@ class DragToTabsScreenTest {
     @Config(qualifiers = "w914dp-h411dp")
     fun onItsSideAPhoneOffersNoHalf() = assertNoHalf(WindowGeometry(widthDp = 914f, heightDp = 411f), up = 300)
 
-    @Test
-    @Config(qualifiers = "w1280dp-h800dp")
-    fun norDoesALargeScreen() = assertNoHalf(TABLET, up = 600)
-
     private fun assertNoHalf(
         geometry: WindowGeometry,
         up: Int,
@@ -647,6 +648,162 @@ class DragToTabsScreenTest {
         assertFalse(exists(TAB_DROP_FLOAT_TAG))
         letGo()
         assertNull(controller.tabs.value.floating)
+    }
+
+    // At the sides of a large screen
+
+    /** Up from the strip to [x] and [y], as shares of the screen, the finger staying there. */
+    private fun carryTo(
+        x: Float,
+        y: Float,
+    ) {
+        node(TAB_STRIP_TAG).performTouchInput {
+            down(center)
+            repeat(10) { moveBy(Offset(0f, -12.dp.toPx()), delayMillis = 40) }
+        }
+        moveOnTo(x, y)
+    }
+
+    private fun moveOnTo(
+        x: Float,
+        y: Float,
+    ) {
+        compose.waitForIdle()
+        val strip = node(TAB_STRIP_TAG).fetchSemanticsNode().boundsInRoot
+        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        node(TAB_STRIP_TAG).performTouchInput {
+            val from = currentPosition()!!
+            val way = Offset(root.width * x, root.height * y) - strip.topLeft - from
+            repeat(12) { moveBy(way / 12f, delayMillis = 100) }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun bounds(tag: String) = node(tag).fetchSemanticsNode().boundsInRoot
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun aLargeScreenHasPanesAndWindowsAtItsSides() {
+        show(geometry = TABLET)
+        val ids = threeTabs()
+        carryTo(0.5f, 0.75f)
+        assertFalse("not of an ordinary swipe", exists(sideTargetTag(DropTarget.SplitLeft)))
+        moveOnTo(0.5f, 0.45f)
+        for (target in DropTarget.entries.filter { it.side != null }) {
+            assertTrue(
+                "$target",
+                exists(sideTargetTag(target)),
+            )
+        }
+        played.clear()
+        moveOnTo(0.2f, 0.2f)
+        assertEquals("told once", 1, played.size)
+        assertTrue(bounds(sideTargetTag(DropTarget.SplitLeft)).right <= 640f)
+        moveOnTo(0.02f, 0.45f)
+        assertEquals("the window is another", 2, played.size)
+        assertTrue(bounds(sideTargetTag(DropTarget.FloatLeft)).width in 350f..430f)
+        moveOnTo(0.5f, 0.45f)
+        assertEquals("over the pane, and off it", 4, played.size)
+        letGo(TAB_STRIP_TAG)
+        assertTrue("in the middle it is all tabs", exists(TAB_SWITCHER_TAG))
+        assertEquals(ids[1], activeTab)
+        assertNull(controller.tabs.value.split)
+        assertNull(controller.tabs.value.floating)
+    }
+
+    private fun assertPaneAt(
+        x: Float,
+        slot: SplitSlot,
+    ) {
+        show(geometry = TABLET)
+        val ids = threeTabs()
+        carryTo(x, 0.2f)
+        letGo(TAB_STRIP_TAG)
+        val pair = controller.tabs.value.split
+        assertEquals("the page has the side it was let go at", slot, pair?.slotOf(ids[1]))
+        assertEquals("beside the tab shown last", ids[2], pair?.other(ids[1]))
+        assertEquals("and keeps the focus", ids[1], activeTab)
+        assertFalse(exists(TAB_SWITCHER_TAG))
+        assertFalse(exists(TAB_PICK_BAR_TAG))
+        assertNull(hero())
+        assertTrue("nothing loads again", pages.all { it.reloads == 0 && it.loadedUrls.size == 1 })
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun letGoAtTheLeftItHasTheLeftPane() = assertPaneAt(0.15f, SplitSlot.First)
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun letGoAtTheRightItHasTheRightPane() = assertPaneAt(0.85f, SplitSlot.Second)
+
+    private fun assertWindowAt(
+        x: Float,
+        side: ScreenSide,
+    ) {
+        show(geometry = TABLET)
+        val ids = threeTabs()
+        carryTo(x, 0.45f)
+        letGo(TAB_STRIP_TAG)
+        assertEquals(FloatingTab(ids[1], side, hasFocus = true), controller.tabs.value.floating)
+        assertEquals("over the tab shown last", ids[2], controller.tabs.value.stageTabId)
+        assertTrue(exists(FLOATING_ROW_TAG))
+        assertFalse(exists(TAB_SWITCHER_TAG))
+        assertFalse(exists(TAB_PICK_BAR_TAG))
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun letGoAtTheLeftEdgeItFloatsThere() = assertWindowAt(0.02f, ScreenSide.Left)
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun letGoAtTheRightEdgeItFloatsThere() = assertWindowAt(0.98f, ScreenSide.Right)
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun theOnlyTabOfALargeScreenGetsANewOneBesideIt() {
+        show(geometry = TABLET)
+        compose.runOnIdle {
+            controller.openSession().loadUrl("https://one.example/")
+            engine.session.finishLoading(title = "one")
+        }
+        compose.waitForIdle()
+        val only = activeTab
+        carryTo(0.85f, 0.2f)
+        letGo(TAB_STRIP_TAG)
+        val state = controller.tabs.value
+        assertEquals(2, state.normalTabs.size)
+        assertEquals(only, state.split?.secondId)
+        assertFalse(exists(TAB_SWITCHER_TAG))
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun aNewTabPageOfALargeScreenHasThePanesAlone() {
+        show(geometry = TABLET)
+        threeTabs()
+        compose.runOnIdle { controller.openNewTabPage() }
+        compose.waitForIdle()
+        carryTo(0.02f, 0.45f)
+        assertTrue(exists(sideTargetTag(DropTarget.SplitLeft)))
+        assertFalse(exists(sideTargetTag(DropTarget.FloatLeft)))
+        letGo(TAB_STRIP_TAG)
+        assertNull(controller.tabs.value.floating)
+        assertNotNull(controller.tabs.value.split)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun aSplitViewOfALargeScreenHasNoTargets() {
+        show(geometry = TABLET)
+        val ids = threeTabs()
+        compose.runOnIdle { controller.openPair(ids[0], ids[1]) }
+        compose.waitForIdle()
+        carryTo(0.02f, 0.45f)
+        for (target in DropTarget.entries) assertFalse(exists(sideTargetTag(target)))
+        letGo(TAB_STRIP_TAG)
+        assertTrue(exists(TAB_SWITCHER_TAG))
     }
 
     // Cut short

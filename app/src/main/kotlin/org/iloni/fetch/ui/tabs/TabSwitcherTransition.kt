@@ -349,20 +349,19 @@ class TabSwitcherTransition internal constructor() {
     private fun chosenPage(
         tabId: String,
         card: Rect,
-    ): FlownPage? =
-        if (picksBehind) {
-            // The tab shown last can be anywhere among the cards.
-            FlownPage(tabId, slot = null, card.atTheEdgeAtMost()).also { it.isInSight = isInSight(card) }
-        } else {
-            FlownPage(tabId, SplitSlot.Second, card).takeIf { panes(SplitSlot.Second) != null }
-        }
+    ): FlownPage? {
+        val slot = if (picksBehind) null else picker?.slot?.opposite
+        if (slot != null && panes(slot) == null) return null
+        // The tab shown last can be anywhere among the cards.
+        return FlownPage(tabId, slot, card.atTheEdgeAtMost()).also { it.isInSight = isInSight(card) }
+    }
 
     /**
      * How much is to be seen of a [hero]. One let go of over its window's place gives way, with the switcher behind it, to
-     * the window itself, which has its row of controls by then.
+     * the window itself, which has its row of controls by then. So does one that is in its pane at once, which is laid out anew for it.
      */
     internal fun heroAlpha(hero: FlownPage): Float =
-        if (hero.lands && picksBehind && !opening) backdropAlpha.coerceIn(0f, 1f) else 1f
+        if (hero.lands && (picksBehind || picker?.takesLast == true) && !opening) backdropAlpha.coerceIn(0f, 1f) else 1f
 
     /**
      * Where the page shows through the switcher while a tab is chosen to go beside it or behind it. Null once that is over, and while
@@ -449,7 +448,7 @@ class TabSwitcherTransition internal constructor() {
     /** Drawn smaller about the [finger][SwitcherPull.finger] that has it, by as much as it is over a target. */
     private fun Rect.aimed(pull: SwitcherPull): Rect {
         val aim = pull.aim.value
-        val aimed = with(pull.density) { SwitcherPull.AIMED_WIDTH.toPx() }
+        val aimed = pull.aimedWidth
         if (aim <= 0f || width <= aimed) return this
         val scale = 1f + (aimed / width - 1f) * aim
         val finger = pull.finger
@@ -1009,7 +1008,7 @@ internal fun Modifier.switcherZoom(transition: TabSwitcherTransition?): Modifier
             val aim = transition.pull?.aim?.value ?: 0f
             alpha = transition.chromeAlpha * (1f - aim * (1f - AIMED_CARDS_ALPHA))
             // Toward the room they will have, unless none of them is to be chosen.
-            val stays = transition.pull?.let { if (it.floatsOverLast) it.floatAim.value else 0f } ?: 0f
+            val stays = transition.pull?.cardsStay ?: 0f
             val lower = aim * (1f - stays) * AIMED_CARDS_DROP.toPx()
             val zoom = transition.zoom(transition.page(size.width, size.height), density = this)
             if (zoom == null) {

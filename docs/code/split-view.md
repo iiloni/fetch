@@ -55,9 +55,9 @@ The drag into the upper half is in [tabs.md](tabs.md).
 
 ## Dragging a tab out of the strip
 
-- `TabDrag` works over `Modifier.tabLifting` (`ui/bar`). The held chip rises into a card (`TabDragLayer`), the page leans away from the side
-  it nears (`SplitLean`), and `SplitDropZone` shows where it lands.
-- **The middle of an edge** is a window's: `floatApproach` (pure) says so before the panes are asked, `SplitLean` lets go, and `FloatZone` grows from its slim tab into the
+- `TabDrag` works over `Modifier.tabLifting` (`ui/bar`). The held chip rises into a card (`TabDragLayer`), and `SplitDropZone` shows where it lands: an outline while the finger is only
+  `passing` over a side, for which nothing moves, and glass once it has rested there (`REST_MS`), when the side is `armed` and the page leans away from it (`SplitLean`). Let go, both count.
+- **The middle of an edge** is a window's: `floatApproach` (pure) says so before the panes are asked, and `FloatZone` (`FloatTarget`, which the drag to all tabs draws too) grows from its slim tab into the
   window's outline (`TabDrag.windowAt`). Dropped, `BrowserController.dropInWindow` floats the tab, and the card flies on into it. The floating tab's own window crosses by itself.
 - **Let go there**, the chip is back at once. The card, under the bar from then on, folds down to its picture and fades over
   the drawn page.

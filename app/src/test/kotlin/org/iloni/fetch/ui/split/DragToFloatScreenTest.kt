@@ -125,6 +125,9 @@ class DragToFloatScreenTest {
             if (release) up()
         }
         compose.waitForIdle()
+        // A finger that stays there has the page make room.
+        if (!release) compose.mainClock.advanceTimeBy(300)
+        compose.waitForIdle()
     }
 
     private val root get() = compose.onRoot().fetchSemanticsNode().boundsInRoot
@@ -150,6 +153,25 @@ class DragToFloatScreenTest {
         assertTrue("$outline", outline.width in 350f..430f && outline.height > 400f)
         assertEquals("the page has the screen", page, bounds(ENGINE_SURFACE_TAG))
         assertNull("nothing floats yet", tabs.floating)
+    }
+
+    @Test
+    fun thePageStaysWhereItIsAllTheWayToTheEdgeAndBack() {
+        show()
+        openTabs("One", "Two")
+        val page = bounds(ENGINE_SURFACE_TAG)
+        drag("One", middle, release = false)
+        val steps = (1..8).map { it / 8f }
+        val held = chipAt
+        // Waiting until all is still would have the finger rest, too.
+        compose.mainClock.autoAdvance = false
+        for (share in steps + steps.reversed()) {
+            chip("One").performTouchInput { moveTo(middle + (rightEdge - middle) * share - held) }
+            compose.mainClock.advanceTimeBy(100)
+            assertEquals("at $share", page, bounds(ENGINE_SURFACE_TAG))
+            assertFalse("at $share", exists(SPLIT_DROP_ZONE_TAG))
+            if (share == 1f) assertTrue(exists(FLOAT_DROP_ZONE_TAG))
+        }
     }
 
     @Test

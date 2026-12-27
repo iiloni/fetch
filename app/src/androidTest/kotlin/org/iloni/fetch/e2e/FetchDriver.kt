@@ -427,6 +427,7 @@ class FetchDriver(
     fun dragUpFrom(
         selector: BySelector,
         by: Float,
+        across: Float = 0f,
         held: () -> Unit,
     ) {
         awaitShown(selector)
@@ -436,7 +437,8 @@ class FetchDriver(
 
         fun send(share: Float) {
             val y = from.exactCenterY() - height * by * share
-            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, from.exactCenterX(), y, 0)
+            val x = from.exactCenterX() + width * across * share
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
             check(instrumentation.uiAutomation.injectInputEvent(event, true)) { "Android refused a touch" }
             event.recycle()

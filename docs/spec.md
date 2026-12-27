@@ -338,12 +338,17 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
     haptic says so. Let go there, the page lands in that half, and the tab to go beside it is chosen (see *Split
     view*). Back below 54% of the height it is the switcher again, and further down the page returns, with a haptic
     as the half lets go. A flick is always the switcher, however far it goes: a fast finger is only taken once it slows down or
-    rests. A new tab page can go there too. There is no such half on a phone on its side, on a large screen, in a split
-    view, or with reduced motion **(default)**.
+    rests. A new tab page can go there too. There is no such half on a phone on its side, in a split
+    view, or with reduced motion **(default)**. A large screen has its targets at the sides instead.
   - **The middle of that half's top is a floating window** (see *Floating tabs*). Once the finger is in the upper half, a smaller shape shows inside
     its outline. With the finger above 32% of the height and within 28% of the width from the middle, that takes the glass, the line and the shape
     the window will have, the half steps back, and the pill says **Floating window**, with the same haptic. It lets go
     a little further out, and is then the half again. A new tab page has the half alone **(default)**.
+  - **On a large screen the sides are split view and floating windows**, where they are for a tab dragged out of the strip. From 70% of the height up, both
+    halves show in outline, with a slim glass tab with the window's icon at the middle of either edge. With the finger above 58%, and further than 20% of the width from the middle, that half is
+    split view; within 88 dp of an edge, in the middle 44% of the height, it is a window at that side. The one the finger is over fills with glass, as on a phone, and
+    the others step back. The middle is the switcher's all the way up. Let go at a side, the page goes there and keeps the focus, and the tab shown last comes up from its card beside or behind it,
+    without a choice, as with every other way in there **(default)**.
 - **Swipe up and hold**: the same choices, `Off` **(default)**. It acts as long after the touch as Android has a
   hold take, as holding the tab count does, once the finger has rested for half that time past where letting go would
   commit, with a firmer haptic; letting go sooner is a swipe up. It never waits for the finger to lift, and a finger that
@@ -835,9 +840,8 @@ Two tabs of the same set can be on screen together, both live, on every screen:
   - On a large screen the menu's Split view puts the tab shown last beside the page at once, without a choice, and the
     page keeps the focus **(default)**.
 - **Drag a tab out of the strip**, in the Expanded tier. Held, a tab lifts out with a haptic as a glass card with its
-  icon, title and picture, and follows the finger. As it nears the left or right side, the page on
-  screen gives way: it draws back into the other half as a card, blurring as it goes, and the side
-  the finger is on shows where the tab will land. Let go there and the card grows into its pane, passing under the
+  icon, title and picture, and follows the finger. Over the left or right side, an outline shows where the tab would land, and nothing else moves, so that a tab can be carried on to the edge. Once the finger has rested there for a moment (180 ms), the page on
+  screen gives way: it draws back into the other half as a card, blurring as it goes, and the outline fills with glass, for as long as the finger is over that side. Let go there, rested or not, and the card grows into its pane, passing under the
   bar, where the tab's chip is back at once, and gives way to the page as soon as it is in place and
   the page has drawn; anywhere else it returns to its place in the strip, wherever that is by then, turning back into
   its chip on the way (the picture fades and the glass thins out into the strip's, while the icon and title stay as the chip has them),
@@ -886,10 +890,10 @@ One tab of a set can stand in a window over the page, live, and be put away at t
 - **Ways in**: **Float** in the menu, which can stand on the bar too, floats the page on screen, or the focused pane, which
   leaves the other one the whole screen. So does the handle between two panes. Any other tab floats from its card or chip through
   assistive technology. With a tab floating already, Float brings its window out or parks it. And by dragging:
-  - **On a phone held upright**, the page dragged up from the bar to the top of the screen (see *Choices*).
+  - **On a phone held upright**, the page dragged up from the bar to the top of the screen, and on a large screen to the middle of the left or right edge (see *Choices*).
   - **On a large screen**, a tab dragged out of the strip to the middle of the left or right edge. Once it is lifted, a slim glass tab with the window's icon waits
-    at each edge. With the finger within 88 dp of it, in the middle 44% of the height, the page on screen takes its room back from split view and the
-    window's outline grows out of the edge; let go there, the tab floats at that side. Above and below that, the edge is split view's
+    at each edge. With the finger within 88 dp of it, in the middle 44% of the height, the
+    window's outline grows out of the edge, over a page that stays as it is; let go there, the tab floats at that side. Above and below that, the edge is split view's
     as ever. The floating tab's own chip can be dragged to the other side, or into a pane. A pinned tab floats as any other **(default)**.
 - **What it floats over**: on a large screen the tab shown last before it. On a phone **you choose it**, whichever way the page that is alone on the
   screen was floated:

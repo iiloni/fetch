@@ -26,6 +26,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import org.iloni.fetch.R
+import org.iloni.fetch.browser.ScreenSide
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.consumeTaps
 
@@ -79,6 +81,13 @@ class TabPicker internal constructor() {
     var place by mutableStateOf(TabPickPlace.Pane)
         private set
 
+    /** The side of the screen that the page goes to where it doesn't go to the top. */
+    var side by mutableStateOf(ScreenSide.Left)
+        private set
+
+    /** The pane the page goes to; the tab that is chosen has the other one. */
+    val slot: SplitSlot get() = if (side == ScreenSide.Right) SplitSlot.Second else SplitSlot.First
+
     /** The user is not asked: it is the tab shown last, as soon as the page is let go of. */
     internal var takesLast by mutableStateOf(false)
         private set
@@ -104,10 +113,11 @@ class TabPicker internal constructor() {
     /** With reduced motion the page is in its half, or fills the screen, and nothing in between. */
     internal var isAtOnce by mutableStateOf(false)
 
-    /** Where the page shows when it has made this much room for a tab in a place, in the switcher's pixels. */
-    internal var pageFor: (place: TabPickPlace, madeRoom: Float) -> RoundRect = { _, _ -> RoundRect.Zero }
+    /** Where the page shows on its way to a side when it has made this much room for a tab in a place, in the switcher's pixels. */
+    internal var pageFor: (place: TabPickPlace, side: ScreenSide, madeRoom: Float) -> RoundRect =
+        { _, _, _ -> RoundRect.Zero }
 
-    internal fun pageAt(madeRoom: Float): RoundRect = pageFor(place, madeRoom)
+    internal fun pageAt(madeRoom: Float): RoundRect = pageFor(place, side, madeRoom)
 
     /** Whether the page goes to the top, rather than to the left. */
     internal var isAbove by mutableStateOf(true)
@@ -125,9 +135,11 @@ class TabPicker internal constructor() {
         tabId: String,
         place: TabPickPlace = TabPickPlace.Pane,
         takesLast: Boolean = false,
+        side: ScreenSide = ScreenSide.Left,
     ) {
         pageTabId = tabId
         this.place = place
+        this.side = side
         this.takesLast = takesLast
         choice = null
         isPicking = true

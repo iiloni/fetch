@@ -230,6 +230,7 @@ import org.iloni.fetch.ui.split.TabDragTarget
 import org.iloni.fetch.ui.split.rememberSplitRoom
 import org.iloni.fetch.ui.split.rememberTabDrag
 import org.iloni.fetch.ui.tabs.RunNewTabEntrance
+import org.iloni.fetch.ui.tabs.SideTargets
 import org.iloni.fetch.ui.tabs.TabCard
 import org.iloni.fetch.ui.tabs.TabGroupDialog
 import org.iloni.fetch.ui.tabs.TabPickPlace
@@ -749,8 +750,14 @@ fun BrowserScreen(
             beside = pairedSession,
             onLand = {
                 tabs.stageTabId?.let {
-                    val place = switcherPull.lastTarget.place
-                    tabPicker.begin(it, place, takesLast = place == TabPickPlace.Behind && switcherPull.floatsOverLast)
+                    val target = switcherPull.lastTarget
+                    tabPicker.begin(
+                        it,
+                        target.place,
+                        // On a large screen the tab shown last comes up, whichever way the page gets there.
+                        takesLast = target.side != null || (target.floats && switcherPull.floatsOverLast),
+                        side = target.side ?: ScreenSide.Left,
+                    )
                 }
             },
         )
@@ -825,6 +832,7 @@ fun BrowserScreen(
     tabPicker.isAbove = splitRoom.axis == SplitAxis.Down
     // The page is in its window by now, over the tab that comes up.
     val floatsOverPick = tabPicker.isShown && tabs.floating?.tabId == tabPicker.pageTabId
+    splitView.drawnBackTo = tabPicker.slot
     splitView.drawnBack = if (tabPicker.isShown && !floatsOverPick) tabPicker::madeRoom else null
     // The upper half of a phone held upright is where a swipe up on the bar can take the page.
     val offersSplit =
@@ -834,6 +842,18 @@ fun BrowserScreen(
     // Further up, a window for it. A new tab page has nothing to float.
     val offersFloat = offersSplit && floatingHasRoom && tabs.stageTabId?.let(tabs::canFloat) == true
     switcherPull.floatWidth = if (offersFloat) splitView.area.width else 0f
+    // A large screen has them at its sides, as for a tab dragged out of the strip.
+    val offersSides = tier == LayoutTier.Expanded && split == null && tabs.activeTab != null
+    switcherPull.sides =
+        if (offersSides) {
+            SideTargets(
+                area = splitView.area,
+                splits = splitRoom.fits && splitRoom.axis == SplitAxis.Across,
+                floats = floatingHasRoom && tabs.stageTabId?.let(tabs::canFloat) == true,
+            ).takeIf { it.splits || it.floats }
+        } else {
+            null
+        }
     switcherPull.floatsOverLast = browserSettings.floatedPage == FloatedPageChoice.LastTab
     val stripMenu = remember { StripTabMenuState() }
     val stripInReach =
@@ -853,7 +873,7 @@ fun BrowserScreen(
         split != null -> splitView.follow(splitRoom.clamp(split.ratio))
 
         // Where the two are to be.
-        tabPicker.isShown || offersSplit -> splitView.follow(splitRoom.clamp(SplitPair.EVEN))
+        tabPicker.isShown || offersSplit || offersSides -> splitView.follow(splitRoom.clamp(SplitPair.EVEN))
 
         else -> splitView.release()
     }
@@ -897,10 +917,11 @@ fun BrowserScreen(
     floatingWindow = floatingTabWindow
 
     fun standAt(side: ScreenSide) = floatingTabWindow.standAt(floatingEdge(window, side), splitView.area)
-    // Side by side, the cards are always right of it.
-    val pickedFrom = remember(floatingTabWindow, window) { { standAt(ScreenSide.Left) } }
-    tabPicker.pageFor = { place, room ->
-        splitView.drawnBackBy(room, if (place == TabPickPlace.Behind) pickedFrom() else null)
+    // Where one is chosen it is always at the left, with the cards right of it.
+    val pickedFrom = remember(floatingTabWindow, window) { { standAt(tabPicker.side) } }
+    tabPicker.pageFor = { place, side, room ->
+        val slot = if (side == ScreenSide.Right) SplitSlot.Second else SplitSlot.First
+        splitView.drawnBackBy(room, if (place == TabPickPlace.Behind) standAt(side) else null, slot)
     }
     splitView.stand = pickedFrom.takeIf { tabPicker.place == TabPickPlace.Behind && splitView.drawnBack != null }
     tabDrag.windowAt = { side -> standAt(side).bounds }
@@ -960,7 +981,7 @@ fun BrowserScreen(
             // One above the other a page is only cut off to make room, and stays as it is until a tab is chosen. Side by
             // side it is laid out anew, and a SurfaceView cannot be cut.
             side =
-                SplitSlot.First.takeIf {
+                tabPicker.slot.takeIf {
                     (tabPicker.isPicking || tabPicker.choice != null) && !floatsOverPick &&
                         (splitRoom.axis == SplitAxis.Across || !renderBackend.supportsBackdropBlur)
                 },
@@ -2045,11 +2066,18 @@ fun BrowserScreen(
                                     openNewTabBeside()
                                 }
                             },
-                            onFloatOverLast = {
+                            onTakeLast = {
                                 val before = controller.tabs.value
-                                tabPicker.pageTabId?.let { controller.floatTab(it, sideToFloatAt()) }
-                                controller.tabs.value.stageTabId
-                                    ?.takeIf { before.find(it) != null }
+                                tabPicker.pageTabId?.let { id ->
+                                    if (tabPicker.place == TabPickPlace.Behind) {
+                                        controller.dropInWindow(id, tabPicker.side)
+                                        controller.tabs.value.stageTabId
+                                    } else {
+                                        controller.openInSplit(id, tabPicker.slot)
+                                        controller.tabs.value.split
+                                            ?.other(id)
+                                    }?.takeIf { before.find(it) != null }
+                                }
                             },
                             onFloat =
                                 { id: String ->

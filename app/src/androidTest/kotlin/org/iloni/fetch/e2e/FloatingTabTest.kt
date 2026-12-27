@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.iloni.fetch.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -135,6 +136,54 @@ class FloatingTabTest {
         awaitTaps("/red", 2)
         fetch.tapPage(0.5f, 0.75f)
         awaitTaps("/blue", 1)
+        assertEquals("nothing loads again", listOf(1, 1), listOf("/red", "/blue").map { site.requestsFor(it).size })
+    }
+
+    /** Unfolded it goes to a side, where the tab shown last comes up beside or behind it by itself. */
+    @Test
+    fun aPageDraggedToASideOfALargeScreenHasAPaneOrAWindowThere() {
+        openBlueThenRed()
+        fetch.resizeDisplay(width = 1840, height = 2208, density = DENSITY)
+        fetch.await("it fills the larger screen") { (find(RED)?.width() ?: 0) > 1700 }
+        val whole = atRest(RED)
+
+        fun carry(
+            up: Float,
+            across: Float,
+        ) = fetch.dragUpFrom(fetch.labelled("localhost"), by = up, across = across) {
+            fetch.await("the page is small in hand") { find(RED)?.let { it.width() < whole.width() / 2 } == true }
+        }
+        fetch.alwaysShows("the page is in sight", {
+            carry(up = 0.75f, across = 0.05f)
+            awaitBoth("it has the right pane") { red, blue -> blue.right < red.left && red.right > 1700 }
+        }) { it.find(RED) != null }
+        assertEquals(
+            "/red 0",
+            tabs.split
+                ?.secondId
+                ?.let(tabs::find)
+                ?.title,
+        )
+        tapIn(BLUE)
+        awaitTaps("/blue", 1)
+        tapIn(RED)
+        awaitTaps("/red", 1)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { browser.exitSplit() }
+        fetch.await("it has the screen again") { find(RED)?.let { isAt(whole, it) } == true }
+
+        fetch.alwaysShows("the page is in sight", {
+            carry(up = 0.5f, across = 0.18f)
+            awaitBoth("it floats at the right") { red, blue -> red.left > 840 && blue.left < 100 }
+        }) { it.find(RED) != null }
+        assertEquals(
+            "/red 1",
+            tabs.floating
+                ?.tabId
+                ?.let(tabs::find)
+                ?.title,
+        )
+        tapIn(RED)
+        awaitTaps("/red", 2)
         assertEquals("nothing loads again", listOf(1, 1), listOf("/red", "/blue").map { site.requestsFor(it).size })
     }
 

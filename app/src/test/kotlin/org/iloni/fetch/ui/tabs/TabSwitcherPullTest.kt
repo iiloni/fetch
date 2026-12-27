@@ -206,7 +206,7 @@ class TabSwitcherPullTest {
         show()
         val whole = compose.onRoot().fetchSemanticsNode().boundsInRoot
         val half = Rect(whole.left, whole.top, whole.right, whole.height * 0.45f)
-        picker.pageFor = { _, madeRoom -> RoundRect(lerp(whole, half, madeRoom)) }
+        picker.pageFor = { _, _, madeRoom -> RoundRect(lerp(whole, half, madeRoom)) }
         pull.splitHeight = whole.height
         hold(up = 560)
         assertEquals(DropTarget.Split, pull.target)

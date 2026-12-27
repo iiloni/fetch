@@ -23,7 +23,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.core.design.FetchMotion
+import org.iloni.fetch.ui.split.FLOAT_DEPTH
+import org.iloni.fetch.ui.split.FLOAT_SLACK
+import org.iloni.fetch.ui.split.floatApproach
 import kotlin.math.abs
 import kotlin.math.exp
 
@@ -38,7 +42,8 @@ import kotlin.math.exp
  *
  * On a phone held upright the upper half of the screen is a [target] of its own, which the finger, not the page,
  * reaches: let go there, the page [lands][Phase.Landing] in that half, for another tab to be chosen beside it. Only a
- * finger slower than a flick is taken for that, so a flick is the switcher however far it goes.
+ * finger slower than a flick is taken for that, so a flick is the switcher however far it goes. A large screen has its targets at
+ * the [sides] instead, from about as far up: a pane at either, and in the middle of each edge a window.
  */
 @Stable
 class SwitcherPull internal constructor(
@@ -81,6 +86,20 @@ class SwitcherPull internal constructor(
 
     /** The width of the screen that has another target further up, in the middle, for the page to float at; 0 without. */
     internal var floatWidth by mutableFloatStateOf(0f)
+
+    /** The targets of a large screen, which are at its sides; null where there are none. */
+    internal var sides by mutableStateOf<SideTargets?>(null)
+
+    /** How little the cards give way for the target: none of them is to be chosen there, 1, or in the room they will have, 0. */
+    internal val cardsStay: Float
+        get() =
+            if (sides != null) {
+                1f
+            } else if (floatsOverLast) {
+                floatAim.value
+            } else {
+                0f
+            }
 
     /** Whether a page let go of there has the tab shown last come up behind it, with none to be chosen. */
     internal var floatsOverLast by mutableStateOf(false)
@@ -153,12 +172,32 @@ class SwitcherPull internal constructor(
     /** How near the finger is to the target, from 0 where nothing shows of it yet to 1 once it is over it. */
     internal val nearness: Float
         get() {
-            if (phase != Phase.Held || splitHeight <= 0f) return 0f
+            if (phase != Phase.Held) return 0f
+            sides?.let {
+                return ((SIDE_NEAR - fingerAt().y / it.area.height) / (SIDE_NEAR - SIDE_AT)).coerceIn(0f, 1f)
+            }
+            if (splitHeight <= 0f) return 0f
             return ((SPLIT_NEAR - fingerShare()) / (SPLIT_NEAR - SPLIT_AT)).coerceIn(0f, 1f)
         }
 
     /** How far down the screen the finger is, as a share of its height. */
-    private fun fingerShare(): Float = (grab.y - way) / splitHeight
+    private fun fingerShare(): Float = fingerAt().y / splitHeight
+
+    private fun fingerAt(): Offset = Offset(grab.x + across, grab.y - way)
+
+    /** How wide the page is in hand over a target. */
+    internal val aimedWidth: Float get() =
+        with(density) {
+            (
+                if (sides !=
+                    null
+                ) {
+                    AIMED_WIDTH_LARGE
+                } else {
+                    AIMED_WIDTH
+                }
+            ).toPx()
+        }
 
     val isHeld: Boolean get() = phase == Phase.Held
 
@@ -249,10 +288,11 @@ class SwitcherPull internal constructor(
     }
 
     private fun targetUnderFinger(): DropTarget? {
+        sides?.let { return sideUnderFinger(it) }
         if (splitHeight <= 0f) return null
         val share = fingerShare()
         val hasFloat = target == DropTarget.Float
-        val aside = if (floatWidth > 0f) abs((grab.x + across) / floatWidth - HALF) else 1f
+        val aside = if (floatWidth > 0f) abs(fingerAt().x / floatWidth - HALF) else 1f
         val floats =
             share < (if (hasFloat) FLOAT_LEFT_AT else FLOAT_AT) &&
                 aside < (if (hasFloat) FLOAT_LEFT_ASIDE else FLOAT_ASIDE)
@@ -261,6 +301,22 @@ class SwitcherPull internal constructor(
             share < (if (target != null) SPLIT_LEFT_AT else SPLIT_AT) -> DropTarget.Split
             else -> null
         }
+    }
+
+    private fun sideUnderFinger(sides: SideTargets): DropTarget? {
+        val at = fingerAt()
+        val now = target
+        val area = sides.area
+        if (area.width <= 0f || at.y >= area.height * (if (now != null) SIDE_LEFT_AT else SIDE_AT)) return null
+        if (sides.floats) {
+            val (depth, slack) = with(density) { FLOAT_DEPTH.toPx() to FLOAT_SLACK.toPx() }
+            floatApproach(at, area, now?.takeIf { it.floats }?.side, depth, slack)
+                ?.let { return DropTarget.of(TabPickPlace.Behind, it) }
+        }
+        if (!sides.splits) return null
+        val fromMiddle = at.x / area.width - HALF
+        val split = DropTarget.of(TabPickPlace.Pane, if (fromMiddle < 0f) ScreenSide.Left else ScreenSide.Right)
+        return split.takeIf { abs(fromMiddle) >= if (now == it) SIDE_LEFT_ASIDE else SIDE_ASIDE }
     }
 
     private fun aimAt(target: DropTarget?) {
@@ -458,8 +514,19 @@ class SwitcherPull internal constructor(
         private const val FLOAT_LEFT_ASIDE = 0.34f
         private const val HALF = 0.5f
 
+        /**
+         * On a large screen the finger is over a side above this share of the height, and this far from the middle, as a
+         * share of the width: where a tab dragged out of the strip is, too. The targets begin to show from the last.
+         */
+        private const val SIDE_AT = 0.58f
+        private const val SIDE_LEFT_AT = 0.62f
+        private const val SIDE_NEAR = 0.7f
+        private const val SIDE_ASIDE = 0.2f
+        private const val SIDE_LEFT_ASIDE = 0.17f
+
         /** How wide the page is in hand over a target: small enough to see where it would go. */
         val AIMED_WIDTH = 132.dp
+        val AIMED_WIDTH_LARGE = 220.dp
 
         /** On its way back at this share of a flick's speed, the page goes back from wherever it is. */
         private const val TURN_BACK = 0.3f

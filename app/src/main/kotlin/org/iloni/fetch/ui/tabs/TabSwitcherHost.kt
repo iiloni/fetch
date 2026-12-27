@@ -76,10 +76,10 @@ data class TabSwitcherCallbacks(
     /** Shows a new tab page there. */
     val onPickNewTab: () -> Unit = {},
     /**
-     * Has the page that [TabPicker] is about float over the tab shown last, or over a new one if there is no other. The
-     * tab that comes up, or null for a new one.
+     * Has the page that [TabPicker] is about go where it says, over or beside the tab shown last, or a new one if there is no
+     * other. The tab that comes up, or null for a new one.
      */
-    val onFloatOverLast: () -> String? = { null },
+    val onTakeLast: () -> String? = { null },
 )
 
 /**
@@ -181,22 +181,28 @@ fun TabSwitcherHost(
     /** The tabs that one can be chosen from to go beside the page of [pageTabId]. */
     fun choices(pageTabId: String?) = latestTabs.tabsOf(showingPrivate).filter { it.id != pageTabId }
 
+    /** The pane for the tab that comes up, in the root's pixels; null where it fills the screen. */
+    fun paneForTab(): Rect? =
+        picker.slot.opposite
+            .takeIf { picker.place == TabPickPlace.Pane }
+            ?.let(transition.panes)
+            ?.let(transition::inRoot)
+
     fun pickNewTab(from: Rect?) {
         leftWith = latestTabs
         if (picker.place == TabPickPlace.Behind) pull.freeze()
-        val pane = if (picker.place == TabPickPlace.Pane) transition.panes(SplitSlot.Second) else null
-        newTab.beginFromSwitcher(from, pane = pane?.let(transition::inRoot))
+        newTab.beginFromSwitcher(from, pane = paneForTab())
         latestCallbacks.onPickNewTab()
         picker.choose(TabPicker.Choice.NewTab)
     }
 
-    fun floatOverLast() {
+    fun takeLast() {
         val before = latestTabs
         pull.freeze()
-        val shown = latestCallbacks.onFloatOverLast()
+        val shown = latestCallbacks.onTakeLast()
         if (shown == null) {
             leftWith = before
-            newTab.beginFromSwitcher(transition.shellBounds()?.let(transition::inRoot))
+            newTab.beginFromSwitcher(transition.shellBounds()?.let(transition::inRoot), pane = paneForTab())
         }
         picker.choose(shown?.let(TabPicker.Choice::Tab) ?: TabPicker.Choice.NewTab)
     }
@@ -210,10 +216,10 @@ fun TabSwitcherHost(
             // Out of a finger's hold the page goes on to its half from where it was.
             val lands = pull.phase == SwitcherPull.Phase.Landing && pull.isLeading && transition.flying
             val hasChoice = !picker.takesLast && choices(picker.pageTabId).isNotEmpty()
-            val floatsAtOnce = picker.place == TabPickPlace.Behind && !hasChoice
+            val goesAtOnce = picker.takesLast || (picker.place == TabPickPlace.Behind && !hasChoice)
             var velocity =
                 if (lands) {
-                    takeOver(transition, pull, target = 1f, motion, lands = true, isThere = floatsAtOnce)
+                    takeOver(transition, pull, target = 1f, motion, lands = true, isThere = goesAtOnce)
                 } else {
                     0f
                 }
@@ -224,8 +230,8 @@ fun TabSwitcherHost(
             }
             if (!hasChoice) {
                 if (lands) haptics.confirm()
-                if (floatsAtOnce) {
-                    floatOverLast()
+                if (goesAtOnce) {
+                    takeLast()
                     return@LaunchedEffect
                 }
                 pickNewTab(transition.shellBounds()?.let(transition::inRoot))

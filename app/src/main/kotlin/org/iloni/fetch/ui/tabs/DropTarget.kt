@@ -1,5 +1,6 @@
 package org.iloni.fetch.ui.tabs
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -12,9 +13,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -36,24 +39,54 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
 import org.iloni.fetch.R
+import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassFade
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.ui.icons.FetchIcons
+import org.iloni.fetch.ui.split.FloatTarget
+import org.iloni.fetch.ui.split.PaneArea
 import kotlin.math.roundToInt
 
 /** Where a page that a finger takes up from the bar can go besides the switcher ([SwitcherPull.target]). */
 internal enum class DropTarget(
     val place: TabPickPlace,
+    /** The side of a large screen that it is at, where the tab shown last comes up beside or behind the page by itself. */
+    val side: ScreenSide? = null,
 ) {
     /** The upper half of a phone's screen, with another tab to be chosen for the lower one. */
     Split(TabPickPlace.Pane),
 
     /** Its top, further up and in the middle: a window over another tab. */
     Float(TabPickPlace.Behind),
+
+    SplitLeft(TabPickPlace.Pane, ScreenSide.Left),
+    SplitRight(TabPickPlace.Pane, ScreenSide.Right),
+    FloatLeft(TabPickPlace.Behind, ScreenSide.Left),
+    FloatRight(TabPickPlace.Behind, ScreenSide.Right),
+    ;
+
+    val floats: Boolean get() = place == TabPickPlace.Behind
+
+    companion object {
+        fun of(
+            place: TabPickPlace,
+            side: ScreenSide,
+        ): DropTarget = entries.first { it.place == place && it.side == side }
+    }
 }
+
+/** What the sides of a large screen, the page [area], can take. */
+@Immutable
+internal data class SideTargets(
+    val area: PaneArea,
+    val splits: Boolean,
+    val floats: Boolean,
+)
 
 /** Whether anything of a target is to be seen. */
 @Composable
@@ -73,7 +106,7 @@ internal fun FollowAim(pull: SwitcherPull) {
     }
     LaunchedEffect(pull, motion) {
         snapshotFlow { pull.lastTarget }.collectLatest { last ->
-            val floats = if (last == DropTarget.Float) 1f else 0f
+            val floats = if (last.floats) 1f else 0f
             // Nothing shows of the last one any more.
             if (pull.aim.value == 0f) {
                 pull.floatAim.snapTo(floats)
@@ -99,7 +132,11 @@ internal fun DropZones(
 
     fun floats() = pull.floatAim.value.coerceIn(0f, 1f)
 
-    fun placeFor(target: DropTarget) = transition.picker?.pageFor(target.place, 1f)?.boundingRect
+    fun placeFor(target: DropTarget) = transition.placeFor(target)
+    pull.sides?.let {
+        SideZones(transition, pull, it, isPrivate)
+        return
+    }
     Box(Modifier.fillMaxSize()) {
         DropZone(
             isPrivate = isPrivate,
@@ -130,6 +167,77 @@ internal fun DropZones(
         )
     }
 }
+
+private fun TabSwitcherTransition.placeFor(target: DropTarget): Rect? =
+    picker?.pageFor?.invoke(target.place, target.side ?: ScreenSide.Left, 1f)?.boundingRect
+
+/** Those of a large screen: all of them show as the finger comes up, and the others step back for the one it is over. */
+@Composable
+private fun SideZones(
+    transition: TabSwitcherTransition,
+    pull: SwitcherPull,
+    sides: SideTargets,
+    isPrivate: Boolean,
+) {
+    Box(Modifier.fillMaxSize()) {
+        for (target in DropTarget.entries) {
+            if (target.side == null || !(if (target.floats) sides.floats else sides.splits)) continue
+            key(target) { SideZone(transition, pull, sides.area, target, target.side, isPrivate) }
+        }
+    }
+}
+
+@Composable
+private fun SideZone(
+    transition: TabSwitcherTransition,
+    pull: SwitcherPull,
+    area: PaneArea,
+    target: DropTarget,
+    side: ScreenSide,
+    isPrivate: Boolean,
+) {
+    val motion = FetchTheme.motion
+    val armed = remember { Animatable(0f) }
+    val back = remember { Animatable(0f) }
+    LaunchedEffect(pull, motion) {
+        // Let go of, they fade as they are.
+        snapshotFlow { pull.target to pull.isHeld }.filter { it.second }.collectLatest { (now, _) ->
+            launch {
+                armed.animateTo(if (now == target) 1f else 0f, motion.bar(FetchMotion.FRACTION_THRESHOLD))
+            }
+            launch {
+                val stepsBack = now != null && now != target
+                back.animateTo(if (stepsBack) 1f else 0f, motion.quick(FetchMotion.FRACTION_THRESHOLD))
+            }
+        }
+    }
+
+    fun shown() = maxOf(pull.nearness, pull.aim.value.coerceIn(0f, 1f)) * (1f - back.value * (1f - OTHER_ALPHA))
+    if (target.floats) {
+        FloatTarget(
+            side = side,
+            area = area,
+            window = { transition.placeFor(target) ?: Rect.Zero },
+            isPrivate = isPrivate,
+            tag = sideTargetTag(target),
+            shown = ::shown,
+            grown = armed::value,
+        )
+    } else {
+        DropZone(
+            isPrivate = isPrivate,
+            corner = FetchTheme.shapes.radii.card,
+            glass = { shown() * armed.value.coerceIn(0f, 1f) },
+            line = { shown() * (NEARING_ALPHA + (1f - NEARING_ALPHA) * armed.value) },
+            modifier =
+                Modifier
+                    .standsAt { transition.placeFor(target) }
+                    .clearAndSetSemantics { testTag = sideTargetTag(target) },
+        )
+    }
+}
+
+internal fun sideTargetTag(target: DropTarget) = "tab_drop_${target.name}"
 
 /** One of them: how much there is of its [glass] and of its [line] is read while drawing. */
 @Composable
@@ -209,7 +317,7 @@ internal fun DropName(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
-            val floats = pull.lastTarget == DropTarget.Float
+            val floats = pull.lastTarget.floats
             Icon(
                 if (floats) FetchIcons.FloatingWindow else FetchIcons.SplitView,
                 contentDescription = null,

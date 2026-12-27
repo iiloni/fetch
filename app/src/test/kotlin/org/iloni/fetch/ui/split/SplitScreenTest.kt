@@ -145,6 +145,9 @@ class SplitScreenTest {
             if (release) up()
         }
         compose.waitForIdle()
+        // A finger that stays there has the page make room.
+        if (!release) compose.mainClock.advanceTimeBy(300)
+        compose.waitForIdle()
     }
 
     private val root get() = compose.onRoot().fetchSemanticsNode().boundsInRoot
@@ -202,6 +205,37 @@ class SplitScreenTest {
         assertTrue("on the left: $zone", zone.center.x < root.center.x)
         assertTrue("the page leans to the right", bounds(ENGINE_SURFACE_TAG).center.x > from.center.x + 100)
         assertNull("nothing opened yet", tabs.split)
+    }
+
+    @Test
+    fun aFingerOnItsWayOverASideLeavesThePageWhereItIs() {
+        show()
+        openTabs("One", "Two")
+        val page = bounds(ENGINE_SURFACE_TAG)
+        drag("One", middle, release = false)
+        // Waiting until all is still would have the finger rest, too.
+        compose.mainClock.autoAdvance = false
+        for (step in 1..6) {
+            compose.onRoot().performTouchInput { moveTo(middle + (rightSide - middle) * (step / 6f)) }
+            compose.mainClock.advanceTimeBy(100)
+            assertEquals("step $step", page, bounds(ENGINE_SURFACE_TAG))
+            assertFalse(exists(SPLIT_DROP_ZONE_TAG))
+        }
+        assertTrue("an outline says where it would land", exists(SPLIT_PASSED_ZONE_TAG))
+        compose.mainClock.autoAdvance = true
+        compose.mainClock.advanceTimeBy(300)
+        compose.waitForIdle()
+        assertTrue("once it rests", exists(SPLIT_DROP_ZONE_TAG))
+        assertTrue(bounds(ENGINE_SURFACE_TAG).center.x < page.center.x - 100)
+    }
+
+    @Test
+    fun oneLetGoOnItsWayOpensThereAllTheSame() {
+        show()
+        val (one, two) = openTabs("One", "Two")
+        drag("One", rightSide)
+        assertEquals(two, tabs.split?.firstId)
+        assertEquals(one, tabs.split?.secondId)
     }
 
     @Test
