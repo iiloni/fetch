@@ -279,6 +279,15 @@ The view changes its height once each way: when the keyboard is all the way up, 
 out dozens of times. Resizing it as the keyboard sets off would show an empty strip above it. A `TextureView` would stretch
 its last frame over the new height, so that frame is held in place until the next.
 
+**Every page draws with a render backend of its own.** GeckoView 162 has all pages share two (`gfx.webrender.render-backend-thread-count`), dealt
+out in turn. Ten seconds after a page went out of sight it has that page's backend free its memory, and the backend drops the
+finished frame of every page it has. One on screen that has not changed since then does not notice until it is given another size, as when a split view
+opens or is left: the engine draws at once in the new surface, has no frame to draw, and shows black until the page is laid out again (FET-186).
+
+With none to share, a page frees only its own. That costs each open page's engine three threads, as in every GeckoView before the pool, which
+came in 2026 for desktop windows such as tooltips (Mozilla's bug 2042193). Not freeing the memory, or covering a page while it is resized, would have cost more or shown.
+GeckoView has no public setting for it, so `withRenderBackendPerPage` is in its package. `SplitViewTest` fails if it stops working.
+
 **Background sessions close under memory pressure.** Android 14 and later send only
 `TRIM_MEMORY_UI_HIDDEN` and `TRIM_MEMORY_BACKGROUND`, so those are the thresholds that matter:
 hidden, the three background tabs shown last stay open; in the background (or on the low-memory
@@ -299,5 +308,7 @@ Gecko discards the private context, and its sign-ins, with the last one.
 - **Revisit trigger (backend):** default to `SurfaceView` if the `TextureView` costs
   measurable battery or frame time on a target device (ADR 0002 keeps glass legible without
   the blur).
+- **Revisit trigger (render backends):** share them again once a GeckoView marks the frame as gone when it frees memory (`ApiMsg::MemoryPressure` in
+  WebRender's `render_backend.rs`).
 - **Revisit trigger:** reconsider Android Components if more than a third of the adapter
   ends up reimplementing one of its modules unchanged.

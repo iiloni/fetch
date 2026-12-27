@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.iloni.fetch.R
 import org.iloni.fetch.browser.SplitPair
 import org.junit.Assert.assertEquals
@@ -77,6 +78,33 @@ class SplitViewTest {
         tapIn(RED)
         awaitTaps("/red", 1)
         assertNothingLoadedAgain()
+    }
+
+    /**
+     * The engine frees the memory of a page ten seconds after it went out of sight. Another that was on screen and had not
+     * changed since lost what it had drawn as well, and was black from its new size until it was laid out again (FET-186).
+     */
+    @Test
+    fun aPageThatWasStillForAWhileIsNotBlackAsTheSplitViewOpens() {
+        fun open(url: String): String {
+            fetch.open(url)
+            return checkNotNull(browser.tabs.value.activeTabId)
+        }
+        val below = open(page("/blue", "#0000FF"))
+        // One after the other, as the pages that shared their drawing with a third were every other one.
+        val green = open(page("/green", "#00FF00"))
+        val yellow = open(page("/yellow", "#FFFF00"))
+        // Slow to lay out, so that no screenshot can miss what is there until then.
+        val slow =
+            "<script>addEventListener('resize', () => { const end = Date.now() + 1500; while (Date.now() < end); })</script>"
+        val still = open(page("/red", "#FF0000", slow))
+        for ((id, color) in listOf(green to GREEN, yellow to YELLOW, still to RED)) {
+            onMain { browser.selectTab(id) }
+            fetch.awaitPageShows(color)
+        }
+        fetch.staysTrue("the page is still", HIDDEN_PAGE_KEEPS_MEMORY_MS) { fetch.pageShows(RED) }
+
+        fetch.alwaysShows("the page is in sight", { split(still, below) }) { it.find(RED) != null }
     }
 
     /** Both are live all the way: a page that lost its surface, or its picture, would be gone from a screenshot. */
@@ -247,6 +275,16 @@ class SplitViewTest {
         now != null && now.top < whole.top + fetch.height * 0.05f &&
             now.height() in whole.height() * 3 / 10..whole.height() * 6 / 10
 
+    private fun split(
+        first: String,
+        second: String,
+    ) {
+        onMain { browser.openPair(first, second) }
+        awaitOrder("the pages are one above the other", RED, BLUE) { a, b -> a.bottom < b.top }
+    }
+
+    private fun onMain(action: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(action)
+
     private fun bothInSight(action: () -> Unit) =
         fetch.alwaysShows("both pages are in sight", action) { it.find(RED) != null && it.find(BLUE) != null }
 
@@ -360,5 +398,10 @@ class SplitViewTest {
         const val EDGE = 16
         const val RED = 0xFFFF0000.toInt()
         const val BLUE = 0xFF0000FF.toInt()
+        const val GREEN = 0xFF00FF00.toInt()
+        const val YELLOW = 0xFFFFFF00.toInt()
+
+        /** Ten seconds in GeckoView (`NOTIFY_MEMORY_PRESSURE_DELAY_MS`), and some for the engine to do it. */
+        const val HIDDEN_PAGE_KEEPS_MEMORY_MS = 12_000L
     }
 }
