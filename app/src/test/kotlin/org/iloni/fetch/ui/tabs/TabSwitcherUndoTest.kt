@@ -175,7 +175,7 @@ class TabSwitcherUndoTest {
 
     @Test
     fun undoStartsTheCardsDownWithTheBar() {
-        // Two rows either way, so bringing Four back moves no other card but for the room.
+        // Two rows either way, so bringing Four back moves Three only sideways but for the room.
         tabs = state("One", "Two", "Three", "Four")
         show()
         val rest = cardBounds("Three")
@@ -190,25 +190,27 @@ class TabSwitcherUndoTest {
     }
 
     @Test
-    fun aLongListStaysPutUntilScrolledToItsEnd() {
+    fun aLongListStaysPutUntilScrolledToItsBottom() {
         tabs = state(*Array(16) { "Tab ${it + 1}" })
         show()
         val grid = compose.onNodeWithTag(TAB_GRID_TAG)
-        // Opened on the first tab, well away from the end: its row stays where it is.
-        val top = cardBounds("Tab 1")
-        compose.onNodeWithContentDescription("Close Tab 3").performClick()
+        // Opened on the first tab, well away from the bottom: only what comes after the closed one moves.
+        val below = cardBounds("Tab 6")
+        val closing = cardBounds("Tab 5")
+        compose.onNodeWithContentDescription("Close Tab 5").performClick()
         settle()
-        assertClose(top, cardBounds("Tab 1"))
+        assertClose(below, cardBounds("Tab 6"))
+        assertClose(closing, cardBounds("Tab 4"))
 
         grid.scrollFar()
         settle()
         val bar = bounds(TAB_UNDO_TAG)
-        assertTrue("the last card clears the bar", cardBounds("Tab 16").bottom < bar.top)
+        assertTrue("the bottom card clears the bar", cardBounds("Tab 16").bottom < bar.top)
     }
 
     @Test
     fun undoingInALongListNeverJumpsTheCards() {
-        // The last tab is alone in its row, so bringing it back adds a row below the ones in view.
+        // The first tab is alone in the top row, so bringing one back adds a row, out of view.
         tabs = state(*Array(15) { "Tab ${it + 1}" })
         show()
         compose.onNodeWithTag(TAB_GRID_TAG).scrollFar()
@@ -216,7 +218,7 @@ class TabSwitcherUndoTest {
         compose.onNodeWithContentDescription("Close Tab 15").performClick()
         settle()
         compose.onNodeWithText("Undo").performClick()
-        assertInStep("Tab 13")
+        assertInStep("Tab 14")
     }
 
     @Test
@@ -255,8 +257,7 @@ class TabSwitcherUndoTest {
     }
 
     private fun assertCardsFollowTheBarOut(untilJustBefore: () -> Unit) {
-        // Three has the last row to itself, which One then takes, in the same column (the columns
-        // may differ by a pixel, and their cards' heights with them).
+        // Two and One then have the bottom row (the columns may differ by a pixel, and their cards' heights with them).
         val rest = gapTo(TAB_DOCK_TAG, cardBounds("Three"))
         compose.onNodeWithContentDescription("Close Three").performClick()
         settle()

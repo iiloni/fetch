@@ -51,7 +51,7 @@ class TabSwitcherColumnsTest {
     @Config(qualifiers = "w1280dp-h800dp")
     fun aTabletShowsFourColumns() {
         val rows = showCards(5)
-        assertEquals(listOf(4, 1), rows.map { it.size })
+        assertEquals(listOf(1, 4), rows.map { it.size })
         val width = with(compose.density) { rows[0][0].width.toDp() }
         assertTrue("card is $width wide", width in 180.dp..250.dp)
     }
@@ -59,7 +59,7 @@ class TabSwitcherColumnsTest {
     @Test
     @Config(qualifiers = "w411dp-h914dp")
     fun aPhoneKeepsTwoColumns() {
-        assertEquals(listOf(2, 1), showCards(3).map { it.size })
+        assertEquals(listOf(1, 2), showCards(3).map { it.size })
     }
 
     /** The cards' bounds, grouped into rows from the top. */

@@ -134,7 +134,7 @@ class TabSwitcherGroupsTest {
         show()
         header().assertIsDisplayed()
         compose.onNodeWithText("Work").assertIsDisplayed()
-        assertEquals(listOf("One", "Two", "Three", "Four"), cards())
+        assertEquals("from the top row down", listOf("One", "Three", "Two", "Four"), cards())
         assertEquals("Expanded", header().fetchSemanticsNode().config[SemanticsProperties.StateDescription])
 
         header().performClick()
@@ -158,6 +158,8 @@ class TabSwitcherGroupsTest {
             val card = card(title).fetchSemanticsNode().boundsInRoot
             assertTrue("$title lies on it", group.contains(card.topLeft) && group.contains(card.bottomRight))
         }
+        assertEquals("they fill it from the bottom left", center("Three").y, center("Two").y, 1f)
+        assertTrue(center("Three").x < center("Two").x && center("One").y < center("Three").y)
         val four = card("Four").fetchSemanticsNode().boundsInRoot
         assertTrue(four.top >= group.bottom)
         assertEquals("the group starts where loose cards do", four.left, group.left, 1f)
@@ -175,7 +177,28 @@ class TabSwitcherGroupsTest {
         val four = card("Four").fetchSemanticsNode().boundsInRoot
         assertEquals("its tabs share a row", one.top, three.top, 1f)
         assertTrue("room for all four columns", group.width > four.width * 4)
-        assertTrue("the next tab is below it", four.top > group.bottom)
+        assertTrue("the newer tab is below it", four.top > group.bottom)
+    }
+
+    @Test
+    fun aHeaderInALongGridStaysUnderTheFingerAsItsGroupFolds() {
+        val group = TabGroup("work", "Work", TabGroupColor.Blue)
+        tabs =
+            BrowserTabsState(
+                normalTabs = (1..30).map { tab("t$it", title = "Tab $it") },
+                activeNormalTabId = "t30",
+            ).grouping(setOf("t12", "t13", "t14", "t15"), group)!!
+        show()
+        // To the middle of the grid, where it can scroll either way.
+        val far = bounds(TAB_GRID_TAG).height
+        compose.onNodeWithTag(TAB_GRID_TAG).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, far * 1.5f) }
+        compose.waitForIdle()
+        val top = bounds(TAB_GROUP_HEADER_TAG).top
+        for (cards in listOf("folded", "open")) {
+            header().performClick()
+            compose.waitForIdle()
+            assertEquals("its group $cards", top, bounds(TAB_GROUP_HEADER_TAG).top, 1f)
+        }
     }
 
     @Test
@@ -314,17 +337,17 @@ class TabSwitcherGroupsTest {
     fun readFromRightToLeftADragChoosesWhatIsUnderTheFinger() {
         direction = LayoutDirection.Rtl
         show()
-        val one = center("One")
-        val three = center("Three")
-        assertTrue("the first card is on the right", one.x > center("Two").x)
+        val four = center("Four")
+        val two = center("Two")
+        assertTrue("the first card is on the right", four.x > center("Three").x)
         root().performTouchInput {
-            down(one)
+            down(four)
             advanceEventTime(HOLD_MS)
-            moveTo(three)
+            moveTo(two)
             up()
         }
         compose.onNodeWithText("3 selected").assertIsDisplayed()
-        card("Four").assertIsOff()
+        card("One").assertIsOff()
     }
 
     @Test
@@ -374,7 +397,7 @@ class TabSwitcherGroupsTest {
             moveTo(Offset(first.x, dock.top - 30f))
         }
         compose.waitForIdle()
-        assertTrue("it went on to the end", "t19" in selection)
+        assertTrue("it went on to the bottom", "t19" in selection)
         assertTrue("t1" in selection)
 
         // Straight to the other end, with nowhere between them where it pulls neither way.
@@ -387,7 +410,7 @@ class TabSwitcherGroupsTest {
                     TAB_GRID_TAG,
                 ).fetchSemanticsNode()
                 .config[SemanticsProperties.VerticalScrollAxisRange]
-        assertEquals("and back to the start", 0f, scrolled.value(), 0f)
+        assertEquals("and back to the top", scrolled.maxValue(), scrolled.value(), 0f)
     }
 
     @Test
@@ -621,7 +644,7 @@ class TabSwitcherGroupsTest {
 
         compose.onNodeWithText("Undo").performClick()
         advance(SETTLE_MS)
-        assertEquals(listOf("One", "Two", "Three", "Four"), cards())
+        assertEquals(listOf("One", "Three", "Two", "Four"), cards())
         assertEquals("order, active tab and groups are as they were", before, tabs)
         advance(UNDO_TIMEOUT_MS)
         assertTrue(closes.isEmpty())

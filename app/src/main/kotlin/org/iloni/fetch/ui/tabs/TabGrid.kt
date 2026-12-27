@@ -60,6 +60,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toOffset
 import androidx.compose.ui.unit.toRect
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import org.iloni.fetch.browser.TabGroup
 import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
@@ -80,7 +82,7 @@ internal class SwitcherCover {
 
 /**
  * The tabs' cards, and their groups', laid out by [switcherPlan] and anchored to the bottom, in a list
- * that scrolls. Compose's own grids cannot hold a group as one card whose tabs still move by themselves
+ * that scrolls up from there. Compose's own grids cannot hold a group as one card whose tabs still move by themselves
  * (ADR 0007). Only what is near the screen is composed. When the plan changes, everything moves to its new
  * place on the bar spring, what is new fades in and what is gone fades out where it was.
  *
@@ -189,7 +191,7 @@ internal fun Modifier.besidePage(room: PageRoom?): Modifier =
 private fun PlannedGrid(
     plan: SwitcherPlan,
     metrics: SwitcherMetrics,
-    /** Every tab of the set as the grid has them, those folded away too. */
+    /** Every tab of the set in the order the grid fills up, those folded away too. */
     order: List<String>,
     viewport: Int,
     isPrivate: Boolean,
@@ -224,59 +226,66 @@ private fun PlannedGrid(
     val bottom = with(density) { bottomPadding.roundToPx() }
     val height = remember(metrics) { Animatable(plan.height.toFloat()) }
 
-    /** Where a plan [tall] starts below [above]: right there, or as far down as it takes to rest on the dock. */
-    fun startBelow(
-        above: Int,
-        tall: Int,
-    ): Int = above + (viewport - above - bottom - tall).coerceAtLeast(0)
-    // Opens on the active tab: the grid lies against the bottom, so a short set sits right above the
-    // dock and a long one starts scrolled to where the user was. In a window of another width the
-    // cards are laid out anew, and what was at the top stays there. So do all of them as the page takes the upper
-    // half: the list only starts further down.
+    // Scrolled from the bottom, where the grid lies: 0 has it rest on the dock, as a short set always does. A long one
+    // opens there too, or as far up as it takes to have the active tab in sight. In a window of another width the
+    // cards are laid out anew, and what was at the bottom stays there. All of them stay as the page takes the upper
+    // half: the list only ends further down.
     val state =
         remember(metrics, room) {
-            val scrolled = changes.scroll?.value?.takeIf { changes.isFor(metrics) }
-            val tall = height.value.roundToInt()
             ScrollState(
-                scrolled
-                    ?.let { it + startBelow(topPadding, tall) - startBelow(changes.topPadding, tall) }
-                    ?.coerceAtLeast(0)
-                    ?: changes.keptAtTop(plan)
-                    ?: plan.openingOn(pick?.near),
+                changes.scroll?.value?.takeIf { changes.isFor(metrics) }
+                    ?: changes.keptAtBottom(plan)
+                    ?: (plan.openingOn(pick?.near) - (viewport - topPadding - bottom)).coerceAtLeast(0),
             )
         }
     changes.scroll = state
-    changes.topPadding = topPadding
     changes.update(plan, metrics)
     LaunchedEffect(height, plan) { height.animateTo(plan.height.toFloat(), motion.bar()) }
     LaunchedEffect(plan) {
         Animatable(0f).animateTo(1f, motion.bar(FetchMotion.FRACTION_THRESHOLD))
         changes.settled()
     }
+    // On the spring everything else moves on, so that the header stands still.
+    LaunchedEffect(state, plan) {
+        val way = changes.toScroll
+        if (way == 0f) return@LaunchedEffect
+        try {
+            state.scroll {
+                Animatable(0f).animateTo(way, motion.bar()) {
+                    scrollBy(value - (way - changes.toScroll))
+                    changes.toScroll = way - value
+                }
+            }
+        } finally {
+            // Another change goes on with what is left of it, but a finger that takes the grid has it.
+            if (currentCoroutineContext().isActive) changes.toScroll = 0f
+        }
+    }
     val padding = topPadding + bottom
-    // A spring dipping below the height it lands on would pull a scrolled list off its end.
+    // A spring dipping below the height it lands on would pull a scrolled list off its top.
     val contentHeight by rememberUpdatedState({
         maxOf(viewport, padding + maxOf(height.value.roundToInt(), plan.height))
     })
 
-    // Only cards resting on the dock make room for the undo bar. A longer list scrolled away from
-    // its end keeps its place under the finger, and rises once scrolled there. As the bar leaves,
+    // Only cards resting on the dock make room for the undo bar. A longer list scrolled up from
+    // there keeps its place under the finger, and rises once scrolled back. As the bar leaves,
     // the cards follow it down whatever else changed (a tab brought back may reach below the dock).
-    val rests by remember(state) { derivedStateOf { !state.canScrollForward } }
+    val rests by remember(state) { derivedStateOf { !state.canScrollBackward } }
     val makesRoom = remember(state) { booleanArrayOf(true) }
     if (undo.shown || !undo.isPresent) makesRoom[0] = rests
     val share by animateFractionAsState(if (makesRoom[0]) 1f else 0f, motion.bar, label = "undo room")
 
-    /** Where the plan starts in the list: below the controls, or as far down as it takes to rest on the dock. */
-    val planTop by rememberUpdatedState({
-        startBelow(topPadding, height.value.roundToInt()) - (undo.roomPx() * share).roundToInt()
-    })
+    /** How far above the list's end the plan's bottom is: on the dock, or on the undo bar. */
+    val rest by rememberUpdatedState({ bottom + (undo.roomPx() * share).roundToInt() })
+
+    /** Where the plan's bottom shows, from the top of the screen. */
+    val planBottom by rememberUpdatedState({ viewport - rest() + state.value })
     val latestPlan by rememberUpdatedState(plan)
     val latestOrder by rememberUpdatedState(order)
 
     val window = LocalWindowInfo.current.containerSize.width
     DisposableEffect(cover, state, metrics, window) {
-        val top = { (planTop() - state.value).toFloat() }
+        val top = { planBottom() - height.value }
         cover.top = top
         cover.side = (window - metrics.width) / 2f
         onDispose { if (cover.top === top) cover.top = { null } }
@@ -315,7 +324,7 @@ private fun PlannedGrid(
         // The plan is measured from the side the tabs are read from, and the finger from the left.
         val gutter = with(density) { spacing.gutter.toPx() }
         val x = if (isRtl) metrics.width + gutter - position.x else position.x - gutter
-        val over = latestPlan.tabsAt(x, position.y + state.value - planTop())
+        val over = latestPlan.tabsAt(x, position.y - planBottom())
         if (over.isNotEmpty() && selection.dragTo(over, latestOrder)) haptics.tabSwitch()
     }
     val latestFollow by rememberUpdatedState(::follow)
@@ -326,15 +335,15 @@ private fun PlannedGrid(
         var last = if (pulls != 0f) withFrameNanos { it } else return@LaunchedEffect
         do {
             val now = withFrameNanos { it }
-            val moved = state.scrollBy(finger.pull * speed * (now - last) / NANOS_PER_SECOND)
+            val moved = state.scrollBy(-finger.pull * speed * (now - last) / NANOS_PER_SECOND)
             if (moved != 0f) latestFollow(finger.position)
             last = now
-        } while (if (finger.pull > 0f) state.canScrollForward else finger.pull < 0f && state.canScrollBackward)
+        } while (if (finger.pull > 0f) state.canScrollBackward else finger.pull < 0f && state.canScrollForward)
     }
 
     val shown by remember(plan, state, viewport) {
         derivedStateOf {
-            val top = state.value - planTop()
+            val top = -planBottom()
             val near = top - viewport / 2..top + viewport * 3 / 2
 
             fun isNear(place: SwitcherPlace): Boolean =
@@ -377,7 +386,7 @@ private fun PlannedGrid(
                         selection.drop()
                     }
                 }
-            }.verticalScroll(state)
+            }.verticalScroll(state, reverseScrolling = true)
             .testTag(if (isPrivate) PRIVATE_TAB_GRID_TAG else TAB_GRID_TAG),
     ) {
         Box(
@@ -388,7 +397,7 @@ private fun PlannedGrid(
                 }.semantics { isTraversalGroup = true },
         ) {
             Box(
-                Modifier.offset { IntOffset(spacing.gutter.roundToPx(), planTop()) },
+                Modifier.offset { IntOffset(spacing.gutter.roundToPx(), contentHeight() - rest()) },
             ) {
                 val spots = plan.places.withIndex().associate { (index, place) -> place.key to index }
                 for (item in composed) {
@@ -412,7 +421,10 @@ private fun PlannedGrid(
                                         selected = item.tabIds.count { it in selection },
                                         tooltips = tooltips,
                                         headerHeight = with(density) { metrics.header.toDp() },
-                                        onToggle = { actions.onToggleGroup(item.group.id) },
+                                        onToggle = {
+                                            changes.hold(item.key)
+                                            actions.onToggleGroup(item.group.id)
+                                        },
                                         onEdit = { actions.onEditGroup(item.group.id) }.takeIf { pick == null },
                                         onSelect = { choose(item.tabIds) },
                                         onHold = { hold(item.tabIds) }.takeIf { pick == null },
@@ -534,7 +546,7 @@ private fun PlacedItem(
                             }
                         }.clearAndSetSemantics {}
                 } else {
-                    // Read out in the tabs' order, wherever the columns have put them.
+                    // Read out in the plan's order, a group's header before its cards.
                     Modifier.semantics {
                         isTraversalGroup = true
                         traversalIndex = index.toFloat()
@@ -573,13 +585,19 @@ private class GridChanges {
 
     var scroll: ScrollState? = null
 
-    /** What was above the list as it was scrolled there. */
-    var topPadding = 0
+    /** How much further the list has to scroll to keep the header that was tapped under the finger. */
+    var toScroll = 0f
+    private var held: String? = null
 
     fun isFor(metrics: SwitcherMetrics): Boolean = metrics == this.metrics
 
     /** Where [key] was before the change under way. */
     fun before(key: String): SwitcherPlace? = before?.get(key)
+
+    /** The next change is by a tap on [key], which should stay where it is as far as the list can scroll. */
+    fun hold(key: String) {
+        held = key
+    }
 
     /** Came with the change under way, rather than being scrolled to. */
     fun isNew(key: String): Boolean = before?.containsKey(key) == false
@@ -597,10 +615,14 @@ private class GridChanges {
         val resized = metrics != this.metrics
         this.plan = plan
         this.metrics = metrics
+        val tapped = held
+        held = null
         if (old == null || resized) {
+            toScroll = 0f
             settled()
             return
         }
+        if (tapped != null) toScroll += old.topOf(tapped) - plan.topOf(tapped)
         val now = plan.places.mapTo(HashSet()) { it.key }
         before = old.places.associateBy { it.key }
         old.places.forEach { if (it.key !in now) leaving[it.key] = it }
@@ -612,15 +634,16 @@ private class GridChanges {
         leaving.clear()
     }
 
-    /** Where [next], for a window of another width, has what the last plan showed first, or null without one. */
-    fun keptAtTop(next: SwitcherPlan): Int? {
+    /** How far up [next], for a window of another width, has what the last plan showed lowest, or null without one. */
+    fun keptAtBottom(next: SwitcherPlan): Int? {
         val scrolled = scroll?.value ?: return null
-        val first = plan?.places?.firstOrNull { it.bounds.top >= scrolled } ?: return null
+        val last = plan?.places?.filter { -it.bounds.bottom >= scrolled }?.maxByOrNull { it.bounds.bottom }
         return next.places
-            .firstOrNull { it.key == first.key }
-            ?.bounds
-            ?.top
+            .firstOrNull { it.key == last?.key }
+            ?.let { -it.bounds.bottom }
     }
+
+    private fun SwitcherPlan.topOf(key: String): Int = places.firstOrNull { it.key == key }?.bounds?.top ?: 0
 }
 
 /** Four cards of about 240 dp across, with their gaps and the gutters. */
