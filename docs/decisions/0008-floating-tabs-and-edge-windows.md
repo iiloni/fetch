@@ -36,8 +36,12 @@ unfolded phone. Parked, both may be there. At the top their handles hang side by
 pieces of glass over the status bar would show as a darker one. At a side there are two at most, and a third parking there closes the library's window, the
 cheapest to open again.
 
-**Windows park at edges, things in passing are pills above the bar.** That tells a parked tab or console from a parked preview by its place alone, and leaves the
-bottom edge as it was. The pills make way for a window at a side, not it for them: its row is at the foot, where they float, so they share the side it leaves free.
+**Windows park at edges, things in passing are pills above the bar.** The pills make way for a window at a side, not it for them: its row is at the foot, where they float, so they share the side it leaves free.
+
+**A window at the top has a pill above the bar as well** (added 2026-12-27). First the bottom edge got nothing for windows, so that a parked tab or console was told from a parked
+preview by its place alone. But the top of a phone is out of a thumb's reach, for the handle and for a window that is in the way. So one pill there parks the window and brings it down. Its
+arrow, which goes the way the window will, tells it from a preview's, and the handle stays what says where the window is. There is one pill for both windows, for the one used last, as
+the row has Back and Forward, a closed tab and a parked preview on it too. At a side the handle is within reach, and there is none.
 
 **The page is a layer of the page area, and its controls are glass over it.** Moving a page's view to another parent empties its surface, so a tab
 must keep one view from full screen to window to pane, and the window's page is one more layer of `PageStage`. That is what the glass blurs, so

@@ -6,6 +6,9 @@
     <string name="floating_pane">Floating window, %1$s</string>
     <string name="floating_tab">Floating tab, %1$s</string>
     <string name="floating_tab_state">In a floating window</string>
+    <!-- What the pill above the bar says of the window it brings down or parks. -->
+    <string name="floating_state_open">Open at the top</string>
+    <string name="floating_state_parked">Parked at the top</string>
     <string name="floating_bring_back">Bring back</string>
     <string name="floating_put_back">Put back among the tabs</string>
     <string name="floating_close">Close tab</string>

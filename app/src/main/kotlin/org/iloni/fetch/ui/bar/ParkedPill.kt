@@ -338,14 +338,27 @@ private fun SiteBadge(
 }
 
 /**
- * How wide the mini-pill may be in a row [rowWidth] wide, where a parked preview's pill takes [parked] of it, the gap between
- * them included, or nothing. In the middle ([bias] 0) it leaves as much on its other side, to stay there.
+ * How wide the mini-pill may be in a row [rowWidth] wide, where the pills beside it, as a parked preview's, take [parked] of it, the gaps
+ * between them included, or nothing. In the middle ([bias] 0) it leaves as much on its other side, to stay there.
  */
 internal fun miniPillMaxWidth(
     rowWidth: Dp,
     bias: Float,
     parked: Dp,
-): Dp = (rowWidth - if (bias == 0f) parked * 2 else parked).coerceIn(MINI_PILL_MIN, MINI_PILL_MAX)
+): Dp = miniPillRoom(rowWidth, bias, parked).coerceIn(MINI_PILL_MIN, MINI_PILL_MAX)
+
+/** Whether there is a mini-pill's room left where the pills beside it take [taken]. */
+internal fun miniPillLeaves(
+    rowWidth: Dp,
+    bias: Float,
+    taken: Dp,
+): Boolean = miniPillRoom(rowWidth, bias, taken) >= MINI_PILL_MIN
+
+private fun miniPillRoom(
+    rowWidth: Dp,
+    bias: Float,
+    taken: Dp,
+): Dp = rowWidth - if (bias == 0f) taken * 2 else taken
 
 /** The widest a site's name makes it. */
 internal val PARKED_MAX = 200.dp

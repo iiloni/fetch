@@ -38,6 +38,7 @@ It is drawn in two parts that meet at every frame, both by one `EdgeWindowState`
 - `parkedHandles` (`FloatingRoom.kt`, pure) says where the handles of the floating tab, the dev console and a library window go at one edge, and when there is one too many.
 - On the way to the top the row's glass is the `ParkShelf`'s ([devconsole.md](devconsole.md)), and the row only has its controls, which fade.
 - `NavigationChrome.clearOf` has Back and Forward, and the parked preview's pill with them, on the side the window leaves free ([bar.md](bar.md)).
+- At the top `WindowPill` over the bar parks the window and brings it down ([bar.md](bar.md)). It is one for this window and the dev console's.
 - `ParkShelf` is drawn once for two at the top: a window's `beside` is the other one there.
 - `isClearOf` hides split view's handle where the window lies over it.
 - Whichever of the dev console and the floating tab comes out parks the other, in one effect of `BrowserScreen`.
@@ -46,5 +47,5 @@ It is drawn in two parts that meet at every frame, both by one `EdgeWindowState`
 ## Changing it
 
 - Another way to float a tab calls `floatTab` with the side; what the page floats over is chosen there (`lastShown`).
-- `FloatingTabsTest` has the state, `FloatingTabScreenTest` the window on the screen, `ParkedHandlesTest` the handles, `EdgeWindowTest` the frame, and the end-to-end `FloatingTabTest` and
+- `FloatingTabsTest` has the state, `FloatingTabScreenTest` the window on the screen, `ParkedHandlesTest` the handles, `WindowPillScreenTest` the pill over the bar, `EdgeWindowTest` the frame, and the end-to-end `FloatingTabTest` and
   `KeyboardTest` what only the engine shows: that the page keeps its surface, and its room above the keyboard.
