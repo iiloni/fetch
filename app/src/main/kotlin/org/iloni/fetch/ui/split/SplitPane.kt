@@ -278,11 +278,18 @@ internal fun Modifier.focusesPane(
     val waiting = tag != null && !isActive
     val isWaiting by rememberUpdatedState(waiting)
     var hasFocus by remember { mutableStateOf(false) }
-    LaunchedEffect(waiting) { if (waiting && hasFocus) focus.clearFocus(force = true) }
+    var letsGo by remember { mutableStateOf(false) }
+    LaunchedEffect(waiting) {
+        if (!waiting || !hasFocus) return@LaunchedEffect
+        // Used by keyboard, Android gives the focus to the first that can have it at once, often this pane again.
+        letsGo = true
+        focus.clearFocus(force = true)
+        letsGo = false
+    }
     return onFocusChanged {
         val gained = it.hasFocus && !hasFocus
         hasFocus = it.hasFocus
-        if (gained && isWaiting && inputMode.inputMode == InputMode.Keyboard) latest()
+        if (gained && isWaiting && !letsGo && inputMode.inputMode == InputMode.Keyboard) latest()
     }.then(
         if (tag == null) {
             Modifier
