@@ -98,6 +98,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.iloni.fetch.R
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.browser.TabGroup
 import org.iloni.fetch.core.data.sites.siteOrigin
 import org.iloni.fetch.core.design.FetchGlassMode
@@ -260,7 +261,11 @@ fun TabSwitcher(
     val room =
         picker?.let {
             val page = it.pageAt(1f).boundingRect
-            if (it.isAbove) PageRoom(top = page.bottom.roundToInt()) else PageRoom(left = page.right.roundToInt())
+            when {
+                it.isAbove -> PageRoom(top = page.bottom.roundToInt())
+                it.slot == SplitSlot.First -> PageRoom(left = page.right.roundToInt())
+                else -> PageRoom(right = (it.pageAt(0f).right - page.left).roundToInt())
+            }
         }
     transition?.dock = morph
     val undo = rememberUndoRoom(shown = undoTabs.isNotEmpty(), leaving = leaving, barHeight = controlHeight)
@@ -374,7 +379,7 @@ fun TabSwitcher(
                                     hero = hero,
                                     card = card,
                                     isPrivate = privateCard != null || (hero.lands && showingPrivate),
-                                    isFocused = transition.isFocused(hero),
+                                    isFocused = hero.tabId == transition.heroTabId,
                                     picture = own?.image ?: transition.pictures[id],
                                     isAwaited = own?.isAwaited ?: (id in transition.awaited),
                                 )

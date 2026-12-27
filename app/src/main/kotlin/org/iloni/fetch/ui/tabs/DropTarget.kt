@@ -80,7 +80,7 @@ internal enum class DropTarget(
     }
 }
 
-/** What the sides of a large screen, the page [area], can take. */
+/** What the sides of a large screen or a phone on its side, the page [area], can take. */
 @Immutable
 internal data class SideTargets(
     val area: PaneArea,
@@ -103,6 +103,9 @@ internal fun FollowAim(pull: SwitcherPull) {
         snapshotFlow { pull.target != null }.collectLatest { aims ->
             pull.aim.animateTo(if (aims) 1f else 0f, motion.quick(FetchMotion.FRACTION_THRESHOLD))
         }
+    }
+    LaunchedEffect(pull) {
+        snapshotFlow { pull.target?.side != null }.collectLatest { atSide -> if (atSide) pull.takeStills() }
     }
     LaunchedEffect(pull, motion) {
         snapshotFlow { pull.lastTarget }.collectLatest { last ->
@@ -171,7 +174,7 @@ internal fun DropZones(
 private fun TabSwitcherTransition.placeFor(target: DropTarget): Rect? =
     picker?.pageFor?.invoke(target.place, target.side ?: ScreenSide.Left, 1f)?.boundingRect
 
-/** Those of a large screen: all of them show as the finger comes up, and the others step back for the one it is over. */
+/** Those at the sides: all of them show as the finger comes up, and the others step back for the one it is over. */
 @Composable
 private fun SideZones(
     transition: TabSwitcherTransition,

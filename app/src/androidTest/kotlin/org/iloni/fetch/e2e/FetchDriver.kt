@@ -423,7 +423,7 @@ class FetchDriver(
         }
     }
 
-    /** Drags a finger from the middle of [selector] up by a share of the screen, and does [held] before it lifts. */
+    /** Drags a finger from the middle of [selector] up by a share of the screen, then [across], and does [held] before it lifts. */
     fun dragUpFrom(
         selector: BySelector,
         by: Float,
@@ -436,8 +436,9 @@ class FetchDriver(
         var action = MotionEvent.ACTION_DOWN
 
         fun send(share: Float) {
-            val y = from.exactCenterY() - height * by * share
-            val x = from.exactCenterX() + width * across * share
+            // One that goes sideways first changes tabs.
+            val y = from.exactCenterY() - height * by * if (across == 0f) share else minOf(share * 2, 1f)
+            val x = from.exactCenterX() + width * across * (share * 2 - 1f).coerceAtLeast(0f)
             val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
             check(instrumentation.uiAutomation.injectInputEvent(event, true)) { "Android refused a touch" }

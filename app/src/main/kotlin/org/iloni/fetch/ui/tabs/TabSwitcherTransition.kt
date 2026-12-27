@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.tabs
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.lerp
 import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.design.FetchGlass
+import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.core.design.fetchGlassFade
@@ -284,6 +286,7 @@ class TabSwitcherTransition internal constructor() {
     ) {
         val held = byFinger || (this.byFinger && flying && heroTabId == tabId)
         this.opening = opening
+        cover = 1f
         heroTabId = tabId
         heroes = pagesOf(tabId, pair, byFinger)
         flying = heroes.isNotEmpty()
@@ -358,21 +361,38 @@ class TabSwitcherTransition internal constructor() {
 
     /**
      * How much is to be seen of a [hero]. One let go of over its window's place gives way, with the switcher behind it, to
-     * the window itself, which has its row of controls by then. So does one that is in its pane at once, which is laid out anew for it.
+     * the window itself, which has its row of controls by then. So does one at a side, which is laid out anew for it: while a tab
+     * is to be chosen, once it is there ([uncover]).
      */
     internal fun heroAlpha(hero: FlownPage): Float =
-        if (hero.lands && (picksBehind || picker?.takesLast == true) && !opening) backdropAlpha.coerceIn(0f, 1f) else 1f
+        when {
+            !hero.lands -> 1f
+            !opening && (picksBehind || landsAnew) -> minOf(backdropAlpha.coerceIn(0f, 1f), cover)
+            else -> cover
+        }
 
-    /** Whether [hero] is the page with the focus. One that comes up beside the page by itself leaves it there. */
-    internal fun isFocused(hero: FlownPage): Boolean = hero.tabId == heroTabId && !(picks && picker?.takesLast == true)
+    /** The page let go of is laid out anew where it lands, so what the finger held is not what it looks like there. */
+    private val landsAnew: Boolean get() = pull?.lastTarget?.side != null
+
+    /** How much what the finger held covers of the page itself, once the two lie on each other. */
+    private var cover by mutableFloatStateOf(1f)
+
+    /** The page that has landed gives way to itself as it is laid out there. */
+    internal suspend fun uncover(motion: FetchMotion) {
+        if (heroes.any { it.lands } &&
+            landsAnew
+        ) {
+            animate(cover, 0f, animationSpec = motion.quick()) { value, _ -> cover = value }
+        }
+    }
 
     /**
      * Where the page shows through the switcher while a tab is chosen to go beside it or behind it. Null once that is over, and while
-     * a hero has the page: from a finger's hold, before the hero is told that it lands, until it is there.
+     * a hero has the page: from a finger's hold, before the hero is told that it lands, until it is there and gives way.
      */
     internal fun pageInSight(): RoundRect? {
         val picker = picker?.takeIf { it.isShown } ?: return null
-        if (flying && byFinger) return null
+        if (flying && byFinger && cover == 1f) return null
         return picker.pageAt(picker.madeRoom)
     }
 
@@ -1082,7 +1102,15 @@ internal fun SwitcherHero(
                     val live =
                         if (hero.lands) 1f else 1f - ramp(transition.fraction - LIVE_UNTIL, 1f - LIVE_UNTIL)
                     val drawsLive = page != null && page.size.width > 0 && live > 0f
-                    if (!drawsLive || live < 1f) drawContent()
+                    val still = if (transition.byFinger && page == null) transition.pull?.still(hero.tabId) else null
+                    if (still != null) {
+                        val cover = maxOf(size.width / still.width, size.height / still.height)
+                        translate(left = (size.width - still.width * cover) / 2f) {
+                            scale(cover, pivot = Offset.Zero) { drawImage(still) }
+                        }
+                    } else if (!drawsLive || live < 1f) {
+                        drawContent()
+                    }
                     if (page != null && drawsLive) {
                         // Not the layer's own alpha: the page itself is drawn from it in the same frame.
                         val fades = live < 1f

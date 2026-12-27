@@ -261,6 +261,18 @@ class SplitGeometryTest {
     }
 
     @Test
+    fun whatTheSystemHasOfAnEdgeComesOnTop() {
+        val area = PaneArea(1000f, 400f, insetLeft = 50f, insetRight = 40f)
+
+        fun at(x: Float) = floatApproach(Offset(x, 200f), area, armed = null, depth = 88f, slack = 16f)
+        assertEquals(ScreenSide.Left, at(10f))
+        assertEquals(ScreenSide.Left, at(130f))
+        assertNull(at(140f))
+        assertNull(at(870f))
+        assertEquals(ScreenSide.Right, at(880f))
+    }
+
+    @Test
     fun aPageDrawsBackToAWindowsPlaceToo() {
         val view =
             SplitView().apply {

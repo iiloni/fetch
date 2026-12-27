@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -87,10 +88,13 @@ class SwitcherPull internal constructor(
     /** The width of the screen that has another target further up, in the middle, for the page to float at; 0 without. */
     internal var floatWidth by mutableFloatStateOf(0f)
 
-    /** The targets of a large screen, which are at its sides; null where there are none. */
+    /** The targets of a large screen or a phone on its side, which are at the sides; null where there are none. */
     internal var sides by mutableStateOf<SideTargets?>(null)
 
-    /** How little the cards give way for the target: none of them is to be chosen there, 1, or in the room they will have, 0. */
+    /**
+     * How little the cards sink for the target: toward the room they will have, 0, or not at all, 1, for one at a side or
+     * with none of them to be chosen.
+     */
     internal val cardsStay: Float
         get() =
             if (sides != null) {
@@ -214,7 +218,7 @@ class SwitcherPull internal constructor(
     val pageAway: Float get() = fraction ?: goingBack?.value ?: 0f
 
     /** [tabId]'s live page as it was last drawn, for the hero to show. */
-    internal fun page(tabId: String?): GraphicsLayer? = pages[tabId]?.takeUnless { it.isReleased }
+    internal fun page(tabId: String?): GraphicsLayer? = pages[tabId]?.takeUnless { it.isReleased || showsStills }
 
     internal fun recorded(
         tabId: String?,
@@ -223,15 +227,34 @@ class SwitcherPull internal constructor(
         pages[tabId] = page
     }
 
+    /** What the pages held over a target at a side looked like: a recording changes with the page in it as that is laid out anew. */
+    private val stills = HashMap<String?, ImageBitmap>()
+
+    /** Copies what the live pages show, for their heroes once they [freeze] over a target at a side. */
+    internal suspend fun takeStills() {
+        for ((tabId, page) in pages.toMap()) {
+            if (!page.isReleased && page.size.width > 0) stills[tabId] = page.toImageBitmap()
+        }
+    }
+
+    /** What to show of [tabId]'s page that is laid out anew at a side by now. Without one it is the tab's picture. */
+    internal fun still(tabId: String?): ImageBitmap? = stills[tabId].takeIf { showsStills }
+
+    /** State, for the heroes to change over on the very frame that the page is laid out anew. */
+    private var showsStills by mutableStateOf(false)
+
     /** The page goes to another place, laid out for that, and its hero goes on with what it showed until now. */
     internal fun freeze() {
         recordsPage = false
+        showsStills = lastTarget.side != null
     }
 
     /** No hero shows a live page any more. */
     internal fun stopRecording() {
         recordsPage = false
         pages.clear()
+        stills.clear()
+        showsStills = false
     }
 
     private fun fractionAt(way: Float): Float = 1f - exp(-way.coerceAtLeast(0f) / reach)
@@ -259,6 +282,7 @@ class SwitcherPull internal constructor(
             grab = from
             isDropped = false
             recordsPage = canRecord
+            showsStills = false
             firstMove = timeMillis
             firstWay = at.y
             phase = Phase.Held

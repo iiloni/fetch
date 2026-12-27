@@ -597,10 +597,10 @@ fun BrowserScreen(
         startEditing("")
     }
 
-    // In the second pane, ready for its address.
-    fun openNewTabBeside() {
+    // In the other pane, ready for its address.
+    fun openNewTabBeside(slot: SplitSlot = SplitSlot.Second) {
         val opened = controller.openTab(isPrivate = tabs.isPrivate, select = false)
-        controller.openInSplit(opened, SplitSlot.Second)
+        controller.openInSplit(opened, slot)
         startEditing("")
     }
 
@@ -756,8 +756,7 @@ fun BrowserScreen(
                     tabPicker.begin(
                         it,
                         target.place,
-                        // On a large screen the tab shown last comes up, whichever way the page gets there.
-                        takesLast = target.side != null || (target.floats && switcherPull.floatsOverLast),
+                        takesLast = target.floats && switcherPull.floatsOverLast,
                         side = target.side ?: ScreenSide.Left,
                     )
                 }
@@ -844,8 +843,9 @@ fun BrowserScreen(
     // Further up, a window for it. A new tab page has nothing to float.
     val offersFloat = offersSplit && floatingHasRoom && tabs.stageTabId?.let(tabs::canFloat) == true
     switcherPull.floatWidth = if (offersFloat) splitView.area.width else 0f
-    // A large screen has them at its sides, as for a tab dragged out of the strip.
-    val offersSides = tier == LayoutTier.Expanded && split == null && tabs.activeTab != null
+    // A large screen has them at its sides, as for a tab dragged out of the strip, and so has a phone on its side.
+    val offersSides =
+        (tier == LayoutTier.Expanded || splitRoom.axis == SplitAxis.Across) && split == null && tabs.activeTab != null
     switcherPull.sides =
         if (offersSides) {
             SideTargets(
@@ -856,7 +856,9 @@ fun BrowserScreen(
         } else {
             null
         }
-    switcherPull.floatsOverLast = browserSettings.floatedPage == FloatedPageChoice.LastTab
+    // The setting is the phone's.
+    switcherPull.floatsOverLast =
+        tier == LayoutTier.Compact && browserSettings.floatedPage == FloatedPageChoice.LastTab
     val stripMenu = remember { StripTabMenuState() }
     val stripInReach =
         tier == LayoutTier.Expanded && !switcherOpen && !switcherWasOpen && !pictureInPicture && !tabPicker.isShown &&
@@ -919,10 +921,10 @@ fun BrowserScreen(
     floatingWindow = floatingTabWindow
 
     fun standAt(side: ScreenSide) = floatingTabWindow.standAt(floatingEdge(window, side), splitView.area)
-    // Where one is chosen it is always at the left, with the cards right of it.
     val pickedFrom = remember(floatingTabWindow, window) { { standAt(tabPicker.side) } }
     tabPicker.pageFor = { place, side, room ->
-        val slot = if (side == ScreenSide.Right) SplitSlot.Second else SplitSlot.First
+        val isRight = side == ScreenSide.Right && splitRoom.axis == SplitAxis.Across
+        val slot = if (isRight) SplitSlot.Second else SplitSlot.First
         splitView.drawnBackBy(room, if (place == TabPickPlace.Behind) standAt(side) else null, slot)
     }
     splitView.stand = pickedFrom.takeIf { tabPicker.place == TabPickPlace.Behind && splitView.drawnBack != null }
@@ -2032,8 +2034,8 @@ fun BrowserScreen(
             val resources = LocalResources.current
 
             fun pick(id: String): Boolean {
-                if (tabPicker.place == TabPickPlace.Pane) return controller.openInSplit(id, SplitSlot.Second)
-                return tabPicker.pageTabId?.let { controller.floatOver(it, over = id, ScreenSide.Left) } == true
+                if (tabPicker.place == TabPickPlace.Pane) return controller.openInSplit(id, tabPicker.slot.opposite)
+                return tabPicker.pageTabId?.let { controller.floatOver(it, over = id, tabPicker.side) } == true
             }
             key(switcherVisit, tabPicker.drops) {
                 TabSwitcherHost(
@@ -2065,20 +2067,15 @@ fun BrowserScreen(
                                 if (tabPicker.place == TabPickPlace.Behind) {
                                     pick(controller.openTab(isPrivate = tabs.isPrivate, select = false))
                                 } else {
-                                    openNewTabBeside()
+                                    openNewTabBeside(tabPicker.slot.opposite)
                                 }
                             },
                             onTakeLast = {
                                 val before = controller.tabs.value
                                 tabPicker.pageTabId?.let { id ->
-                                    if (tabPicker.place == TabPickPlace.Behind) {
-                                        controller.dropInWindow(id, tabPicker.side)
-                                        controller.tabs.value.stageTabId
-                                    } else {
-                                        controller.openInSplit(id, tabPicker.slot)
-                                        controller.tabs.value.split
-                                            ?.other(id)
-                                    }?.takeIf { before.find(it) != null }
+                                    controller.dropInWindow(id, tabPicker.side)
+                                    controller.tabs.value.stageTabId
+                                        ?.takeIf { before.find(it) != null }
                                 }
                             },
                             onFloat =

@@ -284,7 +284,8 @@ internal fun splitArms(
 
 /**
  * The side of the page [area] whose middle a tab held at [finger] is over, for it to float there rather than to go into
- * split view: within [depth] pixels of the edge. The one that has it already, [armed], lets go [slack] pixels further out.
+ * split view: within [depth] pixels of the edge, or of what the system has of it. The one that has it already, [armed],
+ * lets go [slack] pixels further out.
  */
 internal fun floatApproach(
     finger: Offset,
@@ -296,7 +297,8 @@ internal fun floatApproach(
     val fromMiddle = abs(finger.y - area.height / 2)
     return ScreenSide.entries.firstOrNull { side ->
         val more = if (side == armed) slack else 0f
-        val fromEdge = if (side == ScreenSide.Left) finger.x else area.width - finger.x
+        val fromEdge =
+            if (side == ScreenSide.Left) finger.x - area.insetLeft else area.width - area.insetRight - finger.x
         fromEdge <= depth + more && fromMiddle <= area.height * FLOAT_BAND / 2 + more
     }
 }

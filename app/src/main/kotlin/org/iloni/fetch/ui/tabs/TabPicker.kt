@@ -85,8 +85,8 @@ class TabPicker internal constructor() {
     var side by mutableStateOf(ScreenSide.Left)
         private set
 
-    /** The pane the page goes to; the tab that is chosen has the other one. */
-    val slot: SplitSlot get() = if (side == ScreenSide.Right) SplitSlot.Second else SplitSlot.First
+    /** The pane the page goes to; the tab that is chosen has the other one. A phone turned upright meanwhile has it above. */
+    val slot: SplitSlot get() = if (side == ScreenSide.Right && !isAbove) SplitSlot.Second else SplitSlot.First
 
     /** The user is not asked: it is the tab shown last, as soon as the page is let go of. */
     internal var takesLast by mutableStateOf(false)
@@ -119,7 +119,7 @@ class TabPicker internal constructor() {
 
     internal fun pageAt(madeRoom: Float): RoundRect = pageFor(place, side, madeRoom)
 
-    /** Whether the page goes to the top, rather than to the left. */
+    /** Whether the page goes to the top, rather than to a [side]. */
     internal var isAbove by mutableStateOf(true)
 
     /** How much of its way there the page has gone. Read it while laying out or drawing. */
@@ -187,11 +187,12 @@ data class TabPick(
     val place: TabPickPlace = TabPickPlace.Pane,
 )
 
-/** What the page takes of the grid, in pixels: down from its top, or in from its left. */
+/** What the page takes of the grid, in pixels: down from its top, or in from its left or right. */
 @Immutable
 internal data class PageRoom(
     val top: Int = 0,
     val left: Int = 0,
+    val right: Int = 0,
 )
 
 /** Leaves the page out of what is drawn over it, wherever it is by now. */

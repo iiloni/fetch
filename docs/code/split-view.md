@@ -46,7 +46,7 @@ page alone and for two, is in [tabs.md](tabs.md).
   other faces on two of its pieces (`PickFaces`), and a hole where the page is (`aroundPage`). One fraction runs the cards, the dock's glass and the page (`madeRoom`), under Back too.
 - `SplitView.drawnBack` takes the page to its half by that fraction, and `drawnBackBy` says where it is. One above the other it is only cut off. Side by side, or in a
   `SurfaceView`, `PageStack.show` lays it out for the pane (`side`) from the start.
-- The tab chosen flies from its card into the second pane as a `FlownPage`. The pane under it does not wait to be revealed (`SplitBeside.isCarried`).
+- The tab chosen flies from its card into the other pane (`TabPicker.slot` is the page's) as a `FlownPage`. The pane under it does not wait to be revealed (`SplitBeside.isCarried`).
 - A new tab grows out of the bar's button into the pane (`NewTabEntrance`).
 - `TabPicker.place` says what is chosen: `Pane`, or `Behind` for the tab a page is to float over ([floating-tabs.md](floating-tabs.md)). It has the texts, and `pageFor` where the page
   stands. `SplitView.stand` then takes the place of the pane's, and the tab chosen fills the screen under the page.

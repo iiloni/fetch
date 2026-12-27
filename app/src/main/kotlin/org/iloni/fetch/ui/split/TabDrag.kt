@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
@@ -726,17 +728,26 @@ internal fun FloatTarget(
             FetchIcons.FloatingWindow,
             contentDescription = null,
             tint = colors.content,
-            modifier = Modifier.size(24.dp),
+            modifier =
+                Modifier
+                    .offset {
+                        val covered = if (side == ScreenSide.Left) area.insetLeft else -area.insetRight
+                        IntOffset((covered / 2 * (1f - armed())).roundToInt(), 0)
+                    }.size(24.dp),
         )
     }
 }
 
-/** Where the target at [side] is until the finger is over it: right at the edge, about the middle of the height. */
+/**
+ * Where the target at [side] is until the finger is over it: right at the edge, about the middle of the height. It is
+ * as much wider as the system has of the edge there, such as a camera's cutout, which its icon stays clear of.
+ */
 private fun Density.floatZone(
     area: PaneArea,
     side: ScreenSide,
 ): Rect {
-    val size = Size(FLOAT_ZONE_WIDTH.toPx(), FLOAT_ZONE_HEIGHT.toPx())
+    val covered = if (side == ScreenSide.Left) area.insetLeft else area.insetRight
+    val size = Size(FLOAT_ZONE_WIDTH.toPx() + covered, FLOAT_ZONE_HEIGHT.toPx())
     val left = if (side == ScreenSide.Left) 0f else area.width - size.width
     return Rect(Offset(left, (area.height - size.height) / 2), size)
 }

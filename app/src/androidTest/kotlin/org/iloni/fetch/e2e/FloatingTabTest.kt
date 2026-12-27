@@ -3,6 +3,7 @@ package org.iloni.fetch.e2e
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
+import androidx.compose.ui.geometry.Offset
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.iloni.fetch.R
@@ -139,24 +140,53 @@ class FloatingTabTest {
         assertEquals("nothing loads again", listOf(1, 1), listOf("/red", "/blue").map { site.requestsFor(it).size })
     }
 
-    /** Unfolded it goes to a side, where the tab shown last comes up beside or behind it by itself. */
     @Test
     fun aPageDraggedToASideOfALargeScreenHasAPaneOrAWindowThere() {
         openBlueThenRed()
         fetch.resizeDisplay(width = 1840, height = 2208, density = DENSITY)
-        fetch.await("it fills the larger screen") { (find(RED)?.width() ?: 0) > 1700 }
+        assertGoesToTheRight(toPane = Offset(0.05f, 0.75f), toWindow = Offset(0.18f, 0.5f))
+    }
+
+    @Test
+    fun soDoesOneOnAPhoneOnItsSide() {
+        openBlueThenRed()
+        fetch.resizeDisplay(width = 2400, height = 1080, density = DENSITY)
+        assertGoesToTheRight(toPane = Offset(0.55f, 0.65f), toWindow = Offset(0.69f, 0.35f))
+    }
+
+    /** The finger's ways from the bar are shares of the screen, across and up. */
+    private fun assertGoesToTheRight(
+        toPane: Offset,
+        toWindow: Offset,
+    ) {
+        val width = fetch.width
+        // A window of a large screen begins a little left of the middle.
+        val middle = width * 0.4f
+        fetch.await("it fills the screen") { (find(RED)?.width() ?: 0) > width * 0.9f }
         val whole = atRest(RED)
 
-        fun carry(
-            up: Float,
-            across: Float,
-        ) = fetch.dragUpFrom(fetch.labelled("localhost"), by = up, across = across) {
-            fetch.await("the page is small in hand") { find(RED)?.let { it.width() < whole.width() / 2 } == true }
-        }
-        fetch.alwaysShows("the page is in sight", {
-            carry(up = 0.75f, across = 0.05f)
-            awaitBoth("it has the right pane") { red, blue -> blue.right < red.left && red.right > 1700 }
-        }) { it.find(RED) != null }
+        // A pane has half the page's shape. Less than that is a page that lost some of its width on the way, unless
+        // the finger has it over the edge.
+        fun isWhole(screen: Bitmap) =
+            screen.find(RED)?.let {
+                it.right >= width - EDGE || it.width() * whole.height() > it.height() * whole.width() * 0.4f
+            } == true
+
+        fun carry(way: Offset) =
+            fetch.dragUpFrom(fetch.labelled("localhost"), by = way.y, across = way.x) {
+                fetch.await("the page is small in hand") { find(RED)?.let { it.width() < whole.width() / 2 } == true }
+            }
+        fetch.alwaysShows("the page is in sight, and all of it", {
+            carry(toPane)
+            fetch.await("it has the right half") {
+                find(RED)?.let { it.left > middle && it.height() > whole.height() / 2 } ==
+                    true
+            }
+            fetch.awaitShown(fetch.labelled(R.string.split_pick_title))
+            fetch.tap(fetch.labelled("/blue 0"))
+            awaitBoth("they share the screen") { red, blue -> blue.right < red.left && red.right > width * 0.9f }
+            fetch.await("the switcher is gone") { !fetch.shows(fetch.labelled(R.string.split_pick_title)) }
+        }, ::isWhole)
         assertEquals(
             "/red 0",
             tabs.split
@@ -164,6 +194,7 @@ class FloatingTabTest {
                 ?.let(tabs::find)
                 ?.title,
         )
+        assertEquals("the one chosen has the focus", "/blue 0", fetch.page.title)
         tapIn(BLUE)
         awaitTaps("/blue", 1)
         tapIn(RED)
@@ -171,10 +202,15 @@ class FloatingTabTest {
         InstrumentationRegistry.getInstrumentation().runOnMainSync { browser.exitSplit() }
         fetch.await("it has the screen again") { find(RED)?.let { isAt(whole, it) } == true }
 
-        fetch.alwaysShows("the page is in sight", {
-            carry(up = 0.5f, across = 0.18f)
-            awaitBoth("it floats at the right") { red, blue -> red.left > 840 && blue.left < 100 }
-        }) { it.find(RED) != null }
+        fetch.alwaysShows("the page is in sight, and all of it", {
+            carry(toWindow)
+            fetch.await("it is where its window will be") {
+                find(RED)?.let { it.left > middle && it.height() > whole.height() / 2 } == true
+            }
+            choose("/blue 1")
+            awaitBoth("it floats at the right") { red, blue -> red.left > middle && blue.left < width / 10 }
+            fetch.await("the switcher is gone") { !fetch.shows(fetch.labelled(R.string.floating_pick_title)) }
+        }, ::isWhole)
         assertEquals(
             "/red 1",
             tabs.floating

@@ -171,18 +171,18 @@ internal fun TabGrid(
     }
 }
 
-/** Right of a page that is left of it, whichever way the layout is read, and clear of the system's bars there by that. */
+/** Next to a page at its left or right, whichever way the layout is read, and clear of the system's bars there by that. */
 internal fun Modifier.besidePage(room: PageRoom?): Modifier =
-    if (room == null || room.left == 0) {
+    if (room == null || room.left + room.right == 0) {
         this
     } else {
         layout { measurable, constraints ->
-            val width = (constraints.maxWidth - room.left).coerceAtLeast(0)
+            val width = (constraints.maxWidth - room.left - room.right).coerceAtLeast(0)
             val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = width))
             layout(constraints.maxWidth, placeable.height) {
                 placeable.place(room.left + (width - placeable.width) / 2, 0)
             }
-        }.consumeWindowInsets(WindowInsets(left = room.left))
+        }.consumeWindowInsets(WindowInsets(left = room.left, right = room.right))
     }
 
 @Composable

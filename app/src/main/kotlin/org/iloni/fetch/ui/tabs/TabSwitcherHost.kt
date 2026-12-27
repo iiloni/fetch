@@ -76,7 +76,7 @@ data class TabSwitcherCallbacks(
     /** Shows a new tab page there. */
     val onPickNewTab: () -> Unit = {},
     /**
-     * Has the page that [TabPicker] is about go where it says, over or beside the tab shown last, or a new one if there is no
+     * Has the page that [TabPicker] is about float where it says, over the tab shown last, or a new one if there is no
      * other. The tab that comes up, or null for a new one.
      */
     val onTakeLast: () -> String? = { null },
@@ -202,7 +202,7 @@ fun TabSwitcherHost(
         val shown = latestCallbacks.onTakeLast()
         if (shown == null) {
             leftWith = before
-            newTab.beginFromSwitcher(transition.shellBounds()?.let(transition::inRoot), pane = paneForTab())
+            newTab.beginFromSwitcher(transition.shellBounds()?.let(transition::inRoot))
         }
         picker.choose(shown?.let(TabPicker.Choice::Tab) ?: TabPicker.Choice.NewTab)
     }
@@ -246,7 +246,6 @@ fun TabSwitcherHost(
                     val started = velocity.also { velocity = 0f }
                     progress.animateTo(1f, motion.pane(FetchMotion.FRACTION_THRESHOLD), started)
                     transition.awaitDrift()
-                    transition.endFlight()
                     if (!arrived) {
                         if (lands) {
                             haptics.confirm()
@@ -255,6 +254,8 @@ fun TabSwitcherHost(
                         }
                     }
                     arrived = true
+                    transition.uncover(motion)
+                    transition.endFlight()
                 }
             }
         } else if (open) {
