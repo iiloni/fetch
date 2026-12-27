@@ -226,6 +226,7 @@ internal fun PageStage(
                                                 takesKeys && isActive && !content.showsNewTabPage,
                                                 { keyboardHeight },
                                                 focusReleases,
+                                                onTake = session::holdKeyboard,
                                             ),
                                     backend = backend,
                                     onPull = { isActive && onPull(it) },

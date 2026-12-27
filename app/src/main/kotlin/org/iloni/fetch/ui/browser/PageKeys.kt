@@ -21,22 +21,26 @@ import kotlinx.coroutines.flow.first
  * then, and once the focus was let go of for nothing else ([releases] counts that): the user can move it away from the page.
  *
  * A [keyboard] on the screen is somebody's, who would lose it with the focus, so the page waits until it goes. With
- * TalkBack the page does not take the focus at all, as TalkBack would follow it there.
+ * TalkBack the page does not take the focus at all, as TalkBack would follow it there. [onTake] comes right before it does.
  */
 @Composable
 internal fun Modifier.takesKeys(
     takes: Boolean,
     keyboard: () -> Int,
     releases: Int = 0,
+    onTake: () -> Unit = {},
 ): Modifier {
     val requester = remember { FocusRequester() }
     val accessibility = LocalContext.current.getSystemService(AccessibilityManager::class.java)
     val latestKeyboard by rememberUpdatedState(keyboard)
+    val latestOnTake by rememberUpdatedState(onTake)
     var hasFocus by remember { mutableStateOf(false) }
     LaunchedEffect(takes, releases) {
         if (!takes) return@LaunchedEffect
         snapshotFlow { latestKeyboard() }.first { it == 0 }
-        if (!hasFocus && accessibility?.isTouchExplorationEnabled != true) requester.requestFocus()
+        if (hasFocus || accessibility?.isTouchExplorationEnabled == true) return@LaunchedEffect
+        latestOnTake()
+        requester.requestFocus()
     }
     return onFocusChanged { hasFocus = it.hasFocus }.focusRequester(requester)
 }

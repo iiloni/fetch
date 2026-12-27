@@ -600,6 +600,14 @@ class FakeEngineSession(
         if (mutableSelection.value != null) select(pageText)
     }
 
+    /** How often the app gave the page the focus. */
+    var keyboardHolds = 0
+        private set
+
+    override fun holdKeyboard() {
+        keyboardHolds++
+    }
+
     override fun clearSelection() {
         if (mutableSelection.value != null) select(null)
     }

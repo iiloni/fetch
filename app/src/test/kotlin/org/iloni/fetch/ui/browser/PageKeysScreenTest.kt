@@ -97,12 +97,14 @@ class PageKeysScreenTest {
     fun eachPageThatComesUpHasThem() {
         show()
         val one = open("One")
+        val first = engine.session
         assertTrue("the first", pageHasKeys())
         val two = open("Two")
         assertTrue("another app's", pageHasKeys())
         compose.runOnIdle { controller.selectTab(one) }
         compose.waitForIdle()
         assertTrue("another tab", pageHasKeys())
+        assertEquals("each time with no keyboard for a field in it", 2, first.keyboardHolds)
         compose.runOnIdle { controller.closeTab(one) }
         compose.waitForIdle()
         assertEquals(two, controller.tabs.value.activeTabId)

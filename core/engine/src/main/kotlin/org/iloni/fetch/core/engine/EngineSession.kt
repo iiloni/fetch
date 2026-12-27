@@ -272,6 +272,12 @@ interface EngineSession : AutoCloseable {
     fun clearSelection()
 
     /**
+     * To be called before the app gives the page the focus by itself. A field that has the focus in the page then brings up no
+     * keyboard until the user touches the page, types or acts on it in another way.
+     */
+    fun holdKeyboard()
+
+    /**
      * Asks for the picture of [image], which was held in this session's page, inside the session's own
      * browsing mode. It goes on if the session closes meanwhile. Whatever fails is a
      * [PageImageResult.Failed]; the picture itself is the caller's to read and close.

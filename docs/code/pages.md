@@ -68,6 +68,7 @@ The page that the bar shows has the focus, and with it a hardware keyboard's key
 - `BrowserScreen` says when nothing else has a use for them (`takesKeys`). **Whatever new takes the focus in the same window goes in there**; a dialog has
   a window of its own.
 - `releaseKeyboard` lets go of the focus for nothing in particular, after which the page takes it again (`focusReleases`).
+- A field that has the focus in the page brings up no keyboard with it: `EngineSession.holdKeyboard`, until the user does something to the page.
 - It waits for a keyboard on the screen to go, and leaves the focus alone with TalkBack.
 
 ## Pulling down

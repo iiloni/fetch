@@ -230,6 +230,8 @@ internal class GeckoEngineSession(
     /** Whether what moves the page is the user, for [scroll]. */
     private val placement = PagePlacement()
 
+    private val keyboard = KeyboardRequests(session.textInput.delegate)
+
     /** The page's active media session, which the media commands control. */
     private var mediaSession: MediaSession? = null
 
@@ -263,6 +265,7 @@ internal class GeckoEngineSession(
                 storedChoice,
             ) { shownUrl }
         session.selectionActionDelegate = selections
+        session.textInput.setDelegate(keyboard)
         iconHelper.attach(session, ::onPageIcons)
         linkPreviews.attach(session, ::onLinkTap)
         if (windowFor == null) session.open(runtime) else firstPage.expect(windowFor)
@@ -307,7 +310,12 @@ internal class GeckoEngineSession(
     }
 
     /** The user took hold of the page: from here on its position changes are scrolls. */
-    fun onUserInput() = placement.onUserInput()
+    fun onUserInput() {
+        placement.onUserInput()
+        keyboard.onUserInput()
+    }
+
+    override fun holdKeyboard() = keyboard.hold()
 
     /** A finger went [down] on the page, or left it. */
     fun onTouch(down: Boolean) = selections.onTouch(down)
