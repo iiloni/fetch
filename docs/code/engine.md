@@ -48,7 +48,8 @@ pages).
   showing too: the viewport at its next resize, the user agent at once. It gives the page its own back when a load comes to nothing. `HistoryEntry.document`
   tells Back and Forward to another page from those within one (`pushState`), which load nothing.
 - Sessions save and restore their engine state. `flushState` brings it up to date first. `FirstPageGate` keeps the blank document Gecko opens with from
-  passing for the page asked for.
+  passing for the page asked for, and a restored new tab page's history, which Gecko never reports. `EarlySteps` holds Back and Forward until a
+  restored page is there, for a second at most, as Gecko can lose them before.
 - `hasPainted` says whether a session has painted, and `surfacePainted` whether the surface showing it has its page yet. `SurfacePaintGate` tells by the `TextureView`'s
   frames, passing over the engine's flat blank ones.
 - `TextureSurface` takes the engine's surface away while the window is hidden and gives it back when shown, as a `SurfaceView`'s. It keeps GeckoView

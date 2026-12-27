@@ -42,6 +42,47 @@ class FirstPageGateTest {
         assertTrue(gate.admitsStop())
     }
 
+    /** Gecko reports no address for it, so the blank document's would be the last word on Back (FET-196). */
+    @Test
+    fun aRestoredNewTabPageKeepsTheHistoryItWasSavedWith() {
+        gate.expect(BLANK, isRestored = true)
+
+        assertFalse("nothing to wait for", gate.awaitsRestored)
+        assertTrue(gate.admitsStart(BLANK))
+        assertTrue(gate.admitsLocation(BLANK))
+        assertFalse("the blank document has no history", gate.admitsHistory)
+        assertTrue(gate.admitsStop())
+        assertTrue(gate.admitsStart(BLANK))
+        assertTrue(gate.admitsStop())
+        assertFalse(gate.admitsHistory)
+
+        assertTrue(gate.admitsLocation(PAGE))
+        assertTrue("another page tells of its own", gate.admitsHistory)
+    }
+
+    @Test
+    fun aRestoredPageIsAwaitedUntilItHasItsAddress() {
+        gate.expect(PAGE, isRestored = true)
+        assertFalse(gate.admitsLocation(BLANK))
+        assertFalse(gate.admitsStop())
+        gate.admitsStart(PAGE)
+        assertTrue(gate.awaitsRestored)
+
+        assertTrue(gate.admitsLocation(PAGE))
+        assertFalse(gate.awaitsRestored)
+        assertTrue(gate.admitsHistory)
+    }
+
+    @Test
+    fun aRestoredPageThatDoesNotComeIsNotAwaited() {
+        gate.expect(PAGE, isRestored = true)
+        gate.admitsStart(PAGE)
+
+        assertTrue(gate.admitsStop())
+        assertFalse(gate.awaitsRestored)
+        assertTrue(gate.admitsHistory)
+    }
+
     @Test
     fun aRedirectedPageIsStillThePage() {
         gate.expect(PAGE)
