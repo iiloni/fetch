@@ -216,6 +216,10 @@ its history, whoever opened it, which every tab starts as. So the engine reports
 until the user types an address in it. GeckoView does not say whether a window has an opener (`noopener`), so a tab from a plain
 link for a new one counts as well.
 
+A preview goes by the same rule. Its session is always one Fetch made, with a single document at first, so the engine's report alone would let any
+page close it. `LinkPeeks` heeds it only for a tapped link that asked for a new tab, as without previews that tap opens a window that may close
+itself. A held link's preview, or an ordinary link's, is the user's own. So is one they have expanded, but if its page asked before that, no tab is made of it.
+
 **Only the page that opened a window may bring it back to the front.** Gecko has one window of a name, so a page that opens "its" window again
 sends on the one that is open. GeckoView then asks for it to be shown (`onFocusRequest`) and leaves it to the app. Fetch heeds that only for a window the
 engine opened for a page, as with closing, and only while the page that opened it is the active tab, right after the user's tap there, with nothing over it.

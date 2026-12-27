@@ -21,7 +21,10 @@ internal class ParkedPeeks(
     private val scope: CoroutineScope,
 ) {
     private val slots = mutableMapOf<Boolean, LinkPeek>()
-    private var isPrivate = false
+
+    /** Whether the browsing mode on screen is the private one. */
+    var isPrivate = false
+        private set
 
     private val mutableShown = MutableStateFlow<LinkPeek?>(null)
     val shown: StateFlow<LinkPeek?> = mutableShown.asStateFlow()
@@ -50,6 +53,9 @@ internal class ParkedPeeks(
 
     /** Hands over the one [shown], as it is, to whoever brings it back or closes it. */
     fun takeShown(): LinkPeek? = take(isPrivate)
+
+    /** The one waiting in private browsing or in regular browsing, [shown] or not. */
+    fun of(isPrivate: Boolean): LinkPeek? = slots[isPrivate]
 
     fun take(isPrivate: Boolean): LinkPeek? {
         val taken = slots.remove(isPrivate) ?: return null
