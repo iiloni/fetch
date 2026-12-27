@@ -1,5 +1,6 @@
 package org.iloni.fetch.ui.browser
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,12 +21,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,16 +65,20 @@ import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchGroupColors
 import org.iloni.fetch.core.design.FetchPopover
-import org.iloni.fetch.core.design.FetchRadii
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.core.design.fetchPopover
 import org.iloni.fetch.ui.DismissScrim
+import org.iloni.fetch.ui.GLASS_GROUP_INSET
+import org.iloni.fetch.ui.GlassGroupItemShape
+import org.iloni.fetch.ui.GlassGroupUpright
 import org.iloni.fetch.ui.HoldTooltipState
 import org.iloni.fetch.ui.bar.BarAnchor
 import org.iloni.fetch.ui.bar.GestureAction
 import org.iloni.fetch.ui.bar.TabCountBadge
 import org.iloni.fetch.ui.consumeTaps
+import org.iloni.fetch.ui.glassGroup
+import org.iloni.fetch.ui.glassPress
 import org.iloni.fetch.ui.holdToName
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.dissolvingEdges
@@ -111,7 +116,7 @@ sealed interface MenuBlock {
         override val items: List<MenuItem>,
     ) : MenuBlock
 
-    /** Abreast on one ground of their own: switches, each with its [MenuItem.state] under its name where there is one. */
+    /** Abreast in one [glassGroup]: switches, each with its [MenuItem.state] under its name where there is one. */
     @Immutable
     data class Switches(
         override val items: List<MenuItem>,
@@ -179,8 +184,9 @@ data class MenuAction(
  * either side of the Expanded row. Without an anchor it sits above the bar on [side]. A row
  * of icon [actions] on the page sits on top of the [groups], which scroll when the window is too short
  * for all of them, and another of icons alone at its [foot], each naming itself in [tooltips] while held.
- * The menu stands on the bar, so what is at its end has the same place however much is above it. Drawn in the screen's own tree so its glass can blur
- * the page. A tap outside closes it.
+ * Whatever is in it shows a tap as [glassPress] does. The menu stands on the bar, so what is at its end has
+ * the same place however much is above it. Drawn in the screen's own tree so its glass can blur the page. A tap
+ * outside closes it.
  *
  * It grows out of the menu button and shrinks back into it with [popover]; compose it while that
  * is present. On its way out it is only a picture of the menu: it keeps the items, state and place
@@ -289,48 +295,50 @@ fun OverflowMenu(
                         if (open) Modifier.semantics { paneTitle = title } else Modifier.clearAndSetSemantics {},
                     ),
         ) {
-            val inset = if (snug) spacing.sm else GRID_INSET
-            if (last.actions.isNotEmpty()) {
-                MenuActions(
-                    last.actions,
-                    tooltips,
-                    captioned = grid,
-                    snug,
-                    live = open,
-                    Modifier.padding(start = inset, top = spacing.sm, end = inset, bottom = spacing.xs),
-                )
-                HorizontalDivider(
-                    Modifier.padding(horizontal = if (grid) inset else 0.dp),
-                    color = FetchTheme.colors.glassBorder,
-                )
-            }
-            Column(
-                modifier =
-                    Modifier
-                        .weight(1f, fill = false)
-                        // What there is no room for shows as more to come, not cut off in the middle.
-                        .dissolvingEdges(scroll)
-                        .verticalScroll(scroll),
-            ) {
-                if (grid) {
-                    MenuGrid(last.groups, flat, snug, live = open, Modifier.padding(horizontal = inset))
-                } else {
-                    MenuList(last.groups, live = open)
+            CompositionLocalProvider(LocalIndication provides glassPress()) {
+                val inset = if (snug) spacing.sm else GRID_INSET
+                if (last.actions.isNotEmpty()) {
+                    MenuActions(
+                        last.actions,
+                        tooltips,
+                        captioned = grid,
+                        snug,
+                        live = open,
+                        Modifier.padding(start = inset, top = spacing.sm, end = inset, bottom = spacing.xs),
+                    )
+                    HorizontalDivider(
+                        Modifier.padding(horizontal = if (grid) inset else 0.dp),
+                        color = FetchTheme.colors.glassBorder,
+                    )
                 }
-            }
-            if (last.foot.isNotEmpty()) {
-                HorizontalDivider(
-                    Modifier.padding(horizontal = if (grid) inset else 0.dp),
-                    color = FetchTheme.colors.glassBorder,
-                )
-                MenuActions(
-                    last.foot,
-                    tooltips,
-                    captioned = false,
-                    snug,
-                    live = open,
-                    Modifier.padding(horizontal = inset, vertical = spacing.xs),
-                )
+                Column(
+                    modifier =
+                        Modifier
+                            .weight(1f, fill = false)
+                            // What there is no room for shows as more to come, not cut off in the middle.
+                            .dissolvingEdges(scroll)
+                            .verticalScroll(scroll),
+                ) {
+                    if (grid) {
+                        MenuGrid(last.groups, flat, snug, live = open, Modifier.padding(horizontal = inset))
+                    } else {
+                        MenuList(last.groups, live = open)
+                    }
+                }
+                if (last.foot.isNotEmpty()) {
+                    HorizontalDivider(
+                        Modifier.padding(horizontal = if (grid) inset else 0.dp),
+                        color = FetchTheme.colors.glassBorder,
+                    )
+                    MenuActions(
+                        last.foot,
+                        tooltips,
+                        captioned = false,
+                        snug,
+                        live = open,
+                        Modifier.padding(horizontal = inset, vertical = spacing.xs),
+                    )
+                }
             }
         }
     }
@@ -392,22 +400,14 @@ private fun MenuBlockRow(
     live: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val shapes = FetchTheme.shapes
-    val isGround = block is MenuBlock.Switches
+    val isGroup = block is MenuBlock.Switches
     Row(
-        modifier =
-            if (isGround) {
-                modifier
-                    .clip(shapes.pillInner)
-                    .background(FetchTheme.colors.groups.run { tint(slate) })
-                    .padding(SWITCH_INSET)
-            } else {
-                modifier
-            },
-        horizontalArrangement = Arrangement.spacedBy(if (isGround) SWITCH_INSET else FetchTheme.spacing.sm),
+        modifier = if (isGroup) modifier.glassGroup().padding(GLASS_GROUP_INSET) else modifier,
+        horizontalArrangement = Arrangement.spacedBy(if (isGroup) 0.dp else FetchTheme.spacing.sm),
     ) {
         val cell = Modifier.weight(1f).fillMaxHeight()
-        block.items.forEach {
+        block.items.forEachIndexed { index, it ->
+            if (isGroup && index > 0) GlassGroupUpright()
             when (block) {
                 is MenuBlock.Switches -> MenuSwitch(it, isSnug, live, cell)
                 is MenuBlock.Tiles -> MenuTile(it, isFlat, isSnug, live, cell)
@@ -597,7 +597,7 @@ private fun MenuSwitch(
         modifier =
             modifier
                 .heightIn(min = FetchTheme.spacing.touchTarget)
-                .clip(RoundedCornerShape(FetchRadii.concentric(shapes.radii.pillInner, SWITCH_INSET)))
+                .clip(GlassGroupItemShape)
                 .menuItem(item, live)
                 .padding(horizontal = if (isSnug) 4.dp else FetchTheme.spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
@@ -628,11 +628,10 @@ private fun MenuSwitch(
                 overflow = TextOverflow.Ellipsis,
             )
             item.state?.let {
-                // Muted or in the accent it would be too faint over some pages (ADR 0002).
                 Text(
                     text = it,
                     style = FetchTheme.typography.caption,
-                    color = colors.content,
+                    color = colors.contentMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -752,8 +751,6 @@ private val FLAT_WINDOW = 480.dp
 /** From the menu's sides to its tiles, whose corners are concentric with its own. */
 private val GRID_INSET = 12.dp
 
-/** From the edge of the switches' ground to each of them. */
-private val SWITCH_INSET = 4.dp
 private const val SWITCHES_SHARE = 1.3f
 private val TILE_HEIGHT = 72.dp
 private val CAPTIONED_HEIGHT = 56.dp
@@ -772,6 +769,7 @@ const val SELECTION_MENU_TAG = "selection_menu"
 const val SELECTION_ALL_TAG = "selection_all"
 const val MENU_DESKTOP_TAG = "menu_desktop"
 const val MENU_DARK_PAGE_TAG = "menu_dark_page"
+const val MENU_SPLIT_TAG = "menu_split"
 const val MENU_SITE_TAG = "menu_site"
 const val MENU_TABS_TAG = "menu_tabs"
 const val MENU_NEW_TAB_TAG = "menu_new_tab"

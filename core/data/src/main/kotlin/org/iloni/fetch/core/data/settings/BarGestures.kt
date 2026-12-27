@@ -107,12 +107,15 @@ enum class ButtonHold(
 
 /**
  * What holding this button can do, the default first and Off last. Empty for one with nothing to choose
- * here: the tab count and the menu, and Pin page, Reopen closed tab and Find in page, which have nothing more to do.
+ * here: the tab count and the menu, and Pin page, Reopen closed tab, Find in page and Split view, which have nothing
+ * more to do.
  */
 val BarAction.holds: List<ButtonHold>
     get() =
         when (this) {
-            BarAction.Tabs, BarAction.Menu, BarAction.PinPage, BarAction.ReopenTab, BarAction.FindInPage -> {
+            BarAction.Tabs, BarAction.Menu, BarAction.PinPage, BarAction.ReopenTab, BarAction.FindInPage,
+            BarAction.SplitView,
+            -> {
                 emptyList()
             }
 

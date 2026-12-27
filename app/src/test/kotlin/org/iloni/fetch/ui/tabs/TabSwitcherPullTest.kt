@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.tabs
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -10,14 +11,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
@@ -42,6 +49,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 
 /** The page under a finger on its way into the switcher, and what letting go makes of it. */
@@ -63,6 +71,7 @@ class TabSwitcherPullTest {
     /** Where the split view's panes are, in dp. */
     private var panes = emptyMap<SplitSlot, Rect>()
     private val asked = AskedPictures()
+    private val picker = TabPicker()
 
     private fun show() {
         compose.setContent {
@@ -70,7 +79,7 @@ class TabSwitcherPullTest {
                 val screen = density?.let(::Density) ?: LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides screen) {
                     pull = rememberSwitcherPull()
-                    Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().background(PAGE)) {
                         TabSwitcherHost(
                             open = open,
                             tabs = tabs,
@@ -92,6 +101,7 @@ class TabSwitcherPullTest {
                             pull = pull,
                             bar = bar,
                             panes = { slot -> panes[slot]?.let(::inPx) },
+                            picker = picker,
                         )
                     }
                 }
@@ -187,6 +197,40 @@ class TabSwitcherPullTest {
         assertEquals(page().left, hero()!!.left, 1f)
         assertEquals(page().bottom, hero()!!.bottom, 1f)
         assertFalse("not open", open)
+    }
+
+    /** Its place opens in the switcher only as it gets there: any sooner, it is seen there and in flight at once. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aPageLetGoOverTheUpperHalfIsSeenOnceAllTheWayThere() {
+        show()
+        val whole = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        val half = Rect(whole.left, whole.top, whole.right, whole.height * 0.45f)
+        picker.pageAt = { RoundRect(lerp(whole, half, it)) }
+        pull.splitHeight = whole.height
+        hold(up = 560)
+        assertEquals(DropTarget.Split, pull.target)
+
+        fun openings(): Int {
+            val pixels = compose.onRoot().captureToImage().toPixelMap()
+            return (0 until pixels.height step 8).sumOf { y ->
+                (0 until pixels.width step 8).count { x -> pixels[x, y] == PAGE }
+            }
+        }
+        assertEquals("in hand", 0, openings())
+        compose.runOnUiThread {
+            assertFalse("the switcher stays shut", pull.onPullEnd(released = true, timeMillis = now + 200))
+            picker.begin("t2")
+        }
+        val open = mutableListOf<Boolean>()
+        while (hero() != null) {
+            open += openings() > 0
+            advance(FRAME_MS)
+            assertTrue("it gets there", open.size < 200)
+        }
+        assertTrue("it flew there", open.size > 5)
+        assertEquals("not before its last frame", emptyList<Boolean>(), open.dropLast(1).filter { it })
+        assertTrue("now the page itself shows", openings() > 100)
     }
 
     @Test
@@ -1003,6 +1047,8 @@ class TabSwitcherPullTest {
     }
 
     private companion object {
+        /** What lies under the switcher. */
+        val PAGE = Color.Magenta
         const val FRAME_MS = 16L
         const val CAUGHT_UP_MS = 500L
         const val LIFT_X = 200

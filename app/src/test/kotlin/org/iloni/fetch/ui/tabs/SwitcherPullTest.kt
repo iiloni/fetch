@@ -5,6 +5,8 @@ import androidx.compose.ui.unit.Density
 import org.iloni.fetch.ui.tabs.SwitcherPull.Phase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -144,5 +146,89 @@ class SwitcherPullTest {
         lift(from = 0f, to = 20f, millis = 100)
         assertTrue(pull.isHeld)
         assertFalse(pull.isDropped)
+    }
+
+    // The upper half of a phone held upright
+
+    private fun offerSplit() {
+        pull.splitHeight = 914f
+    }
+
+    @Test
+    fun theFingerInTheUpperHalfHasThePageLandThere() {
+        offerSplit()
+        lift(from = 0f, to = 400f, millis = 1_000)
+        assertNull("just below the middle", pull.target)
+        assertTrue("but it shows already", pull.nearness > 0.9f)
+        lift(from = 400f, to = 420f, millis = 200)
+        assertEquals(DropTarget.Split, pull.target)
+        assertEquals(1f, pull.nearness, 0f)
+        assertFalse("the switcher doesn't open", letGo(after = 100))
+        assertEquals(Phase.Landing, pull.phase)
+        assertNull(pull.target)
+        pull.finish()
+        assertTrue(pull.isIdle)
+    }
+
+    @Test
+    fun aLittleBelowTheMiddleItStillHasIt() {
+        offerSplit()
+        lift(from = 0f, to = 420f, millis = 1_000)
+        lift(from = 420f, to = 375f, millis = 300)
+        assertEquals("a little slack", DropTarget.Split, pull.target)
+        lift(from = 375f, to = 355f, millis = 200)
+        assertNull(pull.target)
+        assertTrue("the switcher, as ever", letGo(after = 100))
+        assertEquals(Phase.Opening, pull.phase)
+    }
+
+    @Test
+    fun aFlickIsTheSwitcherHoweverFarItGoes() {
+        offerSplit()
+        lift(from = 0f, to = 600f, millis = 200)
+        assertNull(pull.target)
+        assertTrue(letGo())
+        assertEquals(Phase.Opening, pull.phase)
+    }
+
+    @Test
+    fun aFastFingerIsTakenOnceItStops() {
+        offerSplit()
+        lift(from = 0f, to = 600f, millis = 200)
+        assertNotNull(pull.passedAt)
+        pull.rest()
+        assertEquals(DropTarget.Split, pull.target)
+        assertNull(pull.passedAt)
+        assertFalse(letGo(after = 100))
+        assertEquals(Phase.Landing, pull.phase)
+    }
+
+    @Test
+    fun aFlickUpFromOverTheHalfIsTheSwitcherToo() {
+        offerSplit()
+        lift(from = 0f, to = 420f, millis = 1_000)
+        assertEquals(DropTarget.Split, pull.target)
+        lift(from = 420f, to = 600f, millis = 100)
+        assertTrue(letGo())
+        assertEquals(Phase.Opening, pull.phase)
+    }
+
+    @Test
+    fun aQuickMoveDownCallsItOffFromThereAsWell() {
+        offerSplit()
+        lift(from = 0f, to = 600f, millis = 1_000)
+        lift(from = 600f, to = 450f, millis = 100)
+        assertEquals(DropTarget.Split, pull.target)
+        assertFalse(letGo())
+        assertEquals(Phase.Returning, pull.phase)
+    }
+
+    @Test
+    fun whereThereIsNoRoomForASplitNothingIsOffered() {
+        lift(from = 0f, to = 700f, millis = 1_000)
+        assertNull(pull.target)
+        assertEquals(0f, pull.nearness, 0f)
+        assertTrue(letGo(after = 100))
+        assertEquals(Phase.Opening, pull.phase)
     }
 }

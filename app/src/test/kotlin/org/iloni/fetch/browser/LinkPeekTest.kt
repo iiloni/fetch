@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.ui.geometry.Rect
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -319,6 +320,109 @@ class LinkPeekTest {
             val session = peek()
             val window = openWindow(session, FakeEngineSession().apply { requestClose() })
             assertTrue(window.isClosed)
+            assertSame(session, controller.peek.value?.session)
+        }
+
+    /** Previews a link of [page]'s that asks for a new tab, as a page that opens a window does. */
+    private fun peekAtWindow(page: FakeEngineSession): FakeEngineSession {
+        page.tapLink(LinkTap(LINK, null, opensNewTab = true, sendsReferrer = true))
+        return engine.session.also { it.finishLoading(title = "Peeked") }
+    }
+
+    @Test
+    fun aPeekOfALinkForANewTabClosesWithItsPage() =
+        runTest {
+            start()
+            val (one, first) = open("one")
+            val tabs = state
+            val session = peekAtWindow(first)
+            val peek = controller.peek.value!!
+            session.requestClose()
+            runCurrent()
+            assertNull(controller.peek.value)
+            assertEquals("as when the user closes it", PeekEnd.Dismissed, peek.end)
+            assertFalse("in sight as it leaves", session.isClosed)
+            advanceTimeBy(LinkPeeks.LEAVING_MS + 1)
+            assertTrue(session.isClosed)
+            assertEquals(tabs, state)
+            assertEquals(one, state.activeTabId)
+            assertFalse(first.isClosed)
+        }
+
+    /** The engine reports it for any page with nothing before it, but no tab would close for these. */
+    @Test
+    fun aPeekOfTheUsersOwnStaysWhenItsPageClosesItself() =
+        runTest {
+            start()
+            val (_, first) = open("one")
+            val held = peek()
+            held.requestClose()
+            runCurrent()
+            assertSame(held, controller.peek.value?.session)
+            controller.closePeek()
+
+            first.tapLink(LinkTap(LINK, null, opensNewTab = false, sendsReferrer = true))
+            val tapped = engine.session
+            tapped.requestClose()
+            runCurrent()
+            assertSame(tapped, controller.peek.value?.session)
+            assertNotNull("and can be kept", controller.promotePeek())
+            assertSame(tapped, controller.session.value)
+        }
+
+    @Test
+    fun aPeekThatClosesItselfAsItIsKeptIsNoTab() =
+        runTest {
+            // Nothing the page reports is heard before the test lets it be.
+            controller =
+                testBrowserController(
+                    engine = engine,
+                    scope = CoroutineScope(backgroundScope.coroutineContext + StandardTestDispatcher(testScheduler)),
+                    history = history,
+                )
+            controller.onTierChanged(LayoutTier.Expanded)
+            runCurrent()
+            val (_, first) = open("one")
+            runCurrent()
+            for (place in PeekPlace.entries) {
+                first.tapLink(LinkTap(LINK, null, opensNewTab = true, sendsReferrer = true))
+                runCurrent()
+                val session = controller.peek.value!!.session as FakeEngineSession
+                val tabs = state
+                session.requestClose()
+                assertNull("$place", controller.promotePeek(place))
+                runCurrent()
+                assertNull("$place", controller.peek.value)
+                assertEquals("$place", tabs, state)
+                assertSame("$place", first, controller.session.value)
+                advanceTimeBy(LinkPeeks.LEAVING_MS + 1)
+                assertTrue("$place", session.isClosed)
+            }
+        }
+
+    @Test
+    fun aKeptPeekIsTheUsersOwnTab() =
+        runTest {
+            start()
+            val (_, first) = open("one")
+            val session = peekAtWindow(first)
+            val id = controller.promotePeek()
+            session.requestClose()
+            runCurrent()
+            assertEquals(id, state.activeTabId)
+            assertSame(session, controller.session.value)
+            assertFalse(session.isClosed)
+        }
+
+    @Test
+    fun aPeekWithAnAppLinksFallbackHasSomethingToShow() =
+        runTest {
+            start()
+            val (_, first) = open("one")
+            val session = peekAtWindow(first)
+            session.followExternalLink(ExternalLink("intent://x", Intent(), "https://fallback.example/"))
+            session.requestClose()
+            runCurrent()
             assertSame(session, controller.peek.value?.session)
         }
 

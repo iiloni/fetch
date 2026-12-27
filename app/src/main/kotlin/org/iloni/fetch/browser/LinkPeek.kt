@@ -9,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.DesktopModePolicy
@@ -52,6 +53,15 @@ class LinkPeek internal constructor(
     @Volatile
     var opened: PeekOpened? = null
         internal set
+
+    /**
+     * Whether its page may close it (`window.close()`). As with tabs, only what a page opened may: the preview of a link
+     * that asked for a new tab. Any other is the user's own.
+     */
+    internal var mayCloseItself = false
+
+    /** Whether its page is done, and only the preview's way out is left. */
+    internal val isDone: Boolean get() = mayCloseItself && session.state.value.isCloseRequested
 
     /** Whether it was [parked][PeekEnd.Parked] and is back from there. */
     var isReturned = false
@@ -163,7 +173,7 @@ internal class LinkPeeks(
     /**
      * Only the web is previewed: anything else belongs to another app or to the page itself. The site is asked as
      * if the link had been followed in [from], the session whose page has it, and told where that was if
-     * [sendsReferrer] ([EngineSession.loadLink]).
+     * [sendsReferrer] ([EngineSession.loadLink]). With [mayCloseItself], the link asked for a window of its own.
      */
     fun open(
         url: String,
@@ -172,12 +182,14 @@ internal class LinkPeeks(
         origin: Rect? = null,
         from: EngineSession?,
         sendsReferrer: Boolean = true,
+        mayCloseItself: Boolean = false,
     ) {
         dismissMenu()
         if (LinkKind.of(url) != LinkKind.Web) return
         close()
         val session = newSession(url, isPrivate)
         val peek = LinkPeek(sourceTabId, isPrivate, url, session, origin)
+        peek.mayCloseItself = mayCloseItself
         // Subscribed before the load can report anything.
         follow(peek)
         mutablePeek.value = peek
@@ -197,8 +209,21 @@ internal class LinkPeeks(
     private fun follow(peek: LinkPeek) {
         peek.following =
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    peek.session.state.first { it.isCloseRequested }
+                    onCloseRequested(peek)
+                }
                 peek.session.events.collect { event -> onEvent(peek, event) }
             }
+    }
+
+    /** The page of [peek] closes itself: it goes as if the user had closed it, wherever it is by now. */
+    private fun onCloseRequested(peek: LinkPeek) {
+        if (!peek.isDone) return
+        when (peek) {
+            mutablePeek.value -> dismiss()
+            parkedPeeks.of(peek.isPrivate) -> dismissParked(peek.isPrivate)
+        }
     }
 
     /**
@@ -248,8 +273,8 @@ internal class LinkPeeks(
     }
 
     /** Closes the parked peek: the user is done with it. */
-    fun dismissParked() {
-        val taken = parkedPeeks.takeShown() ?: return
+    fun dismissParked(isPrivate: Boolean = parkedPeeks.isPrivate) {
+        val taken = parkedPeeks.take(isPrivate) ?: return
         // It may still be on its way to where it waits, its page in sight.
         if (!taken.isSettled) {
             taken.following?.cancel()
@@ -291,8 +316,17 @@ internal class LinkPeeks(
         peek.session.close()
     }
 
-    /** Hands the peek over with its session still open: whoever takes it closes it. */
-    fun take(): LinkPeek? = remove(PeekEnd.Kept)
+    /**
+     * Hands the peek over with its session still open: whoever takes it closes it. There is nothing to keep of one whose
+     * page has just closed itself.
+     */
+    fun take(): LinkPeek? {
+        if (mutablePeek.value?.isDone == true) {
+            dismiss()
+            return null
+        }
+        return remove(PeekEnd.Kept)
+    }
 
     private fun LinkPeek.closeNow() {
         end = PeekEnd.Closed
@@ -363,7 +397,11 @@ internal class LinkPeeks(
             is EngineEvent.ExternalAppLink -> {
                 event.link.fallbackUrl
                     ?.takeIf { LinkKind.of(it) == LinkKind.Web }
-                    ?.let { session.followOwn(it, event.pageUrl) }
+                    ?.let {
+                        // As a tab's: it has something to show after all, even if the page closes itself after the link.
+                        peek.mayCloseItself = false
+                        session.followOwn(it, event.pageUrl)
+                    }
             }
 
             is EngineEvent.DownloadRequested -> {
