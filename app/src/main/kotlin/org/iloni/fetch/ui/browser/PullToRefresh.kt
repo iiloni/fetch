@@ -212,9 +212,14 @@ internal class PullToRefresh(
     private val haptics: () -> FetchHaptics,
     private val onRefresh: (bypassCache: Boolean) -> Unit,
 ) {
-    fun onPull(distancePx: Float) {
+    /**
+     * The finger is [distancePx] below where the pull started. True while that is a pull to refresh, which has the
+     * finger to itself: the page would scroll as it goes back up.
+     */
+    fun onPull(distancePx: Float): Boolean {
         if (!isEnabled()) state.ignoreGesture()
         if (state.onPull(distancePx)) haptics().pillSnap()
+        return state.isPulling
     }
 
     fun onPullEnd(released: Boolean) {

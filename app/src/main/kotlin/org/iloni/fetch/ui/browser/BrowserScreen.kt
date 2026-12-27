@@ -1339,10 +1339,7 @@ fun BrowserScreen(
                     backend = renderBackend,
                     edge = pageEdge,
                     pictureInPicture = pictureInPicture,
-                    onPull = {
-                        pull.onPull(it.down)
-                        false
-                    },
+                    onPull = { pull.onPull(it.down) },
                     onPullEnd = pull::onPullEnd,
                     onCover = { cover ->
                         pageCovered = cover.visible

@@ -182,6 +182,8 @@ internal class GeckoEngineSession(
 
     private val firstPage = FirstPageGate()
 
+    private val earlySteps = EarlySteps(scope) { firstPage.awaitsRestored }
+
     /** What the callbacks below make of [state] while a page is on its way. */
     private val pageLoad = PageLoad(desktopMode, onArrived = ::onPageArrived)
 
@@ -364,6 +366,7 @@ internal class GeckoEngineSession(
         loader: GeckoSession.Loader,
         isLink: Boolean,
     ) {
+        earlySteps.drop()
         pendingRecovery = null
         requestedUrl = url
         requestedLink = isLink
@@ -395,6 +398,7 @@ internal class GeckoEngineSession(
     override fun reload(bypassCache: Boolean) {
         // The user's way to ask again for an icon that failed or changed.
         iconLookup = null
+        earlySteps.drop()
         forgetAsked()
         if (!state.value.isBlank) layoutMode.setOff(layoutMode.wanted, state.value.url)
         val recover = pendingRecovery
@@ -407,6 +411,7 @@ internal class GeckoEngineSession(
     }
 
     override fun stop() {
+        earlySteps.drop()
         session.stop()
         forgetAsked()
         // Stopped before its page started: nothing of it will report the end.
@@ -414,17 +419,19 @@ internal class GeckoEngineSession(
         layoutMode.settle(state.value.hasPage)
     }
 
-    override fun goBack() {
-        // Gecko passes over pages the user never touched, but the one left for the new tab page is what they want back.
-        val skipsUntouched = !state.value.isBlank
-        expectHistory(offset = -1, skipsUntouched)
-        session.goBack(skipsUntouched)
-    }
+    override fun goBack() =
+        earlySteps.take {
+            // Gecko passes over pages the user never touched, but the one left for the new tab page is what they want back.
+            val skipsUntouched = !state.value.isBlank
+            expectHistory(offset = -1, skipsUntouched)
+            session.goBack(skipsUntouched)
+        }
 
-    override fun goForward() {
-        expectHistory(offset = 1)
-        session.goForward()
-    }
+    override fun goForward() =
+        earlySteps.take {
+            expectHistory(offset = 1)
+            session.goForward()
+        }
 
     /**
      * Gecko does not ask about pages from its history, so their layout is chosen here. [offset] is 1 or -1.
@@ -571,10 +578,11 @@ internal class GeckoEngineSession(
         !closed && snapshot is GeckoSnapshot && restore(snapshot.state)
 
     private fun restore(restored: GeckoSession.SessionState): Boolean {
+        earlySteps.drop()
         savedState = restored
         pendingRecovery = null
         val page = restored.currentPage()
-        firstPage.expect(page?.url.orEmpty())
+        firstPage.expect(page?.url.orEmpty(), isRestored = page != null)
         session.restoreState(restored)
         // The page reports itself as it loads; until then the bar shows where it is going.
         if (page != null) {
@@ -668,6 +676,7 @@ internal class GeckoEngineSession(
      */
     private fun onContentProcessGone() {
         if (closed) return
+        earlySteps.drop()
         // Whatever the page was asking or playing died with its process.
         dismissRequests()
         closeEmptyWindow()
@@ -685,11 +694,11 @@ internal class GeckoEngineSession(
         val isLink = requestedLink
         val recover: (() -> Unit)? =
             when {
-                saved != null -> ({ session.restoreState(saved) })
+                saved != null -> ({ rebuild(saved) })
                 url != null -> ({ session.load((if (isLink) linkFromNowhere() else GeckoSession.Loader()).uri(url)) })
                 else -> null
             }
-        firstPage.expect(url.orEmpty())
+        firstPage.expect(url.orEmpty(), isRestored = saved?.currentPage() != null)
         pageLoad.lost()
         // The reopened session is empty; rebuilding the page reports its history again.
         mutableState.update { it.contentProcessGone() }
@@ -697,6 +706,13 @@ internal class GeckoEngineSession(
         setDesktopMode(layoutMode.wanted)
         onSurfaceReplaced()
         if (crashLoop) pendingRecovery = recover else recover?.invoke()
+    }
+
+    private fun rebuild(saved: GeckoSession.SessionState) {
+        session.restoreState(saved)
+        // Any other page reports its history once it is there.
+        val blank = saved.currentPage()?.takeIf { it.url == EngineSessionState.ABOUT_BLANK } ?: return
+        mutableState.update { it.copy(canGoBack = blank.index > 0, canGoForward = blank.index < blank.count - 1) }
     }
 
     /** The page at [pageUrl] declared [icons]: loads the best one, unless the last lookup was the same. */
@@ -911,6 +927,8 @@ internal class GeckoEngineSession(
             canGoForward: Boolean,
         ) {
             if (firstPage.admitsHistory) mutableState.update { it.copy(canGoForward = canGoForward) }
+            // GeckoView tells of this last, after the address.
+            if (!firstPage.awaitsRestored) earlySteps.release()
         }
 
         override fun onLoadRequest(
@@ -1030,6 +1048,7 @@ internal class GeckoEngineSession(
             if (!firstPage.admitsStop()) return
             mutableState.update { pageLoad.stopped(it, success) }
             layoutMode.settle(state.value.hasPage)
+            earlySteps.release()
             if (desktopModePolicy != null) askForHistory()
         }
 

@@ -98,10 +98,13 @@ class PullToRefreshTest {
         compose.mainClock.autoAdvance = false
     }
 
-    private fun pullTo(fingerDp: Int) {
+    /** Returns whether the pull has the finger to itself. */
+    private fun pullTo(fingerDp: Int): Boolean {
         val px = with(compose.density) { fingerDp.dp.toPx() }
-        compose.runOnUiThread { pull.onPull(px) }
+        var isClaimed = false
+        compose.runOnUiThread { isClaimed = pull.onPull(px) }
         frames(2)
+        return isClaimed
     }
 
     private fun release(lifted: Boolean = true) {
@@ -211,6 +214,29 @@ class PullToRefreshTest {
         pullTo(ARMED)
         release()
         assertReloads(all = 1, hard = 0)
+    }
+
+    @Test
+    fun aPullHasTheFingerToItselfFromItsStart() {
+        show()
+        assertTrue("well short of the threshold", pullTo(1))
+        assertTrue(pullTo(ARMED))
+        assertTrue("back where it started", pullTo(0))
+        release()
+        assertReloads(all = 0, hard = 0)
+    }
+
+    @Test
+    fun aGestureThatIsNoPullStaysThePages() {
+        show()
+        compose.runOnUiThread { editing = true }
+        frames(2)
+        assertFalse("nothing can be pulled", pullTo(ARMED))
+        compose.runOnUiThread { editing = false }
+        frames(2)
+        assertFalse("nor by the same finger later", pullTo(ARMED))
+        release()
+        assertTrue("the next one can", pullTo(ARMED))
     }
 
     @Test

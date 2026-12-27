@@ -79,4 +79,5 @@ The page that the bar shows has the focus, and with it a hardware keyboard's key
   glass disc, the pull becomes a hard refresh, `reload(bypassCache = true)`. Its own haptic and a "Hard refresh" pill of accent-washed
   glass say so before the finger lifts, and pulling back drops it.
 - By the user's choice (`PullDown`) it does nothing instead.
-- The pull itself is reported by the engine's view as `PagePull` ([engine.md](engine.md)).
+- The pull itself is reported by the engine's view as `PagePull` ([engine.md](engine.md)). A pull to refresh claims it from its start
+  (`PullToRefresh.onPull`), so the page hears no more of that finger. Where there is none to begin, the page keeps the whole gesture.
