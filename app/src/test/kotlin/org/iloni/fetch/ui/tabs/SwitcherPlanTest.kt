@@ -11,19 +11,12 @@ import org.junit.Test
 /** Where the switcher puts tabs, in rows, and groups, across the whole width. */
 class SwitcherPlanTest {
     @Test
-    fun looseTabsFillRowsInOrder() {
-        val plan = plan("a b c d e", columns = 4)
-        val rows =
-            plan.places
-                .groupBy { it.bounds.top }
-                .toSortedMap()
-                .values
-        assertEquals(
-            listOf("abcd", "e"),
-            rows.map { row ->
-                row.sortedBy { it.bounds.left }.joinToString("") { it.key }
-            },
-        )
+    fun looseTabsFillRowsFromTheBottomLeft() {
+        assertEquals(listOf("a"), plan("a", columns = 2).rows())
+        assertEquals(listOf("ab"), plan("a b", columns = 2).rows())
+        assertEquals("the gap is at the top right", listOf("c", "ab"), plan("a b c", columns = 2).rows())
+        assertEquals(0, plan("a b c", columns = 2).of("c").left)
+        assertEquals(listOf("efg", "abcd"), plan("a b c d e f g", columns = 4).rows())
         // A width the columns cannot share evenly must not shuffle the rows.
         val uneven = switcherPlan(entries("a b c d e f g h i"), METRICS.copy(width = 1001, columns = 3))
         assertEquals(
@@ -48,8 +41,9 @@ class SwitcherPlanTest {
             assertTrue(card.top >= group.top + METRICS.header && card.bottom < group.bottom)
         }
         assertEquals(plan.of("b").top, plan.of("c").top)
-        assertTrue(plan.of("d").top > plan.of("b").bottom)
-        assertTrue("what follows starts below", plan.of("e").top > group.bottom)
+        assertTrue("the gap is under the header", plan.of("d").bottom < plan.of("b").top)
+        assertEquals(plan.of("b").left, plan.of("d").left)
+        assertTrue("what follows starts above", plan.of("e").bottom < group.top)
     }
 
     @Test
@@ -60,11 +54,11 @@ class SwitcherPlanTest {
             assertEquals(METRICS.width, plan.group(id).right)
         }
         assertEquals("four beside each other", 1, listOf("b", "c", "d", "e").map { plan.of(it).top }.distinct().size)
-        assertTrue(plan.of("f").top > plan.of("b").bottom)
+        assertTrue(plan.of("f").bottom < plan.of("b").top)
         // Nothing stands beside a group, and what is around it keeps its order.
-        assertTrue(plan.group("G").top > plan.of("a").bottom)
-        assertTrue(plan.group("H").top > plan.group("G").bottom)
-        assertTrue(plan.of("h").top > plan.group("H").bottom)
+        assertTrue(plan.group("G").bottom < plan.of("a").top)
+        assertTrue(plan.group("H").bottom < plan.group("G").top)
+        assertTrue(plan.of("h").bottom < plan.group("H").top)
         assertEquals(0, plan.of("h").left)
     }
 
@@ -78,30 +72,43 @@ class SwitcherPlanTest {
                     assertFalse("${one.key} and ${other.key} in $columns", one.bounds.overlaps(other.bounds))
                 }
             }
-            assertEquals(plan.places.maxOf { it.bounds.bottom }, plan.height)
+            assertEquals(0, plan.places.maxOf { it.bounds.bottom })
+            assertEquals(plan.places.minOf { it.bounds.top }, -plan.height)
         }
     }
 
     @Test
-    fun foldingAGroupLeavesItsHeaderInPlace() {
-        val tabs = "a G:b G:c G:d G:e f g"
-        val open = plan(tabs, columns = 4).group("G")
-        val folded = plan(tabs, columns = 4, folded = true).group("G")
-        assertEquals(open.topLeft, folded.topLeft)
-        assertEquals(open.right, folded.right)
-        assertEquals("only its header", METRICS.header, folded.height)
+    fun whatChangesAboveACardNeverMovesIt() {
+        val few = plan("a G:b G:c d", columns = 2).bounds()
+        val more = plan("a G:b G:c d e f g", columns = 2).bounds()
+        assertEquals(few, more.filterKeys { it in few })
+
+        val open = plan("a G:b G:c G:d e", columns = 4)
+        val folded = plan("a G:b G:c G:d e", columns = 4, folded = true)
+        assertEquals(open.of("a"), folded.of("a"))
+        assertEquals(open.group("G").bottom, folded.group("G").bottom)
+        assertEquals("only its header", METRICS.header, folded.group("G").height)
     }
 
     @Test
-    fun theGridOpensOnTheGroupOnlyFromItsFirstRow() {
+    fun theGridShowsTheActiveTabsCardAndTheGroupOnlyFromItsTopRow() {
         val tabs = "a b G:c G:d G:e f"
 
         fun opening(active: String) = switcherPlan(entries(tabs, active = active), METRICS)
-        assertEquals(0, opening("a").openingOn())
-        assertEquals(opening("c").group("G").top, opening("c").openingOn())
-        assertEquals(opening("d").group("G").top, opening("d").openingOn())
-        assertEquals("a row further down", opening("e").of("e").top, opening("e").openingOn())
-        assertEquals("outside the group", opening("f").of("f").top, opening("f").openingOn())
+        assertEquals(-opening("a").of("a").top, opening("a").openingOn())
+        assertEquals("the top row", -opening("e").group("G").top, opening("e").openingOn())
+        assertEquals("a row further down", -opening("c").of("c").top, opening("c").openingOn())
+        assertEquals("outside the group", -opening("f").of("f").top, opening("f").openingOn())
+        assertEquals("another one asked for", -opening("a").of("f").top, opening("a").openingOn("f"))
+        assertEquals("none", 0, plan("a b", columns = 2).openingOn())
+    }
+
+    @Test
+    fun itIsReadFromTheTopRowDownAndAHeaderBeforeItsCards() {
+        assertEquals(
+            listOf("f", "group:G", "e", "c", "d", "a", "b"),
+            plan("a b G:c G:d G:e f", columns = 2).places.map { it.key },
+        )
     }
 
     @Test
@@ -115,16 +122,31 @@ class SwitcherPlanTest {
     }
 
     @Test
-    fun pinnedTabsFollowTheOthersWithoutAGap() {
-        val tabs =
-            listOf("p", "q").map { TabCard(it, it, "", isActive = it == "q", isPinned = true) } +
-                listOf("a", "b", "c").map { TabCard(it, it, "", isActive = false) }
-        val ordered = tabs.inGridOrder()
-        assertEquals("abcpq", ordered.joinToString("") { it.id })
-        val plan = switcherPlan(switcherEntries(ordered, emptyList(), shown = emptySet()), METRICS)
-        assertEquals("laid out as any five tabs", plan("a b c p q", columns = 2).bounds(), plan.bounds())
-        assertEquals("beside the last of them", plan.of("c").top, plan.of("p").top)
+    fun pinnedTabsComeFirstThenTheOthersFromTheNewest() {
+        fun rows(
+            pinned: String,
+            others: String,
+            columns: Int,
+        ): List<String> {
+            val tabs =
+                pinned.map { TabCard("$it", "$it", "", isActive = false, isPinned = true) } +
+                    others.map { TabCard("$it", "$it", "", isActive = false) }
+            val entries = switcherEntries(tabs.inGridOrder(), emptyList(), shown = emptySet())
+            return switcherPlan(entries, METRICS.copy(columns = columns)).rows()
+        }
+        assertEquals("a gap at the top", listOf("a", "pb"), rows("p", "ab", columns = 2))
+        assertEquals(listOf("a", "cb", "pq"), rows("pq", "abc", columns = 2))
+        assertEquals("the next one beside them", listOf("ba", "pqrc"), rows("pqr", "abc", columns = 4))
+        assertEquals("none pinned", listOf("a", "cb"), rows("", "abc", columns = 2))
     }
+
+    /** The keys from the top row down, each row from its left. */
+    private fun SwitcherPlan.rows(): List<String> =
+        places
+            .groupBy { it.bounds.top }
+            .toSortedMap()
+            .values
+            .map { row -> row.sortedBy { it.bounds.left }.joinToString("") { it.key } }
 
     private fun SwitcherPlan.bounds() = places.associate { it.key to it.bounds }
 

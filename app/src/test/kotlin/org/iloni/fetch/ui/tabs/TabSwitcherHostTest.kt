@@ -463,6 +463,7 @@ class TabSwitcherHostTest {
         show()
         open = true
         compose.waitForIdle()
+        // The newest is at the bottom.
         compose.onNodeWithTag(TAB_GRID_TAG).scrollFar(down = false)
         compose.waitForIdle()
 

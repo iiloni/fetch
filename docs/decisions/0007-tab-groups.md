@@ -52,8 +52,9 @@ grids have no item that holds others while each of those still scrolls, moves an
 a card out of view lies, which dragging a selection needs. So `switcherPlan`, a pure function, says where everything goes,
 and `TabGrid` composes what is near the screen and moves things from plan to plan.
 
-**A drag selects in the tabs' order**, from the tab held to the one under the finger, whatever the columns made of
-the order: it is what "next tab" follows, and it takes along the tabs folded away in between.
+**A drag selects in the order the grid fills up** ([0009](0009-pinned-tabs.md)), from the tab held to the one under the finger, whatever the columns made of
+the order: what lies between the two on the grid is chosen, along with the tabs folded away in between.
+A group's own cards fill it from the bottom left as well, or a finger coming up into it would choose all of it at once.
 
 **Six colors, none of them an accent**: blue, teal, green, amber, rose and slate, each with a light and a
 dark shade ([0002](0002-design-system-and-glass.md)). The accents keep meaning "active" and "private".

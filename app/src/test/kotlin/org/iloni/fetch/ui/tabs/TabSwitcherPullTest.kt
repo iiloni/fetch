@@ -454,10 +454,12 @@ class TabSwitcherPullTest {
         hold(140)
         val higher = heroes()
         assertTrue(letGo())
-        val last = assertPathWithoutJumps(higher).sortedBy { it.left }
+        // The newer tab's card is at the left of the older one's, so the pages pass each other.
+        val last = assertPathWithoutJumps(higher)
         settle()
         val cards = pictures()
-        for ((page, tab) in last zip listOf("t2", "t3")) {
+        // The one the finger has comes last.
+        for ((page, tab) in last zip listOf("t3", "t2")) {
             val card = cards.getValue(tab)
             assertTrue("$page to $card", (page.topLeft - card.topLeft).getDistance() < px(8))
         }
@@ -566,8 +568,7 @@ class TabSwitcherPullTest {
         settle()
         assertFalse("it has a card to read it", "t2" in pictures())
         asked.tabs.clear()
-        val picked = pictures().keys.sorted().indexOf("t39")
-        compose.onAllNodes(hasTestTag(TAB_CARD_TAG))[picked].performClick()
+        choose("t39")
         advance(FRAME_MS * 3)
         assertEquals("both are on their way back", 2, heroes().size)
         assertTrue("only ${asked.tabs} were read", "t2" in asked.tabs)
@@ -655,7 +656,7 @@ class TabSwitcherPullTest {
         }
         settle()
         assertFalse(present(TAB_HERO_TAG))
-        compose.onAllNodes(hasTestTag(TAB_CARD_TAG))[2].performClick()
+        choose("t3")
         advance(FRAME_MS * 3)
         assertFalse(open)
         val last = assertPathWithoutJumps(heroes()).sortedBy { it.top }
@@ -677,6 +678,10 @@ class TabSwitcherPullTest {
             assertEquals("$page in $pane", 0f, (page.topLeft - pane.topLeft).getDistance(), 2f)
             assertEquals("$page in $pane", 0f, (page.bottomRight - pane.bottomRight).getDistance(), 2f)
         }
+    }
+
+    private fun choose(tab: String) {
+        compose.onAllNodes(hasTestTag(TAB_CARD_TAG))[pictures().keys.indexOf(tab)].performClick()
     }
 
     /** Where each card shows its picture, by its tab. */
@@ -758,7 +763,7 @@ class TabSwitcherPullTest {
         assertTrue(letGo())
         advance(FRAME_MS * 4)
         assertTrue("still on its way", present(TAB_HERO_TAG))
-        compose.onAllNodes(hasTestTag(TAB_CARD_TAG))[2].performClick()
+        choose("t3")
         advance(FRAME_MS * 2)
         assertFalse(open)
         assertTrue("the picked tab's page grows", present(TAB_HERO_TAG))

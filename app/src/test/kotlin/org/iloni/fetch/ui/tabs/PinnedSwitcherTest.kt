@@ -38,7 +38,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 
-/** Pinned tabs in the switcher: ordinary cards at the end of the grid, left out of Close all, and asked about before many close. */
+/** Pinned tabs in the switcher: ordinary cards at the bottom of the grid, left out of Close all, and asked about before many close. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w411dp-h914dp")
 class PinnedSwitcherTest {
@@ -137,18 +137,19 @@ class PinnedSwitcherTest {
     }
 
     @Test
-    fun pinnedTabsAreCardsLikeTheOthersAtTheGridsEnd() {
+    fun pinnedTabsAreCardsLikeTheOthersAtTheBottomLeft() {
         tabs = state(count = 4, pinned = 1, active = "t3")
         show()
         val pinnedCard = cardBounds("Tab 0")
         val other = cardBounds("Tab 3")
         assertEquals(other.width, pinnedCard.width, 1f)
         assertEquals(other.height, pinnedCard.height, 1f)
-        assertEquals("beside the last of the others", other.top, pinnedCard.top, 1f)
-        assertTrue(pinnedCard.left > other.right)
+        assertEquals("beside the newest of the others", other.top, pinnedCard.top, 1f)
+        assertTrue(pinnedCard.right < other.left)
+        assertTrue("under older ones", cardBounds("Tab 2").bottom < pinnedCard.top)
         assertTrue("above the dock", pinnedCard.bottom <= bounds(TAB_DOCK_TAG).top)
 
-        // However many there are, it is what the grid ends with.
+        // However many there are, it is at the bottom left.
         tabs = state(count = 30, pinned = 1, active = "t9")
         compose.onNodeWithTag(TAB_GRID_TAG).scrollFar()
         compose.waitForIdle()
@@ -164,12 +165,16 @@ class PinnedSwitcherTest {
         tabs = state(count = 4, pinned = 2)
         show()
         compose.onNodeWithContentDescription("Close Tab 0").assertDoesNotExist()
-        val before = cardBounds("Tab 0")
+        val first = cardBounds("Tab 0")
+        val last = cardBounds("Tab 1")
+        compose.onNodeWithContentDescription("Unpin Tab 1").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("t0"), pinned())
+        assertEquals("it stays where it was, next to the pinned ones", last, cardBounds("Tab 1"))
+        compose.onNodeWithContentDescription("Close Tab 1").assertIsDisplayed()
         compose.onNodeWithContentDescription("Unpin Tab 0").performClick()
         compose.waitForIdle()
-        assertEquals(listOf("t1"), pinned())
-        assertEquals("it stays where it was, next to the pinned ones", before, cardBounds("Tab 0"))
-        compose.onNodeWithContentDescription("Close Tab 0").assertIsDisplayed()
+        assertEquals("nor does the only one move", first, cardBounds("Tab 0"))
         assertTrue("nothing closed", closes.isEmpty())
     }
 
