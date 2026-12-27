@@ -74,7 +74,7 @@ internal fun GestureSettings(
             selected = gestures.swipeUp,
             label = { it.label },
             tag = SETTINGS_SWIPE_UP_TAG,
-            detail = swipeUpDetail(gestures, unfolded = false),
+            detail = swipeUpDetail(gestures, unfolded = false, hasTargets = hasPhoneBar),
         ) { choice -> onChange { it.copy(swipeUp = choice) } }
         SettingsDivider()
         GestureRow(
@@ -208,18 +208,21 @@ internal fun MenuHoldRow(
     tag = tag,
 ) { choice -> onChange { it.copy(holdMenu = choice) } }
 
-/** What dragging to the tabs is, or where all tabs are once no swipe up shows them. */
+/** What dragging to the tabs is, with what a phone has further up ([hasTargets]), or where all tabs are once no swipe up shows them. */
 @Composable
 private fun swipeUpDetail(
     gestures: BarGestures,
     unfolded: Boolean,
+    hasTargets: Boolean = false,
 ): Int? {
     val swipe = gestures.swipeUp(unfolded)
     return when {
         // With reduced motion nothing follows, and it opens them as letting go.
         swipe == SwipeUp.DragToTabs -> {
-            R.string.settings_swipe_up_drag_detail.takeUnless {
-                FetchTheme.motion.reducedMotion
+            when {
+                FetchTheme.motion.reducedMotion -> null
+                hasTargets -> R.string.settings_swipe_up_drag_targets
+                else -> R.string.settings_swipe_up_drag_detail
             }
         }
 

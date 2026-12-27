@@ -33,6 +33,7 @@ class FloatingTabTest {
         openBlueThenRed()
         val whole = atRest(RED)
         float()
+        choose("/blue 0")
         awaitWindowAtTheTop()
         tapIn(RED)
         awaitTaps("/red", 1)
@@ -89,8 +90,11 @@ class FloatingTabTest {
     fun aPageIsInSightAllTheWayIntoItsWindowAndOut() {
         openBlueThenRed()
         val whole = atRest(RED)
-        float()
-        awaitWindowAtTheTop()
+        fetch.alwaysShows("the page is in sight", {
+            float()
+            choose("/blue 0")
+            awaitWindowAtTheTop()
+        }) { it.find(RED) != null }
         fetch.alwaysShows("the page is in sight", {
             fetch.tap(fetch.described(R.string.floating_split))
             awaitBoth("it is in the upper pane") { red, blue -> red.bottom < blue.top }
@@ -103,6 +107,35 @@ class FloatingTabTest {
             fetch.tap(fetch.described(R.string.floating_expand))
             fetch.await("it has the screen") { find(RED)?.let { isAt(whole, it) } == true }
         }) { it.find(RED) != null }
+    }
+
+    /** From the finger's hand to its window it is one page, which neither moves nor loads as another comes up behind it. */
+    @Test
+    fun aPageDraggedToTheTopFloatsThereOverTheTabChosen() {
+        openBlueThenRed()
+        val whole = atRest(RED)
+        fetch.alwaysShows("the page is in sight", { dragToTheTop(whole) }) { it.find(RED) != null }
+        assertNull("nothing is among the tabs yet", tabs.floating)
+        fetch.goBack()
+        fetch.await("it has the screen again") { find(RED)?.let { isAt(whole, it) } == true }
+        tapIn(RED)
+        awaitTaps("/red", 1)
+
+        dragToTheTop(whole)
+        val window = atRest(RED)
+        fetch.alwaysShows("the page stays where it is", {
+            choose("/blue 0")
+            awaitWindowAtTheTop()
+        }) { screen ->
+            screen.find(RED)?.let { abs(it.top - window.top) <= EDGE && it.width() > window.width() * 0.9f } ==
+                true
+        }
+        assertEquals("the one chosen has the focus", "/blue 0", fetch.page.title)
+        tapIn(RED)
+        awaitTaps("/red", 2)
+        fetch.tapPage(0.5f, 0.75f)
+        awaitTaps("/blue", 1)
+        assertEquals("nothing loads again", listOf(1, 1), listOf("/red", "/blue").map { site.requestsFor(it).size })
     }
 
     /** The other account's page opens as a tab, and tells the one in the window who the user is. */
@@ -127,6 +160,7 @@ class FloatingTabTest {
         )
         val opener = tabs.activeTabId
         float()
+        choose("/blue 0")
         val before = tabs.tabs.map { it.id }
         fetch.awaitShown(fetch.described(R.string.floating_park))
         fetch.tapPage(0.5f, 0.2f)
@@ -154,6 +188,21 @@ class FloatingTabTest {
     private fun float() {
         fetch.tap(fetch.described(R.string.bar_menu))
         fetch.tap(fetch.labelled(R.string.floating_window_short))
+    }
+
+    /** On a phone the tab behind a page that filled the screen is chosen. */
+    private fun choose(title: String) {
+        fetch.awaitShown(fetch.labelled(R.string.floating_pick_title))
+        fetch.tap(fetch.labelled(title))
+        fetch.await("it floats") { tabs.floating != null }
+    }
+
+    /** Not before the page is in hand as the window's, which it never is of a finger as fast as this one, before it rests. */
+    private fun dragToTheTop(whole: Rect) {
+        fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.72f) {
+            fetch.await("the page is small in hand") { find(RED)?.let { it.width() < whole.width() * 2 / 5 } == true }
+        }
+        fetch.awaitShown(fetch.labelled(R.string.floating_pick_title))
     }
 
     private fun bringBack(title: String) {

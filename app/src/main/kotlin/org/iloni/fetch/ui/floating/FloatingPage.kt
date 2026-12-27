@@ -63,7 +63,7 @@ internal fun Modifier.floatingPage(
                 translationX = if (window.showsPage) away.x else constraints.maxWidth * 2f
                 translationY = away.y
                 alpha = window.alpha
-                shape = CutShape(window.cutOf(page.width), round.toPx(), isWhole = window.rowHeight == 0f)
+                shape = CutShape(window.cutOf(page.width), round.toPx(), foot = round.toPx() * window.footLeft)
                 clip = true
             }
         }
@@ -115,15 +115,26 @@ private val FloatingTabWindow.alpha: Float
 private fun FloatingTabWindow.cutLeft(width: Int): Float =
     if (edge.edge == ScreenEdge.Right) width - edge.rest.width else 0f
 
+/** How much of the window's foot is the page's, from 1, all of it, to 0 with the row there: one that was here before gives way to it. */
+private val FloatingTabWindow.footLeft: Float
+    get() =
+        when {
+            rowHeight == 0f -> 1f
+            edge.opensInPlace -> 1f - edge.sight.coerceIn(0f, 1f)
+            else -> 0f
+        }
+
 /** What the window shows of a page [width] wide, in its pixels. */
-private fun FloatingTabWindow.cutOf(width: Int): Rect =
-    Rect(Offset(cutLeft(width), 0f), Size(edge.rest.width, (edge.rest.height - rowHeight).coerceAtLeast(0f)))
+private fun FloatingTabWindow.cutOf(width: Int): Rect {
+    val row = rowHeight * (1f - footLeft)
+    return Rect(Offset(cutLeft(width), 0f), Size(edge.rest.width, (edge.rest.height - row).coerceAtLeast(0f)))
+}
 
 private data class CutShape(
     val cut: Rect,
     val round: Float,
     /** Without the row its foot is round as well. */
-    val isWhole: Boolean,
+    val foot: Float,
 ) : Shape {
     override fun createOutline(
         size: Size,
@@ -131,7 +142,7 @@ private data class CutShape(
         density: Density,
     ): Outline {
         val top = CornerRadius(round)
-        val foot = if (isWhole) top else CornerRadius.Zero
-        return Outline.Rounded(RoundRect(cut, top, top, foot, foot))
+        val bottom = CornerRadius(foot)
+        return Outline.Rounded(RoundRect(cut, top, top, bottom, bottom))
     }
 }

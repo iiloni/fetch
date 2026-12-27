@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.boundingRect
+import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.browser.SplitSlot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -230,5 +231,56 @@ class SplitGeometryTest {
         assertTrue(splitArms(0.6f, armed = false))
         assertTrue(splitArms(0.5f, armed = true))
         assertFalse(splitArms(0.4f, armed = true))
+    }
+
+    // To float instead
+
+    private fun floatsAt(
+        x: Float,
+        y: Float,
+        armed: ScreenSide? = null,
+    ) = floatApproach(Offset(x, y), area, armed, depth = 88f, slack = 16f)
+
+    @Test
+    fun theMiddleOfAnEdgeIsToFloatAt() {
+        assertEquals(ScreenSide.Left, floatsAt(80f, 400f))
+        assertEquals(ScreenSide.Right, floatsAt(920f, 400f))
+        assertNull(floatsAt(90f, 400f))
+        assertNull(floatsAt(500f, 400f))
+        assertEquals("the middle 44% of the height", ScreenSide.Left, floatsAt(80f, 230f))
+        assertNull(floatsAt(80f, 220f))
+        assertNull(floatsAt(80f, 580f))
+    }
+
+    @Test
+    fun onceThereItLetsGoALittleFurtherOut() {
+        assertEquals(ScreenSide.Left, floatsAt(100f, 400f, armed = ScreenSide.Left))
+        assertNull("not the other one's", floatsAt(100f, 400f, armed = ScreenSide.Right))
+        assertNull(floatsAt(106f, 400f, armed = ScreenSide.Left))
+        assertEquals(ScreenSide.Left, floatsAt(80f, 212f, armed = ScreenSide.Left))
+    }
+
+    @Test
+    fun aPageDrawsBackToAWindowsPlaceToo() {
+        val view =
+            SplitView().apply {
+                room = SplitRoom(axis = SplitAxis.Down)
+                area = upright
+            }
+        val window = PageStand(Rect(8f, 38f, 392f, 420f), corner = 30f)
+        assertEquals(Rect(0f, 0f, 400f, 900f), view.drawnBackBy(0f, window).boundingRect)
+        val there = view.drawnBackBy(1f, window)
+        assertEquals(window.bounds, there.boundingRect)
+        assertEquals(30f, there.topLeftCornerRadius.x, 0f)
+
+        view.drawnBack = { 1f }
+        view.stand = { window }
+        val pose = view.targetOf(side = null, isActive = true, isClosing = false)
+        assertEquals(window.bounds, view.area.bounds(pose))
+        assertEquals(
+            "laid out there where it is no pane's",
+            window.bounds,
+            view.area.bounds(view.restOf(SplitSlot.First, true)!!),
+        )
     }
 }

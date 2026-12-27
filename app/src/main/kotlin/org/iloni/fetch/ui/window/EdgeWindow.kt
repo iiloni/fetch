@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
+import androidx.compose.ui.unit.toSize
 import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassFade
@@ -243,12 +244,10 @@ internal class EdgeWindowPlan(
     /** The room above a [keyboard] that high, in pixels, and all there is without one. */
     private fun roomOver(keyboard: Int): Rect =
         with(density) {
-            val left = clear.getLeft(this, direction).toFloat()
-            val right = maxOf(screen.width - clear.getRight(this, direction).toFloat(), left)
-            val top = clear.getTop(this).toFloat()
-            val foot = screen.height - clear.getBottom(this).toFloat()
-            val above = if (keyboard > 0) minOf(foot, screen.height - keyboard - margin.toPx()) else foot
-            Rect(left, top, right, maxOf(above, top))
+            val room = clearOf(screen.toSize())
+            if (keyboard <= 0) return room
+            val above = minOf(room.bottom, screen.height - keyboard - margin.toPx())
+            room.copy(bottom = maxOf(above, room.top))
         }
 
     /** Has the window rest where it is to in a [screen] that large, as it is laid out or something that goes with it is. */
@@ -260,13 +259,45 @@ internal class EdgeWindowPlan(
             state.place(
                 room = roomOver(keyboard.getBottom(this)),
                 clear = room.size,
-                breadth = if (state.edge.isSide) Float.MAX_VALUE else MAX_BREADTH.toPx(),
+                breadth = breadthAt(state.edge),
                 least = sizes.least.toPx(),
                 first = sizes.first.toPx(),
                 most = sizes.most.toPx(),
             )
             state.rest
         }
+
+    /**
+     * Where a window would rest at [edge] in [screen] without a keyboard, whether or not one is there: for what is on its
+     * way to be one. Changes nothing, so it can be asked while drawing.
+     */
+    fun restAt(
+        edge: ScreenEdge,
+        screen: Size,
+    ): Rect =
+        with(density) {
+            val room = clearOf(screen)
+            val sizes = sizing(edge, DpSize(room.width.toDp(), room.height.toDp()))
+            val length = if (edge.isSide) room.width else room.height
+            val reach =
+                state.reachIn(edge.isSide, length, sizes.least.toPx(), sizes.first.toPx(), sizes.most.toPx())
+            edgeWindowRest(edge, room, reach, breadthAt(edge))
+        }
+
+    private fun clearOf(screen: Size): Rect =
+        with(density) {
+            val left = clear.getLeft(this, direction).toFloat()
+            val top = clear.getTop(this).toFloat()
+            Rect(
+                left,
+                top,
+                maxOf(screen.width - clear.getRight(this, direction), left),
+                maxOf(screen.height - clear.getBottom(this), top),
+            )
+        }
+
+    private fun breadthAt(edge: ScreenEdge): Float =
+        if (edge.isSide) Float.MAX_VALUE else with(density) { MAX_BREADTH.toPx() }
 
     /** What the contents of the window are laid out for over a [keyboard] that high ([EdgeWindowState.settledSize]). */
     fun settledSize(keyboard: Int = 0): Size = state.settledSize(roomOver(keyboard))

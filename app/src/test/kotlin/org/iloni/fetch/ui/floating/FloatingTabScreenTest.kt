@@ -39,6 +39,7 @@ import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.FloatedPageChoice
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
@@ -93,7 +94,12 @@ class FloatingTabScreenTest {
     private val engine = FakeBrowserEngine()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val controller: BrowserController = testBrowserController(engine, scope)
-    private val settings = FakeSettingsRepository(BrowserSettings(developerMode = true, devConsoleEnabled = true))
+
+    // Without a choice to make first, which FloatPickerScreenTest is about.
+    private val settings =
+        FakeSettingsRepository(
+            BrowserSettings(developerMode = true, devConsoleEnabled = true, floatedPage = FloatedPageChoice.LastTab),
+        )
     private var window by mutableStateOf(PHONE)
 
     @After

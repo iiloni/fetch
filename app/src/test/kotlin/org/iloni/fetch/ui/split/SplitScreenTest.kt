@@ -149,7 +149,9 @@ class SplitScreenTest {
 
     private val root get() = compose.onRoot().fetchSemanticsNode().boundsInRoot
     private val rightSide get() = Offset(root.width * 0.92f, root.height * 0.4f)
-    private val leftSide get() = Offset(root.width * 0.06f, root.height * 0.4f)
+
+    /** Clear of the target at the edge, where a tab floats ([DragToFloatScreenTest]). */
+    private val leftSide get() = Offset(root.width * 0.1f, root.height * 0.4f)
     private val middle get() = Offset(root.width * 0.5f, root.height * 0.4f)
 
     private fun openSplit(vararg titles: String = arrayOf("One", "Two")): List<String> {

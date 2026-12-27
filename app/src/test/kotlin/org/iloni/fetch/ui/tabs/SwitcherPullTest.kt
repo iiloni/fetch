@@ -231,4 +231,75 @@ class SwitcherPullTest {
         assertTrue(letGo(after = 100))
         assertEquals(Phase.Opening, pull.phase)
     }
+
+    // And its top, to float at
+
+    private fun offerFloat() {
+        offerSplit()
+        pull.floatWidth = 411f
+    }
+
+    private fun moveAcross(
+        to: Float,
+        up: Float,
+    ) {
+        now += 100
+        pull.lift(Offset(to, -up), from = Offset(200f, 860f), timeMillis = now, downMillis = 1_000L)
+    }
+
+    @Test
+    fun furtherUpInTheMiddleItIsToFloat() {
+        offerFloat()
+        lift(from = 0f, to = 500f, millis = 1_000)
+        assertEquals("still the half", DropTarget.Split, pull.target)
+        lift(from = 500f, to = 575f, millis = 300)
+        assertEquals(DropTarget.Float, pull.target)
+        assertFalse(letGo(after = 100))
+        assertEquals(Phase.Landing, pull.phase)
+        assertNull(pull.target)
+        assertEquals("where it lands", DropTarget.Float, pull.lastTarget)
+    }
+
+    @Test
+    fun aLittleFurtherDownItStillFloatsAndThenItIsTheHalfAgain() {
+        offerFloat()
+        lift(from = 0f, to = 575f, millis = 1_000)
+        lift(from = 575f, to = 540f, millis = 300)
+        assertEquals("a little slack", DropTarget.Float, pull.target)
+        lift(from = 540f, to = 525f, millis = 200)
+        assertEquals(DropTarget.Split, pull.target)
+        lift(from = 525f, to = 540f, millis = 200)
+        assertEquals("and to take it again", DropTarget.Split, pull.target)
+    }
+
+    @Test
+    fun towardTheSidesOfTheTopItIsTheHalf() {
+        offerFloat()
+        lift(from = 0f, to = 600f, millis = 1_000)
+        assertEquals(DropTarget.Float, pull.target)
+        moveAcross(to = 135f, up = 600f)
+        assertEquals("a little slack", DropTarget.Float, pull.target)
+        moveAcross(to = 150f, up = 600f)
+        assertEquals(DropTarget.Split, pull.target)
+        moveAcross(to = 135f, up = 600f)
+        assertEquals(DropTarget.Split, pull.target)
+        moveAcross(to = 110f, up = 600f)
+        assertEquals(DropTarget.Float, pull.target)
+    }
+
+    @Test
+    fun aFlickToTheTopIsTheSwitcherToo() {
+        offerFloat()
+        lift(from = 0f, to = 700f, millis = 200)
+        assertNull(pull.target)
+        pull.rest()
+        assertEquals("once it stops", DropTarget.Float, pull.target)
+    }
+
+    @Test
+    fun aPageThatCannotFloatHasTheHalfAlone() {
+        offerSplit()
+        lift(from = 0f, to = 650f, millis = 1_000)
+        assertEquals(DropTarget.Split, pull.target)
+    }
 }

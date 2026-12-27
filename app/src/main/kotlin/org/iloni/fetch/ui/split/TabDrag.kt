@@ -57,6 +57,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.iloni.fetch.R
+import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.design.FetchHaptics
@@ -92,6 +93,21 @@ internal interface TabDragTarget {
         side: SplitSlot,
     ): Boolean
 
+    /** Whether [float] would have [tabId] stand in a window at [side] that it isn't in yet. */
+    fun canFloatAt(
+        tabId: String,
+        side: ScreenSide,
+    ): Boolean
+
+    /** Whether [tabId] is the one in the window that is out. */
+    fun isFloatingOut(tabId: String): Boolean
+
+    /** Has [tabId] float at [side]. False when nothing changed. */
+    fun float(
+        tabId: String,
+        side: ScreenSide,
+    ): Boolean
+
     /** Waits until the dropped tab's page is there to be seen. */
     suspend fun awaitPage(tabId: String)
 }
@@ -104,6 +120,10 @@ internal interface TabDragTarget {
  * the card grows into the new pane, under the bar, whose chip is back at once; anywhere else it turns
  * back into its chip on the way there, wherever that is by then, and the page goes to its place. Let go
  * where it was held, it has its [menu] open over the chip.
+ *
+ * In the middle of either edge is a target of its own, for the tab to float there ([armedFloat]): the page then has the
+ * screen back, as the window is to stand over it, and the window's outline grows out of the target. Let go, the card grows
+ * into that window. The tab whose window is out already goes back into its chip, and the window itself crosses the screen.
  */
 @Stable
 internal class TabDrag(
@@ -151,7 +171,35 @@ internal class TabDrag(
     var armed by mutableStateOf<SplitSlot?>(null)
         private set
 
-    /** From its chip, 0, to the card at the finger, 1; and from there to its pane. */
+    /** The side letting go would have it float at, instead. Landing, the one that it does. */
+    var armedFloat by mutableStateOf<ScreenSide?>(null)
+        private set
+
+    /** The sides it can float at. */
+    var floatSides by mutableStateOf(emptySet<ScreenSide>())
+        private set
+
+    /** Whether it is clear of the strip, from where on the targets at the edges show. */
+    var isLifted by mutableStateOf(false)
+        private set
+
+    /** Where the window of a tab that floats at a side is, in the page area. */
+    var windowAt: (ScreenSide) -> Rect = { Rect.Zero }
+
+    /** Whether the card that lands in the window has got there, for the page to be under it. */
+    private var isInWindow by mutableStateOf(false)
+
+    /** Whether the window is to be out of the way: another tab is about to have it, or is on its way there. */
+    val clearsWindow: Boolean
+        get() =
+            armedFloat != null && !isInWindow &&
+                tab?.let { phase == Phase.Landing || !target.isFloatingOut(it.id) } == true
+
+    /** How deep the targets at the edges are, and how much further out one lets go of a tab again, in pixels. */
+    var floatDepth = 0f
+    var floatSlack = 0f
+
+    /** From its chip, 0, to the card at the finger, 1; and from there to its pane or window. */
     val risen = Animatable(0f)
     val landed = Animatable(0f)
     val opacity = Animatable(1f)
@@ -204,6 +252,7 @@ internal class TabDrag(
         heldAt = this.finger
         hasMoved = false
         phase = Phase.Held
+        floatSides = ScreenSide.entries.filterTo(mutableSetOf()) { target.canFloatAt(chip.tab.id, it) }
         haptics?.holdArm()
         running =
             scope.launch {
@@ -221,14 +270,19 @@ internal class TabDrag(
         if (phase != Phase.Held) return
         this.finger = finger - origin
         if ((this.finger - heldAt).getDistance() > stillness) hasMoved = true
+        isLifted = liftedFrom - this.finger.y >= reach
+        val floats =
+            floatApproach(this.finger, view.area, armedFloat, floatDepth, floatSlack)
+                ?.takeIf { isLifted && it in floatSides }
         val near =
             splitApproach(this.finger, view.area, liftedFrom = liftedFrom, reach = reach)
                 // Its own side already: there is nowhere to go.
-                ?.takeUnless { target.split?.at(it.side) == tab.id }
+                ?.takeUnless { floats != null || target.split?.at(it.side) == tab.id }
         approach = near
         val arms = near?.side?.takeIf { splitArms(near.amount, armed = armed == near.side) }
-        if (arms != armed) {
+        if (arms != armed || floats != armedFloat) {
             armed = arms
+            armedFloat = floats
             haptics?.pillSnap()
         }
         view.lean = near?.let { leanFor(tab.id, it, isArmed = arms != null) }
@@ -238,6 +292,10 @@ internal class TabDrag(
         val tab = tab ?: return
         val side = armed
         if (phase != Phase.Held) return
+        armedFloat?.let {
+            floatAt(tab, it)
+            return
+        }
         phase = Phase.Landing
         if (side == null || !target.drop(tab.id, side)) {
             if (!hasMoved && opensMenu) menu.open(tab, chipBounds())
@@ -267,6 +325,36 @@ internal class TabDrag(
         }
     }
 
+    private fun floatAt(
+        tab: TabStripItem,
+        side: ScreenSide,
+    ) {
+        // The window it is in goes there by itself, and the card has no part in that.
+        val crosses = target.isFloatingOut(tab.id)
+        if (!crosses) phase = Phase.Landing
+        val floats = target.float(tab.id, side)
+        if (floats) haptics?.confirm()
+        if (crosses || !floats) {
+            goBack()
+            return
+        }
+        running?.cancel()
+        running =
+            scope.launch {
+                launch { fade(chipBack, 1f) }
+                val page = launch { withTimeoutOrNull(PAGE_WAIT_MS) { target.awaitPage(tab.id) } }
+                if (!motion.reducedMotion) {
+                    launch { risen.animateTo(1f, motion.quick()) }
+                    launch { landed.animateTo(1f, motion.pane(FetchMotion.FRACTION_THRESHOLD)) }
+                    snapshotFlow { landed.value }.first { it >= NEARLY_LANDED }
+                }
+                isInWindow = true
+                page.join()
+                fade(opacity, 0f)
+                clear()
+            }
+    }
+
     override fun onCancel() {
         if (tab != null && phase == Phase.Held) goBack()
     }
@@ -284,6 +372,7 @@ internal class TabDrag(
     private fun goBack() {
         phase = Phase.Returning
         armed = null
+        armedFloat = null
         approach = null
         view.lean = null
         running?.cancel()
@@ -320,6 +409,10 @@ internal class TabDrag(
     private fun clear() {
         tab = null
         chip = null
+        armedFloat = null
+        isInWindow = false
+        floatSides = emptySet()
+        isLifted = false
         armed = null
         approach = null
         view.lean = null
@@ -367,11 +460,15 @@ internal fun rememberTabDrag(
     val density = LocalDensity.current
     val reach = with(density) { LIFT_REACH.toPx() }
     val stillness = with(density) { STILLNESS.toPx() }
+    val floatDepth = with(density) { FLOAT_DEPTH.toPx() }
+    val floatSlack = with(density) { FLOAT_SLACK.toPx() }
     drag.target = target
     SideEffect {
         drag.motion = motion
         drag.haptics = haptics
         drag.reach = reach
+        drag.floatDepth = floatDepth
+        drag.floatSlack = floatSlack
         drag.stillness = stillness
         drag.isEnabled = enabled
         drag.opensMenu = opensMenu
@@ -382,7 +479,7 @@ internal fun rememberTabDrag(
     return drag
 }
 
-/** The side the tab would land on: over the page, and under the bar. A picture for the eye alone. */
+/** The side the tab would land on, and the edges it could float at: over the page, and under the bar. A picture for the eye alone. */
 @Composable
 internal fun SplitDropZone(
     drag: TabDrag,
@@ -390,7 +487,11 @@ internal fun SplitDropZone(
     isPrivate: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.fillMaxSize()) { if (drag.tab != null) DropZone(drag, view, isPrivate) }
+    Box(modifier.fillMaxSize()) {
+        if (drag.tab == null) return@Box
+        DropZone(drag, view, isPrivate)
+        for (side in ScreenSide.entries) if (side in drag.floatSides) FloatZone(drag, view, side, isPrivate)
+    }
 }
 
 /**
@@ -482,6 +583,104 @@ private fun DropZone(
             )
         }
     }
+}
+
+/**
+ * Where a tab can be let go of to float at [side]: a tab of glass at the middle of the edge, that grows into the outline of
+ * the window once the finger is over it.
+ */
+@Composable
+private fun FloatZone(
+    drag: TabDrag,
+    view: SplitView,
+    side: ScreenSide,
+    isPrivate: Boolean,
+) {
+    if (drag.phase != TabDrag.Phase.Held) return
+    val colors = FetchTheme.colors
+    val motion = FetchTheme.motion
+    val accent = if (isPrivate) colors.privateAccent else colors.accent
+    val wash = if (isPrivate) colors.privateAccentSubtle else colors.accentSubtle
+    val radii = FetchTheme.shapes.radii
+    val shown = remember { Animatable(0f) }
+    val grown = remember { Animatable(0f) }
+    val isArmed = drag.armedFloat == side
+    val isOther = !isArmed && (drag.armed != null || drag.armedFloat != null)
+    val goal =
+        when {
+            !drag.isLifted -> 0f
+            isOther -> OTHER_FLOAT_ZONE
+            else -> 1f
+        }
+    LaunchedEffect(
+        goal,
+        motion,
+    ) { if (motion.reducedMotion) shown.snapTo(goal) else shown.animateTo(goal, motion.quick()) }
+    LaunchedEffect(isArmed, motion) {
+        val to = if (isArmed) 1f else 0f
+        if (motion.reducedMotion) grown.snapTo(to) else grown.animateTo(to, motion.bar(FetchMotion.FRACTION_THRESHOLD))
+    }
+
+    fun armed() = grown.value.coerceIn(0f, 1f)
+    val shape = remember(side, radii) { FloatZoneShape(side, radii.card, radii.dockedSheet, ::armed) }
+    Box(
+        Modifier
+            .placedAt { lerp(floatZone(view.area, side), drag.windowAt(side), grown.value) }
+            .fetchGlassFade { shown.value.coerceIn(0f, 1f) }
+            .fetchGlassThick(FetchTheme.glass, shape)
+            .drawBehind {
+                if (armed() == 0f) return@drawBehind
+                val stroke = 2.dp.toPx()
+                val corner = lerp(radii.card, radii.dockedSheet, armed()).toPx()
+                drawRoundRect(wash, cornerRadius = CornerRadius(corner), alpha = armed())
+                drawRoundRect(
+                    accent,
+                    topLeft = Offset(stroke / 2, stroke / 2),
+                    size = Size(size.width - stroke, size.height - stroke),
+                    cornerRadius = CornerRadius(corner - stroke / 2),
+                    alpha = armed(),
+                    style = Stroke(stroke),
+                )
+            }.clearAndSetSemantics { testTag = if (isArmed) FLOAT_DROP_ZONE_TAG else floatTargetTag(side) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            FetchIcons.FloatingWindow,
+            contentDescription = null,
+            tint = colors.content,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+}
+
+/** Where the target at [side] is until the finger is over it: right at the edge, about the middle of the height. */
+private fun Density.floatZone(
+    area: PaneArea,
+    side: ScreenSide,
+): Rect {
+    val size = Size(FLOAT_ZONE_WIDTH.toPx(), FLOAT_ZONE_HEIGHT.toPx())
+    val left = if (side == ScreenSide.Left) 0f else area.width - size.width
+    return Rect(Offset(left, (area.height - size.height) / 2), size)
+}
+
+/** Round only on the side away from the screen's edge, until it is a [window]'s, away from there. */
+private class FloatZoneShape(
+    private val side: ScreenSide,
+    private val card: Dp,
+    private val window: Dp,
+    private val armed: () -> Float,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline =
+        with(density) {
+            val inner = CornerRadius(lerp(card, window, armed()).toPx())
+            val outer = CornerRadius(window.toPx() * armed())
+            val (left, right) = if (side == ScreenSide.Left) outer to inner else inner to outer
+            Outline.Rounded(RoundRect(size.toRect(), left, right, right, left))
+        }
 }
 
 /**
@@ -606,7 +805,7 @@ private data class LiftedShape(
         }
 }
 
-/** From the chip to a card above the finger, clear of it, and from there to the pane it lands in. */
+/** From the chip to a card above the finger, clear of it, and from there to the pane or window it lands in. */
 private fun Density.cardBounds(
     drag: TabDrag,
     view: SplitView,
@@ -616,8 +815,9 @@ private fun Density.cardBounds(
     val left = (drag.finger.x - card.width / 2).coerceIn(0f, (area.width - card.width).coerceAtLeast(0f))
     val top = (drag.finger.y - card.height - CARD_ABOVE.toPx()).coerceAtLeast(0f)
     val held = lerp(drag.chipBounds(), Rect(Offset(left, top), card), drag.risen.value)
-    val side = drag.armed ?: return held
     if (drag.phase != TabDrag.Phase.Landing) return held
+    drag.armedFloat?.let { return lerp(held, drag.windowAt(it), drag.landed.value) }
+    val side = drag.armed ?: return held
     return lerp(held, area.bounds(PanePose.pane(side, view.ratio)), drag.landed.value)
 }
 
@@ -653,6 +853,19 @@ private const val PICTURE_TO = 0.15f
 private const val END_FROM = 0.5f
 private const val ZONE_SCALE = 0.92f
 private const val WAITING_ZONE = 1.6f
+
+/** The targets at the edges: how far in one takes the finger, and lets go of it again, and how large it is drawn. */
+private val FLOAT_DEPTH = 88.dp
+private val FLOAT_SLACK = 16.dp
+private val FLOAT_ZONE_WIDTH = 48.dp
+private val FLOAT_ZONE_HEIGHT = 140.dp
+
+/** How much is left of one while the finger is over something else. */
+private const val OTHER_FLOAT_ZONE = 0.3f
+
+const val FLOAT_DROP_ZONE_TAG = "float_drop_zone"
+
+fun floatTargetTag(side: ScreenSide) = "float_target_${side.name}"
 
 const val LIFTED_TAB_TAG = "lifted_tab"
 const val SPLIT_DROP_ZONE_TAG = "split_drop_zone"

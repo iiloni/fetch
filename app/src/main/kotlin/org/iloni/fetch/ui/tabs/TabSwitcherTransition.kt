@@ -96,7 +96,8 @@ import kotlin.math.roundToInt
  *
  * While a tab is chosen to go beside the page on screen ([picker]), the page is no hero but itself: it draws back to its
  * half as [fraction] runs, and the switcher is drawn around it ([pageInSight]), the cards as if they lay under it. Only
- * out of a finger's hold it flies there ([land]). The tab chosen flies from its card into the other half.
+ * out of a finger's hold it flies there ([land]). The tab chosen flies from its card into the other half. One to go behind
+ * a page that is to float is chosen in the same way, with the page where its window will be, and flies to the whole screen.
  */
 @Stable
 class TabSwitcherTransition internal constructor() {
@@ -318,6 +319,9 @@ class TabSwitcherTransition internal constructor() {
         return led
     }
 
+    /** Whether the tab that is chosen goes behind the page, rather than beside it. */
+    private val picksBehind: Boolean get() = picker?.place == TabPickPlace.Behind
+
     /** The page on screen draws back by itself, with no hero for it. */
     internal fun startPicking() {
         opening = true
@@ -325,21 +329,43 @@ class TabSwitcherTransition internal constructor() {
         endFlight()
     }
 
-    /** [tabId], just chosen, flies into the pane beside the page, or a new tab without one; or the page goes back. */
+    /**
+     * [tabId], just chosen, flies into the pane beside the page or to the whole screen behind it, or a new tab without
+     * one; or the page goes back.
+     */
     internal fun endPicking(tabId: String?) {
         opening = false
         // One still on its way out of a finger's hold gets there all the same.
         val landing = if (flying) heroes.filter { it.lands } else emptyList()
-        val chosen = tabId?.let { id -> cardOf(id)?.let { FlownPage(id, SplitSlot.Second, it) } }
+        val chosen = tabId?.let { id -> cardOf(id)?.let { chosenPage(id, it) } }
         heroTabId = tabId
-        heroes = landing + listOfNotNull(chosen.takeIf { panes(SplitSlot.Second) != null })
+        // The page is over one that comes up behind it.
+        heroes = if (picksBehind) listOfNotNull(chosen) + landing else landing + listOfNotNull(chosen)
         flying = heroes.isNotEmpty()
         byFinger = landing.isNotEmpty()
         if (!byFinger) pull?.stopRecording()
     }
 
+    private fun chosenPage(
+        tabId: String,
+        card: Rect,
+    ): FlownPage? =
+        if (picksBehind) {
+            // The tab shown last can be anywhere among the cards.
+            FlownPage(tabId, slot = null, card.atTheEdgeAtMost()).also { it.isInSight = isInSight(card) }
+        } else {
+            FlownPage(tabId, SplitSlot.Second, card).takeIf { panes(SplitSlot.Second) != null }
+        }
+
     /**
-     * Where the page shows through the switcher while a tab is chosen to go beside it. Null once that is over, and while
+     * How much is to be seen of a [hero]. One let go of over its window's place gives way, with the switcher behind it, to
+     * the window itself, which has its row of controls by then.
+     */
+    internal fun heroAlpha(hero: FlownPage): Float =
+        if (hero.lands && picksBehind && !opening) backdropAlpha.coerceIn(0f, 1f) else 1f
+
+    /**
+     * Where the page shows through the switcher while a tab is chosen to go beside it or behind it. Null once that is over, and while
      * a hero has the page: from a finger's hold, before the hero is told that it lands, until it is there.
      */
     internal fun pageInSight(): RoundRect? {
@@ -385,10 +411,14 @@ class TabSwitcherTransition internal constructor() {
         val pages: List<Dropped>,
     )
 
-    /** How [pull] stands as it is let go, for the page to go on to its card, or if it [lands] to its half. */
+    /**
+     * How [pull] stands as it is let go, for the page to go on to its card, or if it [lands] to its half or its window's
+     * place, which is all of its way [at once][isThere] if there is no tab to be chosen first.
+     */
     internal fun letGo(
         pull: SwitcherPull,
         lands: Boolean = false,
+        isThere: Boolean = false,
     ): LetGo {
         val fraction = pull.fraction ?: 0f
         val page = switcher?.takeIf { it.isAttached }?.size?.let { page(it.width.toFloat(), it.height.toFloat()) }
@@ -396,7 +426,11 @@ class TabSwitcherTransition internal constructor() {
         val pages =
             heroes.map { hero ->
                 val now = heroBounds(hero, page)
-                if (lands) {
+                if (lands && isThere) {
+                    val offset = now.from(wayToHalf(1f))
+                    hero.land(from = offset.reach())
+                    Dropped(hero, offset, pull.fingerVelocity())
+                } else if (lands) {
                     hero.land(from = now.from(wayToHalf(fraction)).reach())
                     val ahead = fraction + pull.fractionVelocity() * VELOCITY_STEP
                     val way = (wayToHalf(ahead).topLeft - wayToHalf(fraction).topLeft) / VELOCITY_STEP
@@ -409,7 +443,7 @@ class TabSwitcherTransition internal constructor() {
         return LetGo(fraction, pull.fractionVelocity(), pages)
     }
 
-    /** Where the page that draws back to its half is, [fraction] of the way there. */
+    /** Where the page that draws back to its half, or its window's place, is, [fraction] of the way there. */
     private fun wayToHalf(fraction: Float): Rect = picker?.pageAt(fraction.coerceIn(0f, 1f))?.boundingRect ?: Rect.Zero
 
     /** Drawn smaller about the [finger][SwitcherPull.finger] that has it, by as much as it is over a target. */
@@ -974,7 +1008,9 @@ internal fun Modifier.switcherZoom(transition: TabSwitcherTransition?): Modifier
         graphicsLayer {
             val aim = transition.pull?.aim?.value ?: 0f
             alpha = transition.chromeAlpha * (1f - aim * (1f - AIMED_CARDS_ALPHA))
-            val lower = aim * AIMED_CARDS_DROP.toPx()
+            // Toward the room they will have, unless none of them is to be chosen.
+            val stays = transition.pull?.let { if (it.floatsOverLast) it.floatAim.value else 0f } ?: 0f
+            val lower = aim * (1f - stays) * AIMED_CARDS_DROP.toPx()
             val zoom = transition.zoom(transition.page(size.width, size.height), density = this)
             if (zoom == null) {
                 scaleX = transition.fallBackScale
@@ -1009,7 +1045,10 @@ internal fun SwitcherHero(
     modifier: Modifier = Modifier,
 ) {
     val radius = FetchTheme.shapes.radii.control
-    val paneRadius = FetchTheme.shapes.radii.card
+    val paneRadius =
+        FetchTheme.shapes.radii.let {
+            if (hero.lands && transition.picker?.place == TabPickPlace.Behind) it.dockedSheet else it.card
+        }
     val border = FetchTheme.colors.border
     val ring = if (isPrivate) FetchTheme.colors.privateAccent else FetchTheme.colors.accent
     TabPictureContent(
@@ -1035,6 +1074,7 @@ internal fun SwitcherHero(
                     val fraction = transition.fraction.coerceIn(0f, 1f)
                     shape = RoundedCornerShape(transition.heroCorner(hero, fraction, radius, paneRadius))
                     clip = true
+                    alpha = transition.heroAlpha(hero)
                 }.drawWithContent {
                     val page = if (transition.byFinger) transition.pull?.page(hero.tabId) else null
                     val live =

@@ -193,7 +193,7 @@ data class TabSwitcherActions(
  * header, or the button at the top left, starts a [selection]: a drag on from there or taps choose tabs, and
  * the dock turns into the bar of what can be done with them ([DockMorph]).
  *
- * To [pick] the other tab of a split view the same cards show around the page, only to choose from, and the dock says so
+ * To [pick] the other tab of a split view, or one for the page to float over, the same cards show around the page, only to choose from, and the dock says so
  * in the toggle's place ([PickFaces]).
  *
  * The cards scroll under the dock, which blurs them unless [liveBlur] is off. A [transition]
@@ -222,7 +222,7 @@ fun TabSwitcher(
     selection: TabSelection = rememberTabSelection(),
     /** The Back gesture that ends the selection. */
     selectionBack: BackPreview? = null,
-    /** Shows the cards for one to be chosen for split view, around the page it goes beside. */
+    /** Shows the cards for one to be chosen, around the page it goes beside or behind. */
     pick: TabPick? = null,
 ) {
     val colors = FetchTheme.colors
@@ -236,7 +236,7 @@ fun TabSwitcher(
     val title =
         stringResource(
             when {
-                pick != null -> R.string.split_pick_title
+                pick != null -> pick.place.title
                 showingPrivate -> R.string.tabs_private_title
                 else -> R.string.tabs_title
             },
@@ -354,7 +354,7 @@ fun TabSwitcher(
                 }
                 if (pull != null && showsTarget) {
                     CompositionLocalProvider(LocalFetchGlassState provides underTarget) {
-                        DropZone(transition, pull, showingPrivate)
+                        DropZones(transition, pull, showingPrivate)
                     }
                 }
                 if (transition != null && transition.flying) {
@@ -455,6 +455,7 @@ fun TabSwitcher(
                     transition = transition,
                     morph = morph,
                     picks = pick != null,
+                    pickPlace = transition?.picker?.place ?: TabPickPlace.Pane,
                     tooltips = tooltips,
                     // Whichever is on its way out lies under the other, past touching.
                     modifier = Modifier.align(Alignment.BottomCenter).zIndex(if (morph.selecting) 0f else 1f),
@@ -573,6 +574,7 @@ internal fun TabCardView(
     transition: TabSwitcherTransition?,
     modifier: Modifier = Modifier,
     /** Offered to assistive technology alone. */
+    pickPlace: TabPickPlace = TabPickPlace.Pane,
     onFloat: ((String) -> Unit)? = null,
     /** A pinned card's button unpins it. To pin one is offered to assistive technology alone; others hold the card, which selects it. */
     onPin: ((List<String>, Boolean) -> Unit)? = null,
@@ -650,7 +652,7 @@ internal fun TabCardView(
                             onClose == null -> Role.Button
                             else -> Role.Tab
                         },
-                    onClickLabel = if (onClose == null) stringResource(R.string.split_pick_tab) else null,
+                    onClickLabel = if (onClose == null) stringResource(pickPlace.choice) else null,
                     onLongClickLabel = stringResource(R.string.tab_select),
                     onLongClick = onHold,
                     // The switcher's own haptic marks the hold.
@@ -985,7 +987,7 @@ private fun UndoBar(
 /**
  * The Tabs / Private toggle on thick glass, then New tab as a floating action button in the
  * set's accent, then Done (a caret down, back to the page) on its own glass, the two buttons at
- * the toggle's height with corners concentric to it. While it [picks] the other tab of a split view, the toggle's glass
+ * the toggle's height with corners concentric to it. While it [picks] a tab for a [place][pickPlace], the toggle's glass
  * says what to do, and Done is × ([PickFaces]).
  */
 @Composable
@@ -997,6 +999,7 @@ private fun Dock(
     transition: TabSwitcherTransition?,
     morph: DockMorph,
     picks: Boolean,
+    pickPlace: TabPickPlace,
     tooltips: HoldTooltipState,
     modifier: Modifier = Modifier,
 ) {
@@ -1071,6 +1074,7 @@ private fun Dock(
             if (faces.hasPick) {
                 // Over the toggle on its way out, which is past touching.
                 PickTitle(
+                    pickPlace,
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = spacing.touchTarget)
@@ -1098,7 +1102,7 @@ private fun Dock(
             )
         }
         DockButton(
-            label = stringResource(if (picks) R.string.split_pick_cancel else R.string.tabs_done),
+            label = stringResource(if (picks) pickPlace.cancel else R.string.tabs_done),
             onClick = actions.onDismiss,
             size = controlHeight,
             tooltips = tooltips,

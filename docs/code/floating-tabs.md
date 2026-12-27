@@ -9,7 +9,7 @@ Behavior: `docs/spec.md`, "Floating tabs". Decision: ADR 0008. The frame it shar
 - `browser/FloatingTabs.kt` has `FloatingTab` (the tab, its side, `isParked`, `hasFocus`) and every pure transition. `BrowserTabsState` has at most one for each set
   (`normalFloating`, `privateFloating`). `floating` is that of the set showing, null without room for it (`hasRoomToFloat`).
 - `stageTabId` is what is under the window, `activeTabId` the page touched last. Arrange pages by the first and act on a page by the second.
-- `BrowserController` has `floatTab`, `parkFloating`, `showFloating`, `flipFloating`, `fillWithFloating`, `unfloat` and `onRoomToFloat`. `openInSplit` takes the tab out of its window. `session`
+- `BrowserController` has `floatTab`, `floatOver` (over a tab that was chosen, which has the focus), `dropInWindow` (at the very side it was let go), `parkFloating`, `showFloating`, `flipFloating`, `fillWithFloating`, `unfloat` and `onRoomToFloat`. `openInSplit` takes the tab out of its window. `session`
   is that of `activeTabId`, `stageSession` and `floatingSession` those of the two places.
 - **To bring up any tab, go through `selectTab`**, or `BrowserTabsState.showing` in a transition: it is what keeps the floating tab off the stage and brings its window out instead.
 - What walks the tabs asks `stageTabsOf` or `adjacentTab`, which leave the floating one out.
@@ -33,6 +33,14 @@ It is drawn in two parts that meet at every frame, both by one `EdgeWindowState`
 - **ducks**: as if parked, with its handle, for the keyboard of the page under it (`rememberDucksForKeyboard`, which waits for a keyboard that is only leaving);
 - **maximized**: its page has the whole screen for its own video or picture-in-picture.
 
+## Ways in
+
+- `BrowserScreen` floats the page that is alone on a phone's screen through `chooseBehind`, whichever way it was asked for. That begins the `TabPicker` with `TabPickPlace.Behind`, or floats at once with
+  *Show the last tab* (`FloatedPageChoice`). `leavesStage` says whether there is anything to choose.
+- While choosing, nothing floats yet: the page is the stage's, drawn back to the window's place (`FloatingTabWindow.standAt`, `SplitView.stand`), and becomes the window's without moving
+  (`opensInPlace`). The picker itself is in [split-view.md](split-view.md).
+- The phone's drag is `DropTarget.Float` of `SwitcherPull` ([tabs.md](tabs.md)), and the strip's the `FloatZone` of `TabDrag` ([split-view.md](split-view.md)).
+
 ## Beside others
 
 - `parkedHandles` (`FloatingRoom.kt`, pure) says where the handles of the floating tab, the dev console and a library window go at one edge, and when there is one too many.
@@ -45,6 +53,6 @@ It is drawn in two parts that meet at every frame, both by one `EdgeWindowState`
 
 ## Changing it
 
-- Another way to float a tab calls `floatTab` with the side; what the page floats over is chosen there (`lastShown`).
-- `FloatingTabsTest` has the state, `FloatingTabScreenTest` the window on the screen, `ParkedHandlesTest` the handles, `EdgeWindowTest` the frame, and the end-to-end `FloatingTabTest` and
+- Another way to float a tab calls `floatTab` with the side, which has it float over the tab shown last (`lastShown`). If it can be the page alone on a phone, it goes through `chooseBehind`.
+- `FloatingTabsTest` has the state, `FloatingTabScreenTest` the window on the screen, `FloatPickerScreenTest` the choice of the tab behind it, `DragToFloatScreenTest` the drag out of the strip, `ParkedHandlesTest` the handles, `EdgeWindowTest` the frame, and the end-to-end `FloatingTabTest` and
   `KeyboardTest` what only the engine shows: that the page keeps its surface, and its room above the keyboard.

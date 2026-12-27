@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,14 +22,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.boundingRect
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
 import org.iloni.fetch.R
@@ -39,9 +45,14 @@ import org.iloni.fetch.ui.icons.FetchIcons
 import kotlin.math.roundToInt
 
 /** Where a page that a finger takes up from the bar can go besides the switcher ([SwitcherPull.target]). */
-internal enum class DropTarget {
+internal enum class DropTarget(
+    val place: TabPickPlace,
+) {
     /** The upper half of a phone's screen, with another tab to be chosen for the lower one. */
-    Split,
+    Split(TabPickPlace.Pane),
+
+    /** Its top, further up and in the middle: a window over another tab. */
+    Float(TabPickPlace.Behind),
 }
 
 /** Whether anything of a target is to be seen. */
@@ -60,46 +71,96 @@ internal fun FollowAim(pull: SwitcherPull) {
             pull.aim.animateTo(if (aims) 1f else 0f, motion.quick(FetchMotion.FRACTION_THRESHOLD))
         }
     }
+    LaunchedEffect(pull, motion) {
+        snapshotFlow { pull.lastTarget }.collectLatest { last ->
+            val floats = if (last == DropTarget.Float) 1f else 0f
+            // Nothing shows of the last one any more.
+            if (pull.aim.value == 0f) {
+                pull.floatAim.snapTo(floats)
+            } else {
+                pull.floatAim.animateTo(floats, motion.quick(FetchMotion.FRACTION_THRESHOLD))
+            }
+        }
+    }
 }
 
 /**
- * The half that the page would go to: an outline as the finger nears it, and thick glass once letting go would take the
- * page there. In the shape the page will have. A picture for the eye alone, as is all of a drag.
+ * The places that the page would go to: the outline of the upper half as the finger nears it and, once over that, a small
+ * one inside it to float at. The one that letting go would take the page to is thick glass, in the shape the page will have,
+ * and the other steps back. A picture for the eye alone, as is all of a drag.
  */
 @Composable
-internal fun DropZone(
+internal fun DropZones(
     transition: TabSwitcherTransition,
     pull: SwitcherPull,
     isPrivate: Boolean,
+) {
+    fun aim() = pull.aim.value.coerceIn(0f, 1f)
+
+    fun floats() = pull.floatAim.value.coerceIn(0f, 1f)
+
+    fun placeFor(target: DropTarget) = transition.picker?.pageFor(target.place, 1f)?.boundingRect
+    Box(Modifier.fillMaxSize()) {
+        DropZone(
+            isPrivate = isPrivate,
+            corner = FetchTheme.shapes.radii.card,
+            glass = { aim() * (1f - floats()) },
+            line = { maxOf(pull.nearness * NEARING_ALPHA, aim()) * (1f - floats() * aim() * (1f - OTHER_ALPHA)) },
+            modifier =
+                Modifier
+                    .standsAt { placeFor(DropTarget.Split) }
+                    .clearAndSetSemantics { testTag = TAB_DROP_ZONE_TAG },
+        )
+        if (pull.floatWidth <= 0f) return@Box
+        val (gap, height) = with(LocalDensity.current) { FetchTheme.spacing.lg.toPx() to FLOAT_ZONE_HEIGHT.toPx() }
+        DropZone(
+            isPrivate = isPrivate,
+            corner = FetchTheme.shapes.radii.dockedSheet,
+            glass = { aim() * floats() },
+            line = { aim() * (OTHER_ALPHA + (1f - OTHER_ALPHA) * floats()) },
+            modifier =
+                Modifier
+                    .standsAt {
+                        placeFor(DropTarget.Float)?.let { window ->
+                            val width = pull.floatWidth * FLOAT_ZONE_WIDTH
+                            val at = Offset(window.center.x - width / 2, window.top + gap)
+                            lerp(Rect(at, Size(width, height)), window, floats())
+                        }
+                    }.clearAndSetSemantics { testTag = TAB_DROP_FLOAT_TAG },
+        )
+    }
+}
+
+/** One of them: how much there is of its [glass] and of its [line] is read while drawing. */
+@Composable
+private fun DropZone(
+    isPrivate: Boolean,
+    corner: Dp,
+    glass: () -> Float,
+    line: () -> Float,
     modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
     val accent = if (isPrivate) colors.privateAccent else colors.accent
     val wash = if (isPrivate) colors.privateAccentSubtle else colors.accentSubtle
-    val shape = FetchTheme.shapes.card
-    val corner = FetchTheme.shapes.radii.card
-    Box(
-        modifier
-            .standsAt { transition.picker?.pageAt(1f)?.boundingRect }
-            .clearAndSetSemantics { testTag = TAB_DROP_ZONE_TAG },
-    ) {
+    val shape = remember(corner) { RoundedCornerShape(corner) }
+    Box(modifier) {
         Box(
             Modifier
                 .matchParentSize()
-                .fetchGlassFade { pull.aim.value.coerceIn(0f, 1f) }
+                .fetchGlassFade(glass)
                 .fetchGlassThick(FetchTheme.glass, shape)
                 .drawBehind { drawRoundRect(wash, cornerRadius = CornerRadius(corner.toPx())) },
         )
         Box(
             Modifier.matchParentSize().drawBehind {
-                val aim = pull.aim.value.coerceIn(0f, 1f)
                 val stroke = ZONE_LINE.toPx()
                 drawRoundRect(
                     color = accent,
                     topLeft = Offset(stroke / 2, stroke / 2),
                     size = Size(size.width - stroke, size.height - stroke),
                     cornerRadius = CornerRadius(corner.toPx() - stroke / 2),
-                    alpha = maxOf(pull.nearness * NEARING_ALPHA, aim),
+                    alpha = line().coerceIn(0f, 1f),
                     style = Stroke(stroke),
                 )
             },
@@ -148,13 +209,18 @@ internal fun DropName(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
         ) {
+            val floats = pull.lastTarget == DropTarget.Float
             Icon(
-                FetchIcons.SplitView,
+                if (floats) FetchIcons.FloatingWindow else FetchIcons.SplitView,
                 contentDescription = null,
                 tint = colors.content,
                 modifier = Modifier.size(18.dp),
             )
-            Text(stringResource(R.string.split_menu), style = FetchTheme.typography.label, color = colors.content)
+            Text(
+                stringResource(if (floats) R.string.floating_window else R.string.split_menu),
+                style = FetchTheme.typography.label,
+                color = colors.content,
+            )
         }
     }
 }
@@ -164,5 +230,13 @@ private val ZONE_LINE = 2.dp
 /** The outline is there in full only once the page would go there. */
 private const val NEARING_ALPHA = 0.5f
 
+/** How much is left of a target while the finger is over the other one. */
+private const val OTHER_ALPHA = 0.3f
+
+/** The one to float at, until the finger is over it: a share of the screen's width, and how high. */
+private const val FLOAT_ZONE_WIDTH = 0.56f
+private val FLOAT_ZONE_HEIGHT = 96.dp
+
 const val TAB_DROP_ZONE_TAG = "tab_drop_zone"
+const val TAB_DROP_FLOAT_TAG = "tab_drop_float"
 const val TAB_DROP_NAME_TAG = "tab_drop_name"

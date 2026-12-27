@@ -435,6 +435,7 @@ private fun PlannedGrid(
                                         onClose = actions.onClose.takeIf { pick == null },
                                         transition = transition,
                                         onFloat = actions.onFloat.takeIf { pick == null },
+                                        pickPlace = pick?.place ?: TabPickPlace.Pane,
                                         onPin = actions.onPin.takeIf { pick == null },
                                     )
                                 }

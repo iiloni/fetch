@@ -103,6 +103,7 @@ import org.iloni.fetch.browser.TabBack
 import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.browser.adjacentTab
 import org.iloni.fetch.browser.canFloat
+import org.iloni.fetch.browser.leavesStage
 import org.iloni.fetch.browser.splitOf
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarForm
@@ -110,6 +111,7 @@ import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.CompactBarStyle
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
+import org.iloni.fetch.core.data.settings.FloatedPageChoice
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.data.settings.PullDown
 import org.iloni.fetch.core.data.settings.SettingsRepository
@@ -188,6 +190,7 @@ import org.iloni.fetch.ui.floating.FloatingTabActions
 import org.iloni.fetch.ui.floating.FloatingTabFace
 import org.iloni.fetch.ui.floating.FloatingTabHost
 import org.iloni.fetch.ui.floating.FloatingTabWindow
+import org.iloni.fetch.ui.floating.floatingEdge
 import org.iloni.fetch.ui.floating.floatingSizing
 import org.iloni.fetch.ui.floating.hasRoomToFloat
 import org.iloni.fetch.ui.floating.isClearOf
@@ -227,6 +230,7 @@ import org.iloni.fetch.ui.split.rememberTabDrag
 import org.iloni.fetch.ui.tabs.RunNewTabEntrance
 import org.iloni.fetch.ui.tabs.TabCard
 import org.iloni.fetch.ui.tabs.TabGroupDialog
+import org.iloni.fetch.ui.tabs.TabPickPlace
 import org.iloni.fetch.ui.tabs.TabSwitcherCallbacks
 import org.iloni.fetch.ui.tabs.TabSwitcherHost
 import org.iloni.fetch.ui.tabs.asTabPictures
@@ -639,10 +643,24 @@ fun BrowserScreen(
         return if (tier == LayoutTier.Expanded && pill == UrlPillSide.Left) ScreenSide.Right else ScreenSide.Left
     }
 
+    /**
+     * Has the user choose what the page of [id] is to float over, where they are asked: on a phone, for a page that is alone
+     * on its screen. False where there is nothing to choose.
+     */
+    fun chooseBehind(id: String): Boolean {
+        val state = controller.tabs.value
+        val asks = tier == LayoutTier.Compact && browserSettings.floatedPage == FloatedPageChoice.ChooseTab
+        if (!asks || state.tabs.size < 2 || !state.leavesStage(id) || !state.canFloat(id)) return false
+        switcherShowsPrivate = state.isPrivate
+        tabPicker.begin(id, TabPickPlace.Behind)
+        return true
+    }
+
     // The page on the stage, or the focused pane there, which stays on the side it has.
     fun floatPage() {
         val state = controller.tabs.value
         val id = state.stageTabId ?: return
+        if (chooseBehind(id)) return
         val side =
             when (state.split?.slotOf(id)) {
                 SplitSlot.First -> ScreenSide.Left
@@ -726,7 +744,12 @@ fun BrowserScreen(
             },
             onOpen = ::openSwitcher,
             beside = pairedSession,
-            onLand = { tabs.stageTabId?.let(tabPicker::begin) },
+            onLand = {
+                tabs.stageTabId?.let {
+                    val place = switcherPull.lastTarget.place
+                    tabPicker.begin(it, place, takesLast = place == TabPickPlace.Behind && switcherPull.floatsOverLast)
+                }
+            },
         )
     // By then the page has left the status bar to the switcher.
     val pulledFromTop by remember(switcherPull) {
@@ -788,19 +811,27 @@ fun BrowserScreen(
     val cutsPages =
         switcherOpen || switcherWasOpen || pictureInPicture || !renderBackend.supportsBackdropBlur
     val split = tabs.split?.takeIf { splitRoom.fits || pictureInPicture }
+    val roomForBar = barHeight + FetchTheme.spacing.pillMargin * 2
+    val floatingHasRoom = pictureInPicture || hasRoomToFloat(window, roomForBar)
     // Nothing is among the tabs before one is chosen, so whatever becomes of the page meanwhile simply ends it.
+    val hasRoomToPick = if (tabPicker.place == TabPickPlace.Behind) floatingHasRoom else splitRoom.fits
     val canPick =
-        tabs.stageTabId == tabPicker.pageTabId && split == null && splitRoom.fits && !covered && !pictureInPicture &&
+        tabs.stageTabId == tabPicker.pageTabId && split == null && hasRoomToPick && !covered && !pictureInPicture &&
             !stagePage.isFullScreen
     if (tabPicker.isPicking && !canPick) tabPicker.drop()
-    tabPicker.pageAt = splitView::drawnBackBy
     tabPicker.isAbove = splitRoom.axis == SplitAxis.Down
-    splitView.drawnBack = if (tabPicker.isShown) tabPicker::madeRoom else null
+    // The page is in its window by now, over the tab that comes up.
+    val floatsOverPick = tabPicker.isShown && tabs.floating?.tabId == tabPicker.pageTabId
+    splitView.drawnBack = if (tabPicker.isShown && !floatsOverPick) tabPicker::madeRoom else null
     // The upper half of a phone held upright is where a swipe up on the bar can take the page.
     val offersSplit =
         tier == LayoutTier.Compact && splitRoom.axis == SplitAxis.Down && splitRoom.fits && split == null &&
             tabs.activeTab != null
     switcherPull.splitHeight = if (offersSplit) splitView.area.height else 0f
+    // Further up, a window for it. A new tab page has nothing to float.
+    val offersFloat = offersSplit && floatingHasRoom && tabs.stageTabId?.let(tabs::canFloat) == true
+    switcherPull.floatWidth = if (offersFloat) splitView.area.width else 0f
+    switcherPull.floatsOverLast = browserSettings.floatedPage == FloatedPageChoice.LastTab
     val stripMenu = remember { StripTabMenuState() }
     val stripInReach =
         tier == LayoutTier.Expanded && !switcherOpen && !switcherWasOpen && !pictureInPicture && !tabPicker.isShown &&
@@ -827,8 +858,6 @@ fun BrowserScreen(
     val peekLingers = peek != null && openPeek == null
     val overFloating =
         if (finding && windowHasFocus) barHeight + FetchTheme.spacing.pillMargin * 2 else FetchTheme.spacing.pillMargin
-    val roomForBar = barHeight + FetchTheme.spacing.pillMargin * 2
-    val floatingHasRoom = pictureInPicture || hasRoomToFloat(window, roomForBar)
     LaunchedEffect(controller, floatingHasRoom, pictureInPicture) {
         if (!pictureInPicture) controller.onRoomToFloat(floatingHasRoom)
     }
@@ -843,7 +872,8 @@ fun BrowserScreen(
                 overKeyboard = overFloating,
                 aside =
                     (pictureInPicture && !windowHasFocus) || stagePage.isFullScreen || covered || switcherShows ||
-                        tabPicker.isShown || switcherPull.isHeld || editing || (finding && !windowHasFocus) ||
+                        (tabPicker.isShown && !floatsOverPick) || switcherPull.isHeld || editing ||
+                        (finding && !windowHasFocus) || tabDrag.clearsWindow ||
                         (peek != null && !(peekLingers && windowHasFocus)) ||
                         (sheetOpen && tier == LayoutTier.Expanded),
                 ducks =
@@ -853,6 +883,7 @@ fun BrowserScreen(
                 hasRoom = floatingHasRoom,
                 maximized = windowHasFocus && (page.isFullScreen || pictureInPicture),
                 showsRow = tier == LayoutTier.Expanded || window.isUpright || !windowHasFocus || !imeVisible,
+                inPlace = floatsOverPick || tabDrag.isLanding,
                 onPark = { parked ->
                     // It was for the page that goes.
                     if (parked && windowHasFocus) releaseKeyboard()
@@ -861,6 +892,15 @@ fun BrowserScreen(
             )
         }
     floatingWindow = floatingTabWindow
+
+    fun standAt(side: ScreenSide) = floatingTabWindow.standAt(floatingEdge(window, side), splitView.area)
+    // Side by side, the cards are always right of it.
+    val pickedFrom = remember(floatingTabWindow, window) { { standAt(ScreenSide.Left) } }
+    tabPicker.pageFor = { place, room ->
+        splitView.drawnBackBy(room, if (place == TabPickPlace.Behind) pickedFrom() else null)
+    }
+    splitView.stand = pickedFrom.takeIf { tabPicker.place == TabPickPlace.Behind && splitView.drawnBack != null }
+    tabDrag.windowAt = { side -> standAt(side).bounds }
     // One window beside the page is open at a time.
     LaunchedEffect(tabs.floatingOut?.tabId) { if (tabs.floatingOut != null) devConsole.park() }
     LaunchedEffect(devConsole.isOpen, devConsole.isParked) {
@@ -901,7 +941,7 @@ fun BrowserScreen(
                 showsNewTabPage = showNewTabPage,
                 opening = stageOpeningUrl != null,
             ),
-            cut = cutsPages,
+            cut = cutsPages || floatsOverPick,
             arriving = newTab.bringsIn(tabs.stageTabId),
             beside = beside,
             still = splitView.isStill,
@@ -909,7 +949,7 @@ fun BrowserScreen(
             // side it is laid out anew, and a SurfaceView cannot be cut.
             side =
                 SplitSlot.First.takeIf {
-                    (tabPicker.isPicking || tabPicker.choice != null) &&
+                    (tabPicker.isPicking || tabPicker.choice != null) && !floatsOverPick &&
                         (splitRoom.axis == SplitAxis.Across || !renderBackend.supportsBackdropBlur)
                 },
             floating =
@@ -1806,7 +1846,7 @@ fun BrowserScreen(
                             onExitSplit = { controller.exitSplit() },
                             onFloatTab =
                                 { id: String, side: ScreenSide ->
-                                    controller.floatTab(id, side)
+                                    controller.dropInWindow(id, side)
                                     Unit
                                 }.takeIf { tabs.hasRoomToFloat },
                             onToggleGroup = { id ->
@@ -1923,6 +1963,11 @@ fun BrowserScreen(
             )
             val write = rememberLibraryWriter()
             val resources = LocalResources.current
+
+            fun pick(id: String): Boolean {
+                if (tabPicker.place == TabPickPlace.Pane) return controller.openInSplit(id, SplitSlot.Second)
+                return tabPicker.pageTabId?.let { controller.floatOver(it, over = id, ScreenSide.Left) } == true
+            }
             key(switcherVisit, tabPicker.drops) {
                 TabSwitcherHost(
                     open = switcherOpen,
@@ -1948,11 +1993,23 @@ fun BrowserScreen(
                                     controller.openPair(first, second)
                                     Unit
                                 }.takeIf { splitRoom.fits },
-                            onPick = { id -> controller.openInSplit(id, SplitSlot.Second) },
-                            onPickNewTab = ::openNewTabBeside,
+                            onPick = { id -> pick(id) },
+                            onPickNewTab = {
+                                if (tabPicker.place == TabPickPlace.Behind) {
+                                    pick(controller.openTab(isPrivate = tabs.isPrivate, select = false))
+                                } else {
+                                    openNewTabBeside()
+                                }
+                            },
+                            onFloatOverLast = {
+                                val before = controller.tabs.value
+                                tabPicker.pageTabId?.let { controller.floatTab(it, sideToFloatAt()) }
+                                controller.tabs.value.stageTabId
+                                    ?.takeIf { before.find(it) != null }
+                            },
                             onFloat =
                                 { id: String ->
-                                    controller.floatTab(id, sideToFloatAt())
+                                    if (!chooseBehind(id)) controller.floatTab(id, sideToFloatAt())
                                     Unit
                                 }.takeIf { tabs.hasRoomToFloat },
                             onBookmark = { ids ->
@@ -2221,6 +2278,28 @@ private fun rememberTabDragTarget(controller: BrowserController): TabDragTarget 
                 tabId: String,
                 side: SplitSlot,
             ): Boolean = controller.openInSplit(tabId, side)
+
+            override fun canFloatAt(
+                tabId: String,
+                side: ScreenSide,
+            ): Boolean {
+                val tabs = controller.tabs.value
+                // Its window can go over to the other side, or come out again.
+                return tabs.canFloat(tabId) ||
+                    (
+                        tabs.hasRoomToFloat &&
+                            tabs.floating?.let { it.tabId == tabId && (it.isParked || it.side != side) } == true
+                    )
+            }
+
+            override fun isFloatingOut(tabId: String): Boolean =
+                controller.tabs.value.floatingOut
+                    ?.tabId == tabId
+
+            override fun float(
+                tabId: String,
+                side: ScreenSide,
+            ): Boolean = controller.dropInWindow(tabId, side)
 
             override suspend fun awaitPage(tabId: String) {
                 val session = controller.session.value ?: return

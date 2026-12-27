@@ -20,6 +20,7 @@ import org.iloni.fetch.R
 import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.FloatedPageChoice
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.data.settings.PreviewExpansion
 import org.iloni.fetch.core.data.settings.SearchEngine
@@ -232,6 +233,7 @@ private fun ToolbarPage(
         )
     }
     GestureSettings(settings, actions.onGestures, hasPhoneBar, hasUnfoldedBar)
+    if (hasPhoneBar) FloatedPageGroup(settings.floatedPage, actions.onFloatedPage, onlyFolded = hasUnfoldedBar)
     SettingsGroup(title = stringResource(R.string.settings_scroll_title)) {
         SettingsChoices {
             CollapseStrategy.entries.forEachIndexed { index, strategy ->
@@ -299,6 +301,46 @@ private fun ToolbarPage(
         }
     }
 }
+
+/** What a page floats over on a phone's screen, which a foldable has [onlyFolded]. */
+@Composable
+private fun FloatedPageGroup(
+    selected: FloatedPageChoice,
+    onSelect: (FloatedPageChoice) -> Unit,
+    onlyFolded: Boolean,
+) {
+    SettingsGroup(
+        title = stringResource(R.string.settings_floated_page_title),
+        footer = if (onlyFolded) stringResource(R.string.settings_floated_page_folded) else null,
+    ) {
+        SettingsChoices {
+            FloatedPageChoice.entries.forEachIndexed { index, choice ->
+                if (index > 0) SettingsDivider()
+                SettingsChoiceRow(
+                    title = stringResource(choice.titleRes),
+                    detail = stringResource(choice.detailRes),
+                    selected = selected == choice,
+                    onSelect = { onSelect(choice) },
+                    modifier = Modifier.testTag(floatedPageTag(choice)),
+                )
+            }
+        }
+    }
+}
+
+private val FloatedPageChoice.titleRes: Int
+    get() =
+        when (this) {
+            FloatedPageChoice.ChooseTab -> R.string.settings_floated_page_choose
+            FloatedPageChoice.LastTab -> R.string.settings_floated_page_last
+        }
+
+private val FloatedPageChoice.detailRes: Int
+    get() =
+        when (this) {
+            FloatedPageChoice.ChooseTab -> R.string.settings_floated_page_choose_detail
+            FloatedPageChoice.LastTab -> R.string.settings_floated_page_last_detail
+        }
 
 @Composable
 private fun AppearancePage(

@@ -82,6 +82,7 @@ import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.CompactBarStyle
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
+import org.iloni.fetch.core.data.settings.FloatedPageChoice
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.data.settings.PreviewExpansion
 import org.iloni.fetch.core.data.settings.SearchEngine
@@ -155,6 +156,7 @@ class SettingsActions(
     val onGestures: (change: (BarGestures) -> BarGestures) -> Unit = {},
     val onLinkPreviews: (LinkPreviewMode) -> Unit = {},
     val onPreviewExpansion: (PreviewExpansion) -> Unit = {},
+    val onFloatedPage: (FloatedPageChoice) -> Unit = {},
     val onDeveloperMode: (Boolean) -> Unit = {},
     val onDevConsole: (Boolean) -> Unit = {},
     val onPinnedTabsAsIcons: (Boolean) -> Unit = {},
@@ -666,6 +668,8 @@ internal fun searchEngineTag(engine: SearchEngine) = "settings_search_${engine.i
 internal fun linkPreviewsTag(mode: LinkPreviewMode) = "settings_link_previews_${mode.name}"
 
 internal fun previewExpansionTag(expansion: PreviewExpansion) = "settings_preview_expansion_${expansion.name}"
+
+internal fun floatedPageTag(choice: FloatedPageChoice) = "settings_floated_page_${choice.name}"
 
 internal fun collapseTag(strategy: CollapseStrategy) = "settings_collapse_${strategy.name}"
 

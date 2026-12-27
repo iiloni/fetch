@@ -584,6 +584,20 @@ class DataStoreSettingsRepositoryTest {
         }
 
     @Test
+    fun whatAFloatedPageFloatsOverIsStoredAndChosenUnlessTheUserSaysOtherwise() =
+        runTest {
+            val store = store()
+            val repository = DataStoreSettingsRepository(store)
+            assertEquals(FloatedPageChoice.ChooseTab, repository.settings.first().floatedPage)
+            for (choice in FloatedPageChoice.entries.reversed()) {
+                repository.setFloatedPage(choice)
+                assertEquals(BrowserSettings(floatedPage = choice), repository.settings.first())
+            }
+            store.edit { it[stringPreferencesKey("floated_page")] = "from_a_later_version" }
+            assertEquals(FloatedPageChoice.ChooseTab, repository.settings.first().floatedPage)
+        }
+
+    @Test
     fun pureBlackAndSiteTintAreStoredApart() =
         runTest {
             val repository = DataStoreSettingsRepository(store())

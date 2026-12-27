@@ -31,10 +31,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.FloatingTab
+import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
+import org.iloni.fetch.core.data.settings.FloatedPageChoice
 import org.iloni.fetch.core.data.settings.MenuHold
 import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.design.FetchTheme
@@ -51,10 +54,12 @@ import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.tabs.TAB_CARD_TAG
+import org.iloni.fetch.ui.tabs.TAB_DROP_FLOAT_TAG
 import org.iloni.fetch.ui.tabs.TAB_DROP_NAME_TAG
 import org.iloni.fetch.ui.tabs.TAB_HERO_TAG
 import org.iloni.fetch.ui.tabs.TAB_NEW_TAG
 import org.iloni.fetch.ui.tabs.TAB_PICK_BAR_TAG
+import org.iloni.fetch.ui.tabs.TAB_PICK_PAGE_TAG
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -572,6 +577,76 @@ class DragToTabsScreenTest {
         letGo()
         assertTrue(exists(TAB_SWITCHER_TAG))
         assertFalse(exists(TAB_PICK_BAR_TAG))
+    }
+
+    // To float
+
+    @Test
+    fun heldAtTheTopThePageGoesIntoItsWindowForATabToBeChosen() {
+        show()
+        val ids = threeTabs()
+        lift(up = 500)
+        assertTrue(exists(TAB_DROP_FLOAT_TAG))
+        val small = node(TAB_DROP_FLOAT_TAG).fetchSemanticsNode().boundsInRoot
+        assertEquals(2, played.size)
+        node(BAR_TAG).performTouchInput { repeat(10) { moveBy(Offset(0f, -10.dp.toPx()), delayMillis = 60) } }
+        compose.onNodeWithTag(TAB_DROP_NAME_TAG, useUnmergedTree = true).fetchSemanticsNode()
+        val armed = node(TAB_DROP_FLOAT_TAG).fetchSemanticsNode().boundsInRoot
+        assertTrue("in the shape it will have: $small $armed", armed.width > small.width && armed.height > small.height)
+        assertEquals("told again", 3, played.size)
+        letGo()
+        assertNull(hero())
+        assertTrue(exists(TAB_PICK_BAR_TAG))
+        assertNull("nothing is among the tabs yet", controller.tabs.value.floating)
+        assertEquals(armed.bottom, node(TAB_PICK_PAGE_TAG).fetchSemanticsNode().boundsInRoot.bottom, 1f)
+        compose.onNodeWithText("three").performClick()
+        compose.waitForIdle()
+        assertEquals(FloatingTab(ids[1], ScreenSide.Left, hasFocus = false), controller.tabs.value.floating)
+        assertEquals("the one chosen has the focus", ids[2], activeTab)
+        assertFalse(exists(TAB_SWITCHER_TAG))
+    }
+
+    @Test
+    fun withShowTheLastTabItFloatsOverThatAsItLands() {
+        show()
+        settings.current.value = BrowserSettings(floatedPage = FloatedPageChoice.LastTab)
+        val ids = threeTabs()
+        lift(up = 600)
+        letGo()
+        assertFalse(exists(TAB_SWITCHER_TAG))
+        assertEquals(FloatingTab(ids[1], ScreenSide.Left, hasFocus = true), controller.tabs.value.floating)
+        assertEquals(ids[2], controller.tabs.value.stageTabId)
+        assertEquals("the window keeps the focus", ids[1], activeTab)
+    }
+
+    @Test
+    fun theOnlyTabFloatsOverANewOneAsItLands() {
+        show()
+        compose.runOnIdle {
+            controller.openSession().loadUrl("https://one.example/")
+            engine.session.finishLoading(title = "one")
+        }
+        compose.waitForIdle()
+        val only = activeTab
+        lift(up = 600)
+        letGo()
+        val state = controller.tabs.value
+        assertEquals(2, state.normalTabs.size)
+        assertEquals(only, state.floating?.tabId)
+        assertTrue(state.stageTab!!.isBlank)
+        assertFalse(exists(TAB_SWITCHER_TAG))
+    }
+
+    @Test
+    fun aNewTabPageHasTheHalfAlone() {
+        show()
+        threeTabs()
+        compose.runOnIdle { controller.openNewTabPage() }
+        compose.waitForIdle()
+        lift(up = 600)
+        assertFalse(exists(TAB_DROP_FLOAT_TAG))
+        letGo()
+        assertNull(controller.tabs.value.floating)
     }
 
     // Cut short

@@ -178,6 +178,75 @@ class FloatingTabsTest {
         }
 
     @Test
+    fun theTabChosenToFloatOverComesUpWithTheFocus() =
+        runTest {
+            start()
+            val (one, first) = open("one")
+            open("two")
+            val (three, third) = open("three")
+
+            assertTrue(controller.floatOver(three, over = one, side = ScreenSide.Left))
+            assertEquals(FloatingTab(three, ScreenSide.Left, hasFocus = false), state.floating)
+            assertEquals(one, state.stageTabId)
+            assertEquals(one, state.activeTabId)
+            assertSame(first, controller.session.value)
+            assertSame(third, controller.floatingSession.value)
+        }
+
+    @Test
+    fun theFloatingTabCanBeTheOneToFloatOver() =
+        runTest {
+            start()
+            val (one, _) = open("one")
+            open("two")
+            val (three, _) = open("three")
+            float(one)
+            controller.flipFloating()
+            controller.selectTab(three)
+
+            assertTrue(controller.floatOver(three, over = one, side = ScreenSide.Left))
+            assertEquals(one, state.stageTabId)
+            assertEquals(three, state.floating?.tabId)
+            assertEquals("where it was asked to", ScreenSide.Left, state.floating?.side)
+        }
+
+    @Test
+    fun onlyAPageAloneOnTheStageFloatsOverAChosenTab() =
+        runTest {
+            start()
+            val (one, _) = open("one")
+            val (two, _) = open("two")
+            val (secret, _) = open("secret", isPrivate = true)
+            controller.selectTab(two)
+
+            assertFalse("not the page on screen", controller.floatOver(one, over = two, side = ScreenSide.Left))
+            assertFalse("over itself", controller.floatOver(two, over = two, side = ScreenSide.Left))
+            assertFalse("over a private one", controller.floatOver(two, over = secret, side = ScreenSide.Left))
+            val (three, _) = open("three")
+            controller.openInSplit(three, SplitSlot.Second)
+            assertFalse("a pane", controller.floatOver(three, over = one, side = ScreenSide.Left))
+            assertNull(state.floating)
+        }
+
+    @Test
+    fun aTabLetGoAtASideFloatsThereWhereverTheLastOneStood() =
+        runTest {
+            start()
+            val (one, _) = open("one")
+            val (two, _) = open("two")
+            open("three")
+            float(one)
+
+            assertTrue(controller.dropInWindow(two, ScreenSide.Right))
+            assertEquals(FloatingTab(two, ScreenSide.Right, hasFocus = true), state.floating)
+            controller.parkFloating()
+            assertTrue("its own chip", controller.dropInWindow(two, ScreenSide.Left))
+            assertEquals(FloatingTab(two, ScreenSide.Left, hasFocus = true), state.floating)
+            assertTrue(controller.dropInWindow(two, ScreenSide.Left))
+            assertEquals(ScreenSide.Left, state.floating?.side)
+        }
+
+    @Test
     fun eachSetHasAFloatingTabOfItsOwn() =
         runTest {
             start()

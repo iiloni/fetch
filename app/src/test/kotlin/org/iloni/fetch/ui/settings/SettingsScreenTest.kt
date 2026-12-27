@@ -62,6 +62,7 @@ import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BarShortcut
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.FloatedPageChoice
 import org.iloni.fetch.core.data.settings.GestureChoice
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.data.settings.MenuHold
@@ -251,6 +252,18 @@ class SettingsScreenTest {
             compose.runOnIdle { assertEquals(expansion, current.previewExpansion) }
             row(previewExpansionTag(expansion)).assertIsSelected()
             row(previewExpansionTag(expansion.other)).assertIsNotSelected()
+        }
+    }
+
+    @Test
+    fun aFloatedPageHasATabChosenUnlessTheUserSaysOtherwise() {
+        show()
+        page(SettingsPage.Toolbar)
+        row(floatedPageTag(FloatedPageChoice.ChooseTab)).assertIsSelected()
+        for (choice in listOf(FloatedPageChoice.LastTab, FloatedPageChoice.ChooseTab)) {
+            row(floatedPageTag(choice)).performClick()
+            compose.runOnIdle { assertEquals(choice, current.floatedPage) }
+            row(floatedPageTag(choice)).assertIsSelected()
         }
     }
 
@@ -475,9 +488,9 @@ class SettingsScreenTest {
         choose(SETTINGS_SWIPE_UP_TAG, SwipeUp.TabSwitcher)
         choose(SETTINGS_SWIPE_UP_HOLD_TAG, SwipeUp.NewTab)
         choose(SETTINGS_SWIPE_UP_TAG, SwipeUp.DragToTabs)
-        row(
-            SETTINGS_SWIPE_UP_TAG,
-        ).assertTextContains("Drag to all tabs").assertTextContains("The page follows your finger.")
+        row(SETTINGS_SWIPE_UP_TAG)
+            .assertTextContains("Drag to all tabs")
+            .assertTextContains("The page follows your finger. Further up are split view and a floating window.")
         // What was chosen for it is still there, for when it counts again.
         row(SETTINGS_SWIPE_UP_HOLD_TAG).assertIsNotEnabled().assertTextContains(reason).assertTextContains("New tab")
         row(SETTINGS_UNFOLDED_SWIPE_UP_HOLD_TAG).assertIsNotEnabled().assertTextContains(reason)

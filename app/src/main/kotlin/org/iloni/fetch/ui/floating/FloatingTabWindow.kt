@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -27,6 +28,7 @@ import org.iloni.fetch.tier.LayoutTierPolicy
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.BackPreview
 import org.iloni.fetch.ui.rememberBackPreview
+import org.iloni.fetch.ui.split.PageStand
 import org.iloni.fetch.ui.split.PaneArea
 import org.iloni.fetch.ui.split.PanePose
 import org.iloni.fetch.ui.split.SplitAxis
@@ -61,6 +63,16 @@ internal class FloatingTabWindow(
     /** How much of its foot the row takes, in pixels. */
     var rowHeight by mutableFloatStateOf(0f)
         internal set
+
+    /** How round its corners are, in pixels. */
+    var corner by mutableFloatStateOf(0f)
+        internal set
+
+    /** Where it would stand at [edge] of the page [area], for a page on its way into it. */
+    fun standAt(
+        edge: ScreenEdge,
+        area: PaneArea,
+    ): PageStand = PageStand(plan.restAt(edge, Size(area.width, area.height)), corner)
 
     /** What a [keyboard] that high, in pixels, takes of the page's foot. */
     fun coveredBy(keyboard: Int): Int =
@@ -103,7 +115,8 @@ internal class FloatingTabWindow(
 /**
  * The window of [floating], the floating tab of the set showing, or of none while that is null. It gives way to
  * something else for a moment while [aside], and [ducks] as if parked, with its handle in sight, for the keyboard of
- * the page under it. A page that had a pane of the [split] view on screen stays in sight as it becomes the window's.
+ * the page under it. A page that had a pane of the [split] view on screen stays in sight as it becomes the window's, as
+ * does one that is where the window opens already ([inPlace]).
  * [onPark] is told as the user parks it or brings it out.
  */
 @Composable
@@ -118,6 +131,7 @@ internal fun rememberFloatingTabWindow(
     hasRoom: Boolean,
     maximized: Boolean,
     showsRow: Boolean,
+    inPlace: Boolean,
     onPark: (Boolean) -> Unit,
 ): FloatingTabWindow {
     // It goes out over the edge it stood at.
@@ -138,6 +152,9 @@ internal fun rememberFloatingTabWindow(
     if (floating != null && floating.tabId != before.floating && before.split?.contains(floating.tabId) == true) {
         edge.opensInPlace = !parked && !aside && !maximized
     }
+    if (inPlace && floating != null && !parked && !aside && !maximized) {
+        if (!edge.presence.currentState && !edge.presence.targetState) edge.opensInPlace = true
+    }
     SideEffect {
         before.floating = floating?.tabId
         before.split = split
@@ -146,6 +163,12 @@ internal fun rememberFloatingTabWindow(
     val state = remember(edge) { FloatingTabWindow(edge, back) }
     state.plan = rememberEdgeWindowPlan(edge, floatingSizing(tier), barRoom, overKeyboard)
     val row = with(LocalDensity.current) { if (showsRow) FLOATING_ROW.toPx() else 0f }
+    val corner =
+        with(LocalDensity.current) {
+            FetchTheme.shapes.radii.dockedSheet
+                .toPx()
+        }
+    if (state.corner != corner) state.corner = corner
     SideEffect {
         state.isMaximized = maximized
         state.rowHeight = row

@@ -120,7 +120,9 @@ In `ui/tabs`:
 - It ends at once with a fold, another page or the app being left.
 - **The upper half of a phone** is a `DropTarget`: `SwitcherPull.target`, by the finger's share of `splitHeight`, which `BrowserScreen` sets only where
   there is one. A finger as fast as a flick only passes (`passedAt`) until it slows down or `rest`s. `aim` is how far the page has drawn in for it.
-- `DropTarget.kt` draws it: `DropZone` under the page and `DropName` over it. Let go there, the pull is `Landing`, `onLand` begins the
+- **The middle of its top** is another, `DropTarget.Float`, where `BrowserScreen` sets `floatWidth`. `floatAim` is how far it has the page rather than the half. With *Show the last tab*
+  (`floatsOverLast`) the cards don't sink for it, as `onFloatOverLast` floats the page as it lands, over the tab that comes up from its card.
+- `DropTarget.kt` draws them: `DropZones` under the page and `DropName` over it. Let go there, the pull is `Landing`, `onLand` begins the
   `TabPicker`, and the hero flies on into the half with what each of its edges had left to go (`FlownPage.land`; [split-view.md](split-view.md)).
 
 ## The new tab page

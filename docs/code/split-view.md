@@ -48,6 +48,8 @@ page alone and for two, is in [tabs.md](tabs.md).
   `SurfaceView`, `PageStack.show` lays it out for the pane (`side`) from the start.
 - The tab chosen flies from its card into the second pane as a `FlownPage`. The pane under it does not wait to be revealed (`SplitBeside.isCarried`).
 - A new tab grows out of the bar's button into the pane (`NewTabEntrance`).
+- `TabPicker.place` says what is chosen: `Pane`, or `Behind` for the tab a page is to float over ([floating-tabs.md](floating-tabs.md)). It has the texts, and `pageFor` where the page
+  stands. `SplitView.stand` then takes the place of the pane's, and the tab chosen fills the screen under the page.
 
 The drag into the upper half is in [tabs.md](tabs.md).
 
@@ -55,6 +57,8 @@ The drag into the upper half is in [tabs.md](tabs.md).
 
 - `TabDrag` works over `Modifier.tabLifting` (`ui/bar`). The held chip rises into a card (`TabDragLayer`), the page leans away from the side
   it nears (`SplitLean`), and `SplitDropZone` shows where it lands.
+- **The middle of an edge** is a window's: `floatApproach` (pure) says so before the panes are asked, `SplitLean` lets go, and `FloatZone` grows from its slim tab into the
+  window's outline (`TabDrag.windowAt`). Dropped, `BrowserController.dropInWindow` floats the tab, and the card flies on into it. The floating tab's own window crosses by itself.
 - **Let go there**, the chip is back at once. The card, under the bar from then on, folds down to its picture and fades over
   the drawn page.
 - **Let go elsewhere**, the card is the chip again by the time it is back: it draws the chip's own `ChipFace` and `ChipEndGlyph`, and
