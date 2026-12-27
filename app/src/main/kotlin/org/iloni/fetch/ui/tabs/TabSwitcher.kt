@@ -134,7 +134,7 @@ data class TabCard(
     val url: String = "",
     /** The group it is in, if any. */
     val groupId: String? = null,
-    /** Whether the user pinned it. Its card is a small one, on a shelf at the foot of the grid. */
+    /** Whether the user pinned it. Its card has a pin before the title, and stands with the others' at the grid's end. */
     val isPinned: Boolean = false,
 )
 
@@ -551,8 +551,7 @@ private fun rememberUndoRoom(
 
 /**
  * A tab's card. [selected] says whether it is chosen while selecting, and is null otherwise. One that lies
- * on its group's card ([inGroup]) needs no line around it to stand out. A pinned one is small, and has its site's icon but no
- * title: that is only read out.
+ * on its group's card ([inGroup]) needs no line around it to stand out.
  */
 @Composable
 internal fun TabCardView(
@@ -653,10 +652,7 @@ internal fun TabCardView(
                     } else if (onClose != null) {
                         this.selected = card.isActive
                     }
-                    if (card.isPinned) {
-                        contentDescription = title
-                        stateDescription = pinnedLabel
-                    }
+                    if (card.isPinned) stateDescription = pinnedLabel
                     if (onPin != null && selected == null) {
                         customActions =
                             listOf(
@@ -672,20 +668,23 @@ internal fun TabCardView(
             modifier = Modifier.fillMaxWidth().height(spacing.touchTarget),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val before = if (card.isPinned) spacing.xs else spacing.sm
-            SiteIcon(card, isPrivate, HEADER_ICON_SIZE, Modifier.padding(start = before))
+            SiteIcon(card, isPrivate, HEADER_ICON_SIZE, Modifier.padding(start = spacing.sm))
             if (card.isPinned) {
-                Spacer(Modifier.weight(1f))
-            } else {
-                Text(
-                    text = title,
-                    style = FetchTheme.typography.tabTitle,
-                    color = colors.content,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(start = spacing.sm),
+                Icon(
+                    imageVector = FetchIcons.PinFilled,
+                    contentDescription = null,
+                    tint = colors.contentMuted,
+                    modifier = Modifier.padding(start = spacing.sm).size(PIN_MARK_SIZE).testTag(TAB_CARD_PIN_TAG),
                 )
             }
+            Text(
+                text = title,
+                style = FetchTheme.typography.tabTitle,
+                color = colors.content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = if (card.isPinned) spacing.xs else spacing.sm),
+            )
             if (selected != null) {
                 Box(Modifier.size(spacing.touchTarget), contentAlignment = Alignment.Center) {
                     SelectionMark(selected = selected, isPrivate = isPrivate)
@@ -1213,6 +1212,7 @@ private const val FLING_VELOCITY = 1_800f
 private val ACTIVE_RING = 2.5.dp
 private val MONOGRAM_SIZE = 48.dp
 private val HEADER_ICON_SIZE = 24.dp
+private val PIN_MARK_SIZE = 14.dp
 private val DOCK_MAX_WIDTH = 480.dp
 
 /** How far the glass can be on its way over New tab and Done for each still to stand there. */
@@ -1225,6 +1225,7 @@ const val TAB_SWITCHER_TAG = "tab_switcher"
 const val TAB_GRID_TAG = "tab_grid"
 const val PRIVATE_TAB_GRID_TAG = "tab_grid_private"
 const val TAB_CARD_TAG = "tab_card"
+const val TAB_CARD_PIN_TAG = "tab_card_pin"
 const val TAB_CARD_MONOGRAM_TAG = "tab_card_monogram"
 const val TAB_PICTURE_TAG = "tab_picture"
 const val TAB_DOCK_TAG = "tab_dock"

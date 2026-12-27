@@ -9,7 +9,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -38,7 +37,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
 
-/** Pinned tabs in the switcher: on a shelf over the dock, left out of Close all, and asked about before many close. */
+/** Pinned tabs in the switcher: ordinary cards at the end of the grid, left out of Close all, and asked about before many close. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w411dp-h914dp")
 class PinnedSwitcherTest {
@@ -83,17 +82,16 @@ class PinnedSwitcherTest {
         compose.waitForIdle()
     }
 
-    /** A pinned one says its title only to assistive technology. */
-    private fun card(title: String) =
-        compose.onNode((hasText(title) or hasContentDescription(title)) and hasTestTag(TAB_CARD_TAG))
+    private fun card(title: String) = compose.onNode(hasText(title) and hasTestTag(TAB_CARD_TAG))
 
     private fun tap(tag: String) {
         compose.onNodeWithTag(tag).performClick()
         compose.waitForIdle()
     }
 
-    private fun bounds(tag: String): Rect =
-        compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    private fun bounds(tag: String): Rect = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    private fun cardBounds(title: String): Rect = card(title).fetchSemanticsNode().boundsInRoot
 
     private fun present(tag: String): Boolean =
         compose.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
@@ -103,14 +101,14 @@ class PinnedSwitcherTest {
     @Test
     fun holdingACardPinsItsTabFromTheBar() {
         show()
-        assertFalse(present(TAB_SHELF_TAG))
+        assertFalse(present(TAB_CARD_PIN_TAG))
         card("Tab 2").performTouchInput { longClick() }
         compose.onNodeWithContentDescription("Pin selected tabs").assertIsDisplayed()
         card("Tab 3").performClick()
         tap(TAB_BULK_PIN_TAG)
         assertEquals(listOf("t2", "t3"), pinned())
         assertFalse("done choosing", selection.isActive)
-        assertTrue(present(TAB_SHELF_TAG))
+        assertTrue(present(TAB_CARD_PIN_TAG))
         assertEquals(
             "Pinned",
             card("Tab 3").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
@@ -133,25 +131,24 @@ class PinnedSwitcherTest {
     }
 
     @Test
-    fun theShelfStaysOverTheDockHoweverFarTheGridIsScrolled() {
-        tabs = state(count = 30, pinned = 2, active = "t9")
+    fun pinnedTabsAreCardsLikeTheOthersAtTheGridsEnd() {
+        tabs = state(count = 5, pinned = 1, active = "t4")
         show()
-        val dock = bounds(TAB_DOCK_TAG)
-        val shelf = bounds(TAB_SHELF_TAG)
-        assertTrue("in sight as it opens", shelf.bottom <= dock.top && shelf.top > dock.top / 2)
-        card("Tab 0").assertIsDisplayed()
+        val pinnedCard = cardBounds("Tab 0")
+        val other = cardBounds("Tab 4")
+        assertEquals(other.width, pinnedCard.width, 1f)
+        assertEquals(other.height, pinnedCard.height, 1f)
+        assertTrue("below all others", pinnedCard.top > other.bottom)
+        assertTrue("above the dock", pinnedCard.bottom <= bounds(TAB_DOCK_TAG).top)
 
-        compose.onNodeWithTag(TAB_GRID_TAG).scrollFar(down = false)
-        compose.waitForIdle()
-        assertEquals(shelf, bounds(TAB_SHELF_TAG))
+        // However many there are, it is what the grid ends with.
+        tabs = state(count = 30, pinned = 1, active = "t9")
         compose.onNodeWithTag(TAB_GRID_TAG).scrollFar()
         compose.waitForIdle()
-        assertEquals(shelf.bottom, bounds(TAB_SHELF_TAG).bottom, 1f)
-
-        // A card on it is the tab's like any other.
-        card("Tab 1").performClick()
+        assertEquals(pinnedCard.top, cardBounds("Tab 0").top, 1f)
+        card("Tab 0").performClick()
         compose.waitForIdle()
-        assertEquals("t1", tabs.activeNormalTabId)
+        assertEquals("t0", tabs.activeNormalTabId)
         assertFalse(open)
     }
 

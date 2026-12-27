@@ -28,11 +28,10 @@ and Back from its first page does not. The tab still knows its opener, as its pa
 **Private browsing still ends completely.** Private tabs can be pinned, but Close all and Close private tabs take them along: that nothing is left is
 the point of those, and a pinned one left behind would keep the private session alive unnoticed.
 
-**In the switcher they are a shelf, not the last cards of the grid.** The grid opens at the active tab, so its end is often out of sight,
-and pinned tabs that have to be scrolled to are no quicker to reach than others. The shelf belongs to the plan, at its end (`SwitcherShelf`), so
-its cards are targets of the hero and of a selection like any other, but it is placed no lower than the dock while the list is
-elsewhere. Its cards are small, as they are recognized by where they stand, and it never takes more than 40 % of the room.
-A card there has a key of its own: a tab that is pinned fades out of the grid and in on the shelf, rather than flying across.
+**In the switcher they are the grid's last cards, and look like all others.** They were first small cards on a shelf that stayed in sight over the dock.
+The owner found it ugly: it looked like a second kind of tab. Now only a pin before the title and the place at the bottom tell them apart, and a
+tab that is pinned moves there as any card moves. The cost is that a long grid, which opens at the active tab, may have to be
+scrolled to its end to see them. They start a row of their own, or every tab that opens or closes would move them to another column.
 
 **The strip shows them as icons unless told otherwise.** Five of them take the room of two titles. They scroll along with the
 strip instead of sticking to its start, where many would leave a narrow strip no room for the active tab. Their width is the only thing the setting changes, so a chip morphs

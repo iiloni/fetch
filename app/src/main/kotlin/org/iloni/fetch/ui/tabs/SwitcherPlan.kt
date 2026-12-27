@@ -44,6 +44,12 @@ internal fun switcherEntries(
     }
 }
 
+/** Pinned tabs come first among the tabs, and at the grid's end, where the thumb is (ADR 0009). */
+internal fun List<TabCard>.inGridOrder(): List<TabCard> {
+    val (pinned, others) = partition { it.isPinned }
+    return others + pinned
+}
+
 /** What the grid is laid out with, in pixels. */
 internal data class SwitcherMetrics(
     val width: Int,
@@ -53,9 +59,6 @@ internal data class SwitcherMetrics(
     /** Between a group's edge and its cards, and between those. */
     val inset: Int,
     val header: Int,
-    /** The same on the shelf of pinned tabs, whose cards are smaller. */
-    val shelfHeader: Int = header,
-    val shelfColumns: Int = columns * 2,
 )
 
 /** Where one thing stands in the grid, from its top left corner. */
@@ -64,40 +67,12 @@ internal sealed interface SwitcherPlace {
     val key: String
     val bounds: IntRect
 
-    /** The tab whose card it is, if it is one. */
-    val tabId: String? get() = null
-
-    /** Whether it stands on the pinned tabs' shelf, and is measured from there ([SwitcherShelf]). */
-    val isOnShelf: Boolean get() = false
-
     data class Card(
         val card: TabCard,
         override val bounds: IntRect,
         val groupId: String? = null,
     ) : SwitcherPlace {
         override val key: String get() = card.id
-        override val tabId: String get() = card.id
-    }
-
-    /**
-     * A pinned tab's card. By its key it is another than the tab's among the others, so a tab that is pinned fades out
-     * there and in here.
-     */
-    data class Pinned(
-        val card: TabCard,
-        override val bounds: IntRect,
-    ) : SwitcherPlace {
-        override val key: String get() = "pinned:${card.id}"
-        override val tabId: String get() = card.id
-        override val isOnShelf: Boolean get() = true
-    }
-
-    /** What the pinned tabs' cards lie on. */
-    data class Shelf(
-        override val bounds: IntRect,
-    ) : SwitcherPlace {
-        override val key: String get() = "shelf"
-        override val isOnShelf: Boolean get() = true
     }
 
     /** A group's card, which its header tops and its tabs' cards lie on. */
@@ -110,31 +85,17 @@ internal sealed interface SwitcherPlace {
     }
 }
 
-/**
- * The grid laid out: its [places] in the tabs' order, each group before its cards, the [shelf] of pinned tabs after
- * them, and how tall all of it is.
- */
+/** The grid laid out: its [places] in the tabs' order, each group before its cards, and how tall it is. */
 internal class SwitcherPlan(
     val places: List<SwitcherPlace>,
     val height: Int,
     private val metrics: SwitcherMetrics,
-    val shelf: SwitcherShelf? = null,
 ) {
-    /** Everything that stands in it, those on the shelf measured from there. */
-    val all: List<SwitcherPlace> = places + shelf?.places.orEmpty()
-
     /**
      * How far down the grid opens: at [tabId]'s card, the active tab's without one, or its group's top when the card
      * is in the group's first row, whose header would otherwise wait out of reach behind the controls above.
      */
     fun openingOn(tabId: String? = null): Int {
-        shelf?.let { shelf ->
-            val pinned =
-                shelf.places.firstOrNull {
-                    it is SwitcherPlace.Pinned && if (tabId == null) it.card.isActive else it.card.id == tabId
-                }
-            if (pinned != null) return shelf.top + pinned.bounds.top
-        }
         val card =
             places.firstOrNull {
                 it is SwitcherPlace.Card && if (tabId == null) it.card.isActive else it.card.id == tabId
@@ -162,12 +123,12 @@ internal class SwitcherPlan(
 
 /**
  * Lays [entries] out from the top: loose cards in rows, and each group across the whole width with its own
- * cards in as many columns. What follows a group starts a row of its own, and the [pinned] tabs come last.
+ * cards in as many columns. What follows a group starts a row of its own, and so do the pinned tabs, which no other tab
+ * that opens or closes then moves to another column.
  */
 internal fun switcherPlan(
     entries: List<SwitcherEntry>,
     metrics: SwitcherMetrics,
-    pinned: List<TabCard> = emptyList(),
 ): SwitcherPlan {
     val (width, columns, gap, inset, header) = metrics
     val step = (width + gap) / columns.toFloat()
@@ -178,6 +139,7 @@ internal fun switcherPlan(
     val places = mutableListOf<SwitcherPlace>()
     var top = 0
     var column = 0
+    var inPinned = false
 
     fun endRow() {
         if (column > 0) top += cardHeight + gap
@@ -187,6 +149,8 @@ internal fun switcherPlan(
     for (entry in entries) {
         when (entry) {
             is SwitcherEntry.Single -> {
+                if (entry.card.isPinned && !inPinned) endRow()
+                inPinned = entry.card.isPinned
                 val left = (column * step).roundToInt()
                 val right = ((column + 1) * step).roundToInt() - gap
                 places += SwitcherPlace.Card(entry.card, IntRect(left, top, right, top + cardHeight))
@@ -209,8 +173,7 @@ internal fun switcherPlan(
         }
     }
     endRow()
-    val shelf = switcherShelf(pinned, metrics, top)
-    return SwitcherPlan(places, shelf?.bottom ?: (top - gap).coerceAtLeast(0), metrics, shelf)
+    return SwitcherPlan(places, (top - gap).coerceAtLeast(0), metrics)
 }
 
 /** Taller than wide, like the phone page each card pictures. */

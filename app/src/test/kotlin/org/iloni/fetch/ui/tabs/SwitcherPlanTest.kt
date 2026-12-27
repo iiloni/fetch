@@ -115,47 +115,23 @@ class SwitcherPlanTest {
     }
 
     @Test
-    fun pinnedTabsStandLastOnAShelfOfSmallerCards() {
-        val plan = switcherPlan(entries("a b G:c"), SHELF_METRICS, pinned = pins("p q r s t"))
-        val shelf = plan.shelf!!
-        assertEquals("below everything else", plan.group("G").bottom + SHELF_METRICS.gap, shelf.top)
-        assertEquals(shelf.bottom, plan.height)
-        val cards = shelf.places.filterIsInstance<SwitcherPlace.Pinned>()
-        assertEquals("pqrst", cards.joinToString("") { it.tabId })
-        assertEquals("four in a row", listOf(4, 1), cards.groupBy { it.bounds.top }.values.map { it.size })
-        assertTrue(cards.all { it.bounds.width < plan.of("a").width })
-        for (card in cards) {
-            assertTrue(card.bounds.left > 0 && card.bounds.right < SHELF_METRICS.width)
-            assertTrue(card.bounds.top >= SHELF_METRICS.shelfHeader && card.bounds.bottom < shelf.height)
-        }
-        val q = cards[1].bounds.center
-        assertEquals(listOf("q"), shelf.tabsAt(q.x.toFloat(), q.y.toFloat()))
-        assertEquals(emptyList<String>(), shelf.tabsAt(1f, 1f))
-        assertEquals("without any there is none", null, plan("a b", columns = 2).shelf)
-    }
+    fun pinnedTabsAreOrdinaryCardsOnTheLastRows() {
+        val tabs =
+            listOf("p", "q", "r").map { TabCard(it, it, "", isActive = it == "r", isPinned = true) } +
+                listOf("a", "b", "c").map { TabCard(it, it, "", isActive = false) }
+        val ordered = tabs.inGridOrder()
+        assertEquals("abcpqr", ordered.joinToString("") { it.id })
+        val plan = switcherPlan(switcherEntries(ordered, emptyList(), shown = emptySet()), METRICS)
+        assertEquals("as large as the others", 1, plan.places.map { it.bounds.height }.distinct().size)
+        assertTrue("on rows of their own", plan.of("p").top > plan.of("c").bottom)
+        assertEquals(listOf(0, plan.of("b").left, 0), listOf("p", "q", "r").map { plan.of(it).left })
+        assertEquals("nothing is below them", plan.height, plan.of("r").bottom)
+        assertEquals(plan.of("r").top, plan.openingOn())
+        assertEquals(listOf("p"), plan.tabsAt(1f, plan.of("p").top + 1f))
 
-    @Test
-    fun onlyWholeRowsOfTheShelfStayInSight() {
-        val shelf = switcherPlan(emptyList(), SHELF_METRICS, pinned = pins("p q r s t")).shelf!!
-        assertEquals(0, shelf.top)
-        assertEquals(shelf.height, shelf.stuckHeight(room = 10_000))
-        val row = (shelf.height - SHELF_METRICS.shelfHeader) / 2
-        assertEquals(SHELF_METRICS.shelfHeader + row, shelf.stuckHeight(room = shelf.height - 1))
-        assertEquals("no part of a row", 0, shelf.stuckHeight(room = SHELF_METRICS.shelfHeader + row - 1))
+        val alone = switcherPlan(switcherEntries(tabs.take(3), emptyList(), shown = emptySet()), METRICS)
+        assertEquals("no empty row above", 0, alone.of("p").top)
     }
-
-    @Test
-    fun theGridOpensOnAPinnedTabsRow() {
-        val plan = switcherPlan(entries("a b c"), SHELF_METRICS, pinned = pins("p q r s t", active = "t"))
-        val last = plan.shelf!!.places.last()
-        assertEquals(plan.shelf!!.top + last.bounds.top, plan.openingOn())
-        assertEquals(plan.of("c").top, plan.openingOn("c"))
-    }
-
-    private fun pins(
-        ids: String,
-        active: String? = null,
-    ) = ids.split(" ").map { TabCard(it, it, "", isActive = it == active, isPinned = true) }
 
     private fun plan(
         tabs: String,
@@ -169,7 +145,6 @@ class SwitcherPlanTest {
 
     private companion object {
         val METRICS = SwitcherMetrics(width = 1000, columns = 2, gap = 12, inset = 8, header = 48)
-        val SHELF_METRICS = METRICS.copy(shelfHeader = 24, shelfColumns = 4)
 
         /** Tabs by their letters, "G:a" being tab a in group G. */
         fun entries(

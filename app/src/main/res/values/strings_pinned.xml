@@ -6,7 +6,6 @@
     <string name="tab_pinned_state">Pinned</string>
 
     <!-- In the tab switcher -->
-    <string name="tabs_pinned">Pinned</string>
     <string name="tabs_bulk_pin">Pin</string>
     <string name="tabs_bulk_pin_description">Pin selected tabs</string>
     <string name="tabs_bulk_unpin">Unpin</string>

@@ -84,9 +84,6 @@ internal class SwitcherCover {
  * (ADR 0007). Only what is near the screen is composed. When the plan changes, everything moves to its new
  * place on the bar spring, what is new fades in and what is gone fades out where it was.
  *
- * The pinned tabs' shelf comes last, and stays in sight over the dock while the list is scrolled away from its end
- * ([SwitcherShelf]).
- *
  * Holding a card or a header selects it, and dragging on from there everything up to the finger, the
  * grid scrolling by itself near its ends.
  */
@@ -146,19 +143,17 @@ internal fun TabGrid(
                     gap = spacing.md.roundToPx(),
                     inset = GROUP_INSET.roundToPx(),
                     header = maxOf(spacing.touchTarget, labelHeight + spacing.sm).roundToPx(),
-                    shelfHeader = labelHeight.roundToPx(),
-                    shelfColumns = shelfColumns(width, switcherColumns(width, spacing.md)),
                 )
             }
-        val (pinned, others) = remember(tabs) { tabs.partition { it.isPinned } }
+        val cards = remember(tabs) { tabs.inGridOrder() }
         val plan =
-            remember(tabs, groups, shownTabs, metrics) {
-                switcherPlan(switcherEntries(others, groups, shownTabs), metrics, pinned)
+            remember(cards, groups, shownTabs, metrics) {
+                switcherPlan(switcherEntries(cards, groups, shownTabs), metrics)
             }
         PlannedGrid(
             plan = plan,
             metrics = metrics,
-            order = (others + pinned).map { it.id },
+            order = cards.map { it.id },
             viewport = constraints.maxHeight,
             isPrivate = isPrivate,
             pictures = pictures,
@@ -276,13 +271,6 @@ private fun PlannedGrid(
     val planTop by rememberUpdatedState({
         startBelow(topPadding, height.value.roundToInt()) - (undo.roomPx() * share).roundToInt()
     })
-    val shelfRoom = ((viewport - topPadding - bottom) * SHELF_SHARE).roundToInt()
-    val shelfRest = rememberShelfRest(plan.shelf, plan.shelf?.stuckHeight(shelfRoom) ?: 0, metrics)
-
-    /** Where the pinned tabs' shelf starts in the list: where the plan has it, or as far up as it takes to be in sight. */
-    val shelfTop by rememberUpdatedState({
-        shelfRest.topIn(planTop(), end = state.value + viewport - bottom - undo.roomPx().roundToInt())
-    })
     val latestPlan by rememberUpdatedState(plan)
     val latestOrder by rememberUpdatedState(order)
 
@@ -304,12 +292,8 @@ private fun PlannedGrid(
         }
     }
 
-    fun hold(
-        tabIds: List<String>,
-        onShelf: Boolean = false,
-    ) {
+    fun hold(tabIds: List<String>) {
         if (leaving || pick != null) return
-        finger.fromShelf = onShelf
         haptics.holdArm()
         selection.hold(tabIds)
         // Assistive technology holds without a finger, which has nowhere to go on to.
@@ -325,24 +309,13 @@ private fun PlannedGrid(
     fun follow(position: Offset) {
         finger.position = position
         val zone = with(density) { SCROLL_ZONE.toPx() }
-        val shelf = latestPlan.shelf
-        val y = position.y + state.value
-        val onShelf = shelf != null && y >= shelfTop()
-        // Over the cards that pass under it, the shelf is the end of the grid for a finger that comes from those.
-        val isInTheWay = shelf != null && !finger.fromShelf && shelfTop() < shelfRest.naturalTop(planTop())
-        val foot = if (isInTheWay) shelfTop() - state.value else viewport - bottom
         val up = ((topPadding + zone - position.y) / zone).coerceIn(0f, 1f)
-        val down = ((position.y - (foot - zone)) / zone).coerceIn(0f, 1f)
-        finger.pull = if (onShelf && finger.fromShelf) 0f else down - up
+        val down = ((position.y - (viewport - bottom - zone)) / zone).coerceIn(0f, 1f)
+        finger.pull = down - up
         // The plan is measured from the side the tabs are read from, and the finger from the left.
         val gutter = with(density) { spacing.gutter.toPx() }
         val x = if (isRtl) metrics.width + gutter - position.x else position.x - gutter
-        val over =
-            when {
-                shelf == null || !onShelf -> latestPlan.tabsAt(x, y - planTop())
-                isInTheWay -> emptyList()
-                else -> shelf.tabsAt(x, y - shelfTop())
-            }
+        val over = latestPlan.tabsAt(x, position.y + state.value - planTop())
         if (over.isNotEmpty() && selection.dragTo(over, latestOrder)) haptics.tabSwitch()
     }
     val latestFollow by rememberUpdatedState(::follow)
@@ -367,7 +340,7 @@ private fun PlannedGrid(
             fun isNear(place: SwitcherPlace): Boolean =
                 place.bounds.bottom >= near.first && place.bounds.top <= near.last
             val here = plan.places.filter { isNear(it) || changes.before(it.key)?.let(::isNear) == true }
-            val gone = changes.leaving.values.filter { !it.isOnShelf && isNear(it) }
+            val gone = changes.leaving.values.filter(::isNear)
             // Groups first, under every card.
             (gone + here).sortedBy { it is SwitcherPlace.Card }
         }
@@ -376,15 +349,6 @@ private fun PlannedGrid(
     // Picked out before the loop: with a `continue` ahead of `key`, Compose keeps a group for each turn of the
     // loop, and an item that changes its turn, as all do when a card leaves or scrolls in, is composed anew.
     val composed = if (arrived == null) shown else shown.filter { it.key in arrived }
-    val shelved =
-        (changes.leaving.values.filter { it.isOnShelf } + plan.shelf?.places.orEmpty())
-            .sortedBy { it !is SwitcherPlace.Shelf }
-            .filter { arrived == null || it.key in arrived }
-    val open = remember(order) { order.toSet() }
-
-    // A tab that was just pinned or no longer is has its new card already, which alone is the page's to fly to.
-    fun transitionOf(place: SwitcherPlace) =
-        transition.takeUnless { place.tabId in open && changes.leaving.containsKey(place.key) }
     Box(
         Modifier
             .fillMaxSize()
@@ -426,7 +390,7 @@ private fun PlannedGrid(
             Box(
                 Modifier.offset { IntOffset(spacing.gutter.roundToPx(), planTop()) },
             ) {
-                val spots = plan.all.withIndex().associate { (index, place) -> place.key to index }
+                val spots = plan.places.withIndex().associate { (index, place) -> place.key to index }
                 for (item in composed) {
                     val spot = spots[item.key]
                     key(item.key, changes.generation(item.key)) {
@@ -469,59 +433,9 @@ private fun PlannedGrid(
                                         },
                                         onHold = { hold(listOf(id)) }.takeIf { pick == null },
                                         onClose = actions.onClose.takeIf { pick == null },
-                                        transition = transitionOf(item),
+                                        transition = transition,
                                         onPin = actions.onPin.takeIf { pick == null },
                                     )
-                                }
-
-                                is SwitcherPlace.Pinned, is SwitcherPlace.Shelf -> {
-                                    Unit
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            // After the others, which pass under it.
-            if (shelved.isNotEmpty()) {
-                Box(
-                    Modifier
-                        .offset { IntOffset(spacing.gutter.roundToPx(), shelfTop()) }
-                        .semantics {
-                            isTraversalGroup = true
-                            traversalIndex = plan.places.size.toFloat()
-                        },
-                ) {
-                    for (item in shelved) {
-                        val spot = plan.shelf?.places?.indexOfFirst { it.key == item.key } ?: -1
-                        key(item.key, changes.generation(item.key)) {
-                            PlacedItem(
-                                bounds = item.bounds,
-                                from = changes.before(item.key)?.bounds,
-                                isNew = changes.isNew(item.key),
-                                isGone = spot < 0,
-                                index = spot,
-                                metrics = metrics,
-                            ) {
-                                if (item is SwitcherPlace.Pinned) {
-                                    val id = item.card.id
-                                    TabCardView(
-                                        card = item.card,
-                                        inGroup = false,
-                                        isPrivate = isPrivate,
-                                        pictures = pictures,
-                                        selected = if (selection.isActive) id in selection else null,
-                                        tooltips = tooltips,
-                                        onClick = {
-                                            if (selection.isActive) choose(listOf(id)) else actions.onSelect(id)
-                                        },
-                                        onHold = { hold(listOf(id), onShelf = true) }.takeIf { pick == null },
-                                        onClose = actions.onClose.takeIf { pick == null },
-                                        transition = transitionOf(item),
-                                        onPin = actions.onPin.takeIf { pick == null },
-                                    )
-                                } else {
-                                    PinnedShelfGround(with(density) { metrics.shelfHeader.toDp() })
                                 }
                             }
                         }
@@ -535,7 +449,7 @@ private fun PlannedGrid(
 /**
  * What of [plan] is composed yet, or null for all of it. A finger that pulls the page in is waiting for
  * the first frame, which has only the card the page goes to, or both pages' in split view. The others come over the next ones, the
- * pinned ones, which are always in sight, and then the nearest first, before the page has shrunk enough to show them.
+ * nearest first, before the page has shrunk enough to show them.
  */
 @Composable
 private fun rememberArrivals(
@@ -546,26 +460,19 @@ private fun rememberArrivals(
     val order =
         remember {
             if (transition?.pull?.isHeld != true) return@remember null
-
-            fun liesAt(place: SwitcherPlace) =
-                place.bounds.center + IntOffset(0, if (place.isOnShelf) plan.shelf?.top ?: 0 else 0)
-            val held =
-                plan.all.firstOrNull {
-                    (it is SwitcherPlace.Card && it.card.isActive) || (it is SwitcherPlace.Pinned && it.card.isActive)
-                }
-            held?.let(::liesAt)?.let {
-                plan.all.sortedWith(
+            val held = plan.places.firstOrNull { it is SwitcherPlace.Card && it.card.isActive }?.bounds
+            held?.let {
+                plan.places.sortedWith(
                     compareBy(
-                        { place -> place.tabId !in first },
-                        { place -> !place.isOnShelf },
-                        { place -> (liesAt(place) - it).toOffset().getDistanceSquared() },
+                        { place -> place.key !in first },
+                        { place -> (place.bounds.center - it.center).toOffset().getDistanceSquared() },
                     ),
                 )
             }
         }
     // Only as the grid comes in: a plan that changes meanwhile has places this never heard of.
     var count by remember {
-        mutableIntStateOf(order?.count { it.tabId in first }?.coerceAtLeast(1) ?: Int.MAX_VALUE)
+        mutableIntStateOf(order?.count { it.key in first }?.coerceAtLeast(1) ?: Int.MAX_VALUE)
     }
     LaunchedEffect(order) {
         while (count < (order?.size ?: 0)) {
@@ -642,9 +549,6 @@ private class SelectingFinger {
     var isDown = false
     var position = Offset.Zero
 
-    /** Whether it held a pinned tab, on the shelf. */
-    var fromShelf = false
-
     /** How hard it pulls the grid along, from -1 up to 1 down. */
     var pull by mutableFloatStateOf(0f)
 
@@ -695,9 +599,9 @@ private class GridChanges {
             settled()
             return
         }
-        val now = plan.all.mapTo(HashSet()) { it.key }
-        before = old.all.associateBy { it.key }
-        old.all.forEach { if (it.key !in now) leaving[it.key] = it }
+        val now = plan.places.mapTo(HashSet()) { it.key }
+        before = old.places.associateBy { it.key }
+        old.places.forEach { if (it.key !in now) leaving[it.key] = it }
         now.forEach { key -> if (leaving.remove(key) != null) generations[key] = generation(key) + 1 }
     }
 

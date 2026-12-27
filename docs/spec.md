@@ -592,9 +592,9 @@ name, **Pin tab**, and an icon of its own.
 
 - **Where to pin**: hold a tab in the switcher, and more with it if wanted, then Pin; or hold it in the tab strip and let go.
   The same places unpin it. Assistive technology has it among the tab's own actions. It is not in the menu.
-- **In the tab switcher** they are at the bottom, on a shelf of their own over the dock, as smaller cards: up to twice as many
-  in a row as the others. While the grid is scrolled the shelf stays there, over at most 40 % of the grid and by whole rows, and shows
-  all of itself at the grid's end **(default)**.
+- **In the tab switcher** they are at the bottom, after all other tabs. Their cards are like the others', with a small pin before
+  the title. They start a row of their own, so other tabs that open or close do not move them to another column, and scroll with the grid
+  **(default)**.
 - **In the tab strip** they are at the left, before all others, and only their site's icon shows, without a close control.
   *Pinned tabs as icons* in Settings › Toolbar, on at first, gives them their titles back, after a small pin. They scroll along with the
   others, so that many of them leave a narrow strip its room **(default)**. In split view the icon has Exit split view beside it.
