@@ -18,7 +18,9 @@ In `ui/devconsole`, over the frame in `ui/window`:
 - `DevConsoleHost` has the edge and sizes (`devConsoleEdge`, `DevConsoleSizing`), the handle, the header and the making way for the page's keyboard. `BrowserScreen` says
   when it is `aside`, gives it Back (`backStep`), and `devConsoleMenuItem` is among the menu's icons.
 - `DevConsoleLook` is what every tab is made of: the chips, a list's rows (`DevConsoleListRow`) and the button to the newest row. A list lies on one `glassGroup` (`ui/GlassGroup.kt`, which knows nothing of the console; ADR 0002). With
-  them go the library's `dissolvingEdges`, `LibraryPlaces`, `unfoldBelow` and `foldUp`. A press shows in the shape that is drawn, not in all that can be tapped.
+  them go the library's `dissolvingEdges`, `LibraryPlaces`, `unfoldBelow` and `foldUp`. A press shows in the shape that is drawn, not in all that can be tapped,
+  and as in the menu: `DevConsoleHost` provides `glassPress` as `LocalIndication` for all of the window but its handle. Material's own buttons and chips have a ripple whatever is
+  provided, so none are used here (`LibraryIconButton`, `DevConsoleTextButton`, `DevConsoleFilledButton`). `LibraryMenuButton`'s menu puts the ripple back for itself.
   Fills start `DEV_CONSOLE_FILL_INSET` from the window's side, in line with a group's rows and clear of its round corners.
 - `ConsoleTab` is the filters, `ConsoleList` and the input line. Below the tabs the panel has an `EdgeWindowGrip` at the top, which alone resizes the window.
 - `EdgeWindow` and `EdgeWindowState` (`ui/window`) know nothing of the console: where a window stands, its resizing and parking, being aside, and its presence.

@@ -63,11 +63,10 @@ internal val GLASS_GROUP_INSET = 4.dp
 /**
  * How a press shows on thick glass: a wash that fades in over the whole of what is pressed, under its text, and out again, with no ripple
  * from the finger. A mouse over it or the keyboard's focus shows the same. Provided as `LocalIndication`, all that can be tapped has it, in
- * whatever shape it is clipped to.
+ * whatever shape it is clipped to. What has a fill that the wash would not show on brings a [color] of its own.
  */
 @Composable
-internal fun glassPress(): Indication {
-    val color = FetchTheme.colors.glassPress
+internal fun glassPress(color: Color = FetchTheme.colors.glassPress): Indication {
     val motion = FetchTheme.motion
     return remember(color, motion) { GlassPress(color, motion.quick()) }
 }
