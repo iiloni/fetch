@@ -94,6 +94,8 @@ class TabsTest {
         fetch.await("the tab is back on its new tab page") {
             fetch.page.isBlank && fetch.page.canGoBack && fetch.session !== session
         }
+        // A Back that begins on the menu and ends on the page does nothing, on purpose (BackStepHandler).
+        fetch.await("the menu is gone") { !fetch.shows(fetch.described(R.string.menu_close_tab)) }
         fetch.goBack()
         fetch.awaitPage(second)
         fetch.awaitPageShows(GREEN)
