@@ -141,6 +141,7 @@ class FetchColorsTest {
                         val where = "in a group on $name glass over ${page.toHex()}, tinted by ${site.toHex()}"
                         colors.assertText(group, where)
                         colors.assertPair(4.5f, colors.groups.amber, group, "a warning $where")
+                        colors.assertPair(4.5f, colors.groups.green, group, "a request that went well $where")
                         // A tint of the site's brings light glass over black so close to the least contrast that little is left.
                         val least = if (site == Color.White) 1.03f else 1.01f
                         colors.assertPair(least, glass, group, "the glass around a group, $where")

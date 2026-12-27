@@ -911,7 +911,7 @@ Two tabs of the same set can be on screen together, both live, on every screen:
 
 ## Dev console
 
-For people who build websites: what a page logs, and a line to run code in it, in a window that leaves the page in use. It is
+For people who build websites: what a page logs, a line to run code in it, and what it asks the network for, in a window that leaves the page in use. It is
 hidden until it is turned on: **Developer mode**, in Settings › About and off by default, brings up a **Developer** page with a
 switch for each such tool, and the console's own is off too. Turning Developer mode off turns all of them off at once, and keeps their switches for
 the next time.
@@ -922,7 +922,7 @@ the next time.
   **On a wide screen it is at the side**, where the library's windows open, as wide as those, and its inner edge resizes it. *Move to the
   other side* takes it off the page behind it. A phone on its side has it at the side too **(default)**. It keeps a size for the top and one for the sides.
 - **Nothing lies under it**: a tap or scroll beside it is the page's, and a tap there does not close it.
-- **Parking**: pushed out over its edge, from anywhere in it or by the grip at its smallest, or by its button, it leaves a handle there with the number of errors, and moves as the
+- **Parking**: pushed out over its edge, from anywhere in it or by the grip at its smallest, or from its menu, it leaves a handle there with the number of errors, and moves as the
   library's windows do. At the top a list keeps its scrolling: a swipe up on one parks the window only if it starts with nothing further to scroll. Parked it goes on
   following the page. The handle pulls it out, and a swipe along the edge closes it. At a side it stands above a parked library window's.
 - **Parked at the top, the whole status bar has the console's own background**, with the clock and icons on it in the colors that suit it rather than the page, and the handle hangs from its middle,
@@ -938,10 +938,17 @@ the next time.
   says so and goes on; if it stops itself it says so and offers to try again.
 - **The Console** shows the newest 500 messages, errors and results, the same one in a row as one with a count, and stays at the newest unless the user has scrolled away. A tap on
   one opens all of it, with its time and source, and copies it. Errors, warnings and the rest can be shown alone, and searched.
+- **Tabs**: the header has the Console and Network beside the menu and the cross, and no name of the page, which the browser's bar shows. Where large text leaves them too little room they scroll,
+  and fade at that end. One fades into the other, while a request slides in from the end, and back; with reduced motion it only fades. Both listen whichever is showing **(default)**. *Preserve log* is for both, *Clear* for the one showing.
 - **Typed code** runs as the page's own, and shows with what it comes to, or that there is no result after 10 seconds. The last 20 are a tap or an arrow key away.
-- **All of it is in memory alone** and goes with the tab or as the console is closed. It works in private tabs, whose messages, code and drafts never show in
+- **Network** shows the newest 300 requests in the order they began: status, method, address, type, and size and time where they are known. They can be shown by kind (Fetch/XHR, Doc, JS/CSS,
+  Media) or errors alone, and searched by address. Errors are answers from 400 on, failures and what Tracking Protection blocked; what was cancelled is none, as the ad blocker's blocks cannot be told
+  from the page's own **(default)**. A new page keeps the requests that brought it.
+- **A tap on a request** opens it in the list's place: a summary, the headers, what was sent (up to 16 KB) and the response, as text of up to 64 KB, with JSON laid out unless asked otherwise. It stays open
+  while the page moves on. Its address, its response and a cURL command for bash or zsh can be copied; the command has the request's cookies and sign-in headers, and the menu says so **(default)**.
+- **All of it is in memory alone** and goes with the tab or as the console is closed. It works in private tabs, whose messages, requests, code and drafts never show in
   another tab, whose copies are marked sensitive, and where the keyboard is asked not to learn.
-- **What a page logs is shown as plain text**: no links, no styles, and characters that hide or turn text around are written out.
+- **What a page logs or a server sends is shown as plain text**: no links, no styles, and characters that hide or turn text around are written out.
 
 ## Design
 

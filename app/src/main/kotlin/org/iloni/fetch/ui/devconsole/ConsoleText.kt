@@ -37,7 +37,7 @@ internal fun visibleText(text: String): String {
     }
 }
 
-private fun isHidden(char: Char): Boolean =
+internal fun isHidden(char: Char): Boolean =
     when (char) {
         '\n', '\t' -> false
 
