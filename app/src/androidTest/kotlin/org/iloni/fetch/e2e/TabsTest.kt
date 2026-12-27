@@ -12,6 +12,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
 
 /** Several tabs, each with a session of its own, and private ones kept apart from regular ones. */
 @RunWith(AndroidJUnit4::class)
@@ -66,6 +67,70 @@ class TabsTest {
         // The last visit is this tab's, not the private one's to the same address.
         fetch.await("the regular tab asks for the page") { site.requestsFor("/check").size > visits }
         assertEquals("a regular tab has none of a private one's", "regular=1", cookiesSentTo("/check"))
+    }
+
+    /** The engine's own Back passes over a page nobody touched, as the second one here. */
+    @Test
+    fun homeKeepsThePageAStepBackAlsoInATabThatWasSuspended() {
+        val second = site.page("/second", "Second", "Second page", style = "body { background: #1E8C50 }")
+        fetch.open(site.page("/first", "First", "First page"))
+        fetch.goTo(site, second)
+
+        goHome()
+        fetch.goBack()
+        fetch.awaitPage(second)
+        fetch.awaitPageShows(GREEN)
+        // Only then has the engine told that it drew the page again, which its picture waits for.
+        fetch.await("the page counts as drawn") { fetch.page.hasPainted }
+
+        goHome()
+        val session = fetch.session
+        fetch.open(site.page("/other", "Other", "Other page"))
+        fetch.leave()
+        fetch.askForMemory()
+        fetch.comeBack()
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.described(R.string.menu_close_tab))
+        fetch.await("the tab is back on its new tab page") {
+            fetch.page.isBlank && fetch.page.canGoBack && fetch.session !== session
+        }
+        fetch.goBack()
+        fetch.awaitPage(second)
+        fetch.awaitPageShows(GREEN)
+    }
+
+    /** Nothing was in the tab before it, so the engine has a blank page there already. */
+    @Test
+    fun homeGivesUpAPageThatDoesNotCome() {
+        val never = CountDownLatch(1)
+        site.serve("/hang") {
+            never.await()
+            FixtureSite.Response()
+        }
+        val first = site.page("/first", "First", "First page", style = "body { background: #1E8C50 }")
+        fetch.open(first)
+        fetch.openPrivateTab()
+        fetch.type(fetch.described(R.string.address_field), site.url("/hang"))
+        fetch.tap(fetch.described(R.string.address_go))
+        fetch.await("it is asked for") { site.requestsFor("/hang").isNotEmpty() }
+
+        tapHome()
+        fetch.awaitShown(fetch.labelled(R.string.new_tab_private_title))
+        fetch.staysTrue("nothing of that page is left", durationMs = 1_000) {
+            fetch.page.isBlank && !fetch.page.isLoading && !fetch.page.canGoBack
+        }
+        fetch.goTo(site, first)
+        fetch.awaitPageShows(GREEN)
+    }
+
+    private fun tapHome() {
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.described(R.string.action_home))
+    }
+
+    private fun goHome() {
+        tapHome()
+        fetch.await("the new tab page is there, with a step back") { fetch.page.isBlank && fetch.page.canGoBack }
     }
 
     /** The engine keeps a blank page of its own under Fetch's, which is white. */

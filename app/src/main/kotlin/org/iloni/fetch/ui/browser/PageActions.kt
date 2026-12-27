@@ -204,6 +204,7 @@ internal fun pageActions(
             active = pinned,
             shortLabel = stringResource(if (pinned) R.string.menu_pinned_short else R.string.menu_pin_short),
         ),
+        action(BarAction.Home, onClick = controller::goHome, enabled = hasPage),
         action(BarAction.NewTab, onClick = { hooks.onNewTab(false) }),
         action(BarAction.NewPrivateTab, onClick = { hooks.onNewTab(true) }),
         action(
@@ -391,6 +392,7 @@ internal fun menuTabActions(
             )
         }
     return listOfNotNull(
+        of(BarAction.Home),
         of(BarAction.NewTab),
         of(BarAction.NewPrivateTab),
         // Private tabs never come back, so in private browsing the place is free for ending it.
@@ -439,6 +441,7 @@ private val MENU_TAGS =
         BarAction.Share to MENU_SHARE_TAG,
         BarAction.Bookmark to MENU_BOOKMARK_TAG,
         BarAction.Tabs to MENU_TABS_TAG,
+        BarAction.Home to MENU_HOME_TAG,
         BarAction.NewTab to MENU_NEW_TAB_TAG,
         BarAction.NewPrivateTab to MENU_NEW_PRIVATE_TAB_TAG,
         BarAction.ReopenTab to MENU_REOPEN_TAB_TAG,

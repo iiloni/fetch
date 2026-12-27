@@ -14,6 +14,8 @@ at most one `SplitPair` and one `FloatingTab` ([floating-tabs.md](floating-tabs.
   restored tabs only when shown;
 - shows the new tab page that is open already when a new tab is asked for (`openNewTabPage`, over the pure `newTabToReuse` in `NewTabReuse.kt`):
   an unused one, on screen or outside groups and split view. `openTab` always adds a tab;
+- shows the new tab page in the active tab (`goHome`, over `EngineSession.loadBlank`): a blank page in the session's own history, so the tab is not an
+  unused one and is saved, suspended and reopened with the page before it;
 - routes Back from a tab's first page to the page a preview replaced, its opener or the app that sent it;
 - tells the screen of a link another app sent (`appArrivals`). `BrowserScreen` closes whatever is over the page, the switcher at once by
   composing another (`switcherVisit`);

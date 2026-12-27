@@ -47,6 +47,7 @@ val BarAction.title: Int
             BarAction.Share -> R.string.menu_share
             BarAction.Bookmark -> R.string.action_bookmark
             BarAction.PinPage -> R.string.action_pin_page
+            BarAction.Home -> R.string.action_home
             BarAction.NewTab -> R.string.menu_new_tab
             BarAction.NewPrivateTab -> R.string.menu_new_private_tab
             BarAction.ReopenTab -> R.string.menu_reopen_tab
@@ -98,6 +99,7 @@ val BarAction.icon: ImageVector
             BarAction.Share -> FetchIcons.Share
             BarAction.Bookmark -> FetchIcons.Star
             BarAction.PinPage -> FetchIcons.Pin
+            BarAction.Home -> FetchIcons.Home
             BarAction.NewTab -> FetchIcons.Plus
             BarAction.NewPrivateTab -> FetchIcons.Private
             BarAction.ReopenTab -> FetchIcons.Undo
