@@ -209,6 +209,38 @@ class FetchColorsTest {
         }
     }
 
+    /**
+     * The dev console: a selected tab or filter, on the glass or in a group, and rows in red, amber and green, all under the finger.
+     * As in the menu, colored text gives up a little of its contrast for as long.
+     */
+    @Test
+    fun whatIsPressedInTheDevConsoleShowsItAndStaysLegibleOverAnyPage() {
+        for (colors in schemes) {
+            for (tint in listOf(colors.glassThickTint, colors.glassFallbackTint)) {
+                for (page in worstCasePages + colors.background) {
+                    for (site in List(24) { Color.hsv(it * 15f, 1f, 1f) } + Color.White) {
+                        val glass = fetchSiteWash(site, colors).compositeOver(tint.compositeOver(page))
+                        val group = colors.glassGroup.compositeOver(glass)
+                        val over = "over ${page.toHex()}, tinted by ${site.toHex()}"
+                        for ((name, ground) in listOf("in a group" to group, "on the glass" to glass)) {
+                            val selected = colors.accentSubtle.compositeOver(ground)
+                            val pressed = colors.glassPress.compositeOver(selected)
+                            colors.assertPair(1.1f, selected, pressed, "a press on what is selected $name $over")
+                            colors.assertPair(4.5f, colors.content, pressed, "pressed and selected $name $over")
+                        }
+                        val row = colors.glassPress.compositeOver(group)
+                        colors.assertPair(3.9f, colors.destructive, row, "a pressed error $over")
+                        colors.assertPair(4.5f, colors.groups.amber, row, "a pressed warning $over")
+                        colors.assertPair(4.2f, colors.groups.green, row, "a pressed request that went well $over")
+                    }
+                }
+            }
+            val button = colors.accentPress.compositeOver(colors.accent)
+            colors.assertPair(1.1f, colors.accent, button, "a press on a filled button")
+            colors.assertPair(4.5f, colors.onAccent, button, "lettering on a pressed button")
+        }
+    }
+
     /** What is selected in a window of thick glass: the dev console's chips. */
     @Test
     fun theAccentWashOnThickGlassKeepsContentLegibleOverAnyPage() {
