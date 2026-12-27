@@ -773,6 +773,7 @@ class EndToEndTest(unittest.TestCase):
         for args, shards in (
             ((), "1, 2, 3, 4"),
             (("--", "t10"), "1"),
+            (("--", "t1,t20,t21,t22"), "1, 2"),
             (("--repeat", "6", "--", "t10"), "1, 2"),
             (("--ublock-upgrade", "--repeat", "3", "--"), "1"),
         ):
