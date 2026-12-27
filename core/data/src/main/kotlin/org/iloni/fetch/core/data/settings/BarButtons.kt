@@ -21,6 +21,9 @@ enum class BarAction(
     /** The open page among the new tab page's shortcuts, or no longer. */
     PinPage("pin_page"),
 
+    /** An icon for the open page on Android's home screen. */
+    HomeScreen("home_screen"),
+
     /** The new tab page, in the same tab. */
     Home("home"),
     NewTab("new_tab"),
