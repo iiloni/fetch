@@ -910,7 +910,9 @@ private fun RevealActiveTab(
     val density = LocalDensity.current
     val motion = FetchTheme.motion
     val shown = remember { RevealState() }
-    LaunchedEffect(tabs.indexOfFirst { it.isActive }, tabs.size, viewport) {
+    // One that gets its title back where it stands is wider at once.
+    val form = tabs.firstOrNull { it.isActive }?.let { it.asIcon to (it.asIcon && it.inSplit) }
+    LaunchedEffect(tabs.indexOfFirst { it.isActive }, tabs.size, form, viewport) {
         if (active < 0) return@LaunchedEffect
         // Where everything will stand once those leaving are gone, which is what stays in view.
         val layout = strip.settled

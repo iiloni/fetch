@@ -113,6 +113,8 @@ class PagesWindowTest {
             closeItself(window)
             assertEquals(window.id, state.activeTabId)
             assertFalse(window.session.isClosed)
+            trim(TRIM_MEMORY_BACKGROUND)
+            assertFalse("its page may still be in touch with it", opener.session.isClosed)
         }
 
     @Test

@@ -103,8 +103,14 @@ data class BrowserTabsState(
             val tab = activeTab ?: return null
             return when {
                 tab.hasPageBefore -> TabBack.ReturnToPage
+
+                // The user's own from then on, which Back does not close. It still knows its opener, whose window it may be.
+                tab.isPinned -> null
+
                 tab.parentId != null && tabs.any { it.id == tab.parentId } -> TabBack.ReturnToOpener
+
                 tab.openedByApp -> TabBack.ReturnToApp
+
                 else -> null
             }
         }

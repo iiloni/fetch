@@ -114,6 +114,33 @@ class PinnedTabControllerTest {
         }
 
     @Test
+    fun aPinnedTabStaysTheUsersOwnOnceItsOpenerIsReopened() =
+        runTest {
+            start(saved("one", active = true))
+            controller.openSession()
+            engine.session.openInNewTab("https://link.example/")
+            runCurrent()
+            val link = state.activeTabId!!
+            controller.closeTab("one")
+            controller.pinTabs(listOf(link))
+            assertTrue(controller.reopenTab())
+            controller.selectTab(link)
+            assertNull(controller.backFromFirstPage())
+            assertEquals(listOf(link to true, "one" to false), order())
+        }
+
+    @Test
+    fun aNewTabPageThatWasPinnedStaysAsTheLastTabIsReopened() =
+        runTest {
+            start(saved("one", active = true))
+            controller.closeTab("one")
+            val blank = state.normalTabs.single().id
+            controller.pinTabs(listOf(blank))
+            assertTrue(controller.reopenTab())
+            assertEquals(listOf(blank to true, "one" to false), order())
+        }
+
+    @Test
     fun privatePinnedTabsAreNeverWrittenAndCloseWithTheRest() =
         runTest {
             start(saved("one", active = true))

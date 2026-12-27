@@ -519,7 +519,7 @@ class BrowserController(
             live[tab.id] = it
             it.session.setShelved(false)
         }
-        val blank = closed.replacement?.let(mutableTabs.value::find)?.takeIf(::isUnused)
+        val blank = closed.replacement?.let(mutableTabs.value::find)?.takeIf { isUnused(it) && !it.isPinned }
         captureLeaving {
             mutableTabs.update { state ->
                 val place = closed.place.copy(wasActive = closed.place.wasActive || show)

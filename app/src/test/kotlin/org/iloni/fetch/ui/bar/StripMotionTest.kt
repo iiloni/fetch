@@ -100,6 +100,17 @@ class StripMotionTest {
     }
 
     @Test
+    fun aTabPinnedAgainMidwayStillGrowsWhereItGoes() {
+        val open = StripMove.at(listOf(pinned("p"), pinned("q"), chip("a", 110, isActive = true)), gapPx = 10)
+        val unpinned = open.toward(listOf(pinned("q"), chip("p", 110), chip("a", 110, isActive = true))).to(0.5f)
+        val again = unpinned.toward(listOf(pinned("q"), pinned("r"), pinned("p"), chip("a", 110, isActive = true)))
+        assertEquals("only what it is now counts", listOf("q", "r", "p", "a"), again.landed.keys)
+        val back = unpinned.toward(listOf(pinned("p"), pinned("q"), chip("a", 110, isActive = true)))
+        assertTrue("trace:p" in back.keys)
+        assertEquals(back.keys.distinct(), back.keys)
+    }
+
+    @Test
     fun aChipThatComesDownToItsIconTakesTheOthersAlong() {
         val open = StripMove.at(listOf(chip("a", 110), chip("b", 110)), gapPx = 10)
         val move = open.toward(listOf(pinned("a"), chip("b", 162)))

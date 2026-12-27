@@ -2,7 +2,6 @@ package org.iloni.fetch.browser
 
 import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -57,16 +56,18 @@ class PinnedTabsTest {
     }
 
     @Test
-    fun aPinnedTabIsNoLongerAnybodysToReturnTo() {
-        val opened = parse("a b").map { if (it.id == "b") it.copy(parentId = "a", openedByApp = true) else it }
-        val pinned =
-            state("")
-                .withTabs(isPrivate = false, opened)
-                .pinning(setOf("b"))!!
-                .normalTabs
-                .first()
-        assertNull(pinned.parentId)
-        assertFalse(pinned.openedByApp)
+    fun backDoesNotCloseAPinnedTab() {
+        for (way in listOf(TabModel("b", false, parentId = "a"), TabModel("b", false, openedByApp = true))) {
+            val opened =
+                state("").withTabs(isPrivate = false, parse("a") + way).copy(activeNormalTabId = "b")
+            val pinned = opened.pinning(setOf("b"))!!
+            assertNull(pinned.backFromFirstPage)
+            assertEquals(
+                "until it is unpinned",
+                opened.backFromFirstPage,
+                pinned.unpinning(setOf("b"))!!.backFromFirstPage,
+            )
+        }
     }
 
     @Test

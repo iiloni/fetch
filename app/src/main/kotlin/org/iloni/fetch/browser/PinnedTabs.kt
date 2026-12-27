@@ -7,15 +7,14 @@ package org.iloni.fetch.browser
 internal val List<TabModel>.pinnedCount: Int get() = count { it.isPinned }
 
 /**
- * The tabs with [ids], all of one set, pinned after those that are already, and out of any group. A pinned tab is one
- * of the user's own from then on: Back from its first page no longer closes it to return to where its link was.
- * Null when nothing changes.
+ * The tabs with [ids], all of one set, pinned after those that are already, and out of any group. Null when nothing
+ * changes.
  */
 internal fun BrowserTabsState.pinning(ids: Set<String>): BrowserTabsState? {
     val isPrivate = isPrivateSetOf(ids) ?: return null
     val (moved, others) = tabsOf(isPrivate).partition { it.id in ids && !it.isPinned }
     if (moved.isEmpty()) return null
-    val pinned = moved.map { it.copy(isPinned = true, groupId = null, parentId = null, openedByApp = false) }
+    val pinned = moved.map { it.copy(isPinned = true, groupId = null) }
     val position = others.pinnedCount
     return withTabs(isPrivate, others.take(position) + pinned + others.drop(position))
 }

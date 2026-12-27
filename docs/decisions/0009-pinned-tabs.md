@@ -22,7 +22,8 @@ at the front and in sight. Whichever the user asked for last wins, so no action 
 **What closes many tabs leaves pinned ones; what closes one does not.** Close all keeps them without asking, since that is what pinning is
 for. A selection was made by hand, tab by tab, so closing it asks, with keeping them as one answer. A pinned tab's own close control, a swipe and
 a gesture stay as they are, with the usual way to take it back: asking there would only add a step. Its chip in the strip, where it is
-only an icon, has no such control, as a touch meant for the tab would hit it. A page may not close a window that was pinned.
+only an icon, has no such control, as a touch meant for the tab would hit it. A page may not close a window that was pinned,
+and Back from its first page does not. The tab still knows its opener, as its page may be a sign-in's window that reports back.
 
 **Private browsing still ends completely.** Private tabs can be pinned, but Close all and Close private tabs take them along: that nothing is left is
 the point of those, and a pinned one left behind would keep the private session alive unnoticed.

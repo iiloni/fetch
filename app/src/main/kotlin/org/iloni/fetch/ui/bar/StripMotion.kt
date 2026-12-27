@@ -223,7 +223,7 @@ internal class StripMove(
             val stayed = before.intersect(after.toSet()).toList()
             val now = after.intersect(before.toSet()).toList()
             if (stayed == now) return emptySet()
-            val wasPinned = slots.filter { it.entry.isPinned }.mapTo(HashSet()) { it.entry.key }
+            val wasPinned = slots.filter { !it.isLeaving && it.entry.isPinned }.mapTo(HashSet()) { it.entry.key }
             val changed = places.map { it.entry }.filter { it.isPinned != (it.key in wasPinned) }.map { it.key }
             // The active one may only seem to have moved, as others went past it.
             if (changed.isEmpty()) return setOfNotNull(active.takeIf { stayed - it == now - it })
