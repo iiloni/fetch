@@ -52,6 +52,7 @@ import org.iloni.fetch.ui.settings.SettingsHost
 import org.iloni.fetch.ui.split.SPLIT_DIVIDER_TAG
 import org.iloni.fetch.ui.split.SPLIT_MENU_TAG
 import org.iloni.fetch.ui.tabs.TAB_HERO_TAG
+import org.iloni.fetch.ui.tabs.TAB_PICK_BAR_TAG
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -446,6 +447,41 @@ class PredictiveBackScreenTest {
         assertTrue(exists(TAB_SWITCHER_TAG))
     }
 
+    /** On its side, where a page is scaled on its way rather than only cut off. */
+    @Test
+    @Config(qualifiers = "w914dp-h411dp")
+    fun whileATabIsChosenBackLetsThePageGrowOutOfItsHalf() {
+        show(window = SIDEWAYS)
+        load()
+        compose.runOnIdle { controller.openTab(ONE, select = false) }
+        compose.waitForIdle()
+        val page = drawn(ENGINE_SURFACE_TAG)
+        openMenu()
+        click(MENU_SPLIT_TAG)
+        assertTrue(exists(TAB_PICK_BAR_TAG))
+        val half = drawn(ENGINE_SURFACE_TAG)
+        assertTrue("$page, $half", half.width in page.width * 0.4f..page.width * 0.5f)
+        back.swipe(0.2f)
+        val early = bounds(ENGINE_SURFACE_TAG).width
+        back.move(0.8f)
+        val late = bounds(ENGINE_SURFACE_TAG).width
+        assertTrue("$half, $early, $late", half.width < early && early < late)
+        assertTrue("short of the whole page", late < page.width)
+
+        back.cancel()
+        compose.waitForIdle()
+        assertTrue(exists(TAB_PICK_BAR_TAG))
+        assertSame(half, drawn(ENGINE_SURFACE_TAG))
+
+        back.swipe(0.8f)
+        back.commit()
+        compose.waitForIdle()
+        assertFalse(exists(TAB_SWITCHER_TAG))
+        assertNull(controller.tabs.value.split)
+        assertEquals("the page is not touched", TWO, url)
+        assertSame(page, drawn(ENGINE_SURFACE_TAG))
+    }
+
     // The page
 
     @Test
@@ -673,6 +709,7 @@ class PredictiveBackScreenTest {
         const val OTHER = "https://other.example/"
         const val MAX_FRAMES = 120
         val PHONE = WindowGeometry(widthDp = 411f, heightDp = 914f)
+        val SIDEWAYS = WindowGeometry(widthDp = 914f, heightDp = 411f)
         val TABLET = WindowGeometry(widthDp = 1280f, heightDp = 800f)
     }
 }

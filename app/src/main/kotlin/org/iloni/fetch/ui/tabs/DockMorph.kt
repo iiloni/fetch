@@ -52,8 +52,8 @@ internal class DockMorph {
     /** The bar is there, if only on its way in or out. */
     val hasBar by derivedStateOf { selecting || progress.value > 0f }
 
-    val toggleAlpha: Float get() = 1f - ramp(fraction, TOGGLE_FADE)
-    val barAlpha: Float get() = ramp(fraction - BAR_FROM, 1f - BAR_FROM)
+    val toggleAlpha: Float get() = leavingFace(fraction)
+    val barAlpha: Float get() = comingFace(fraction)
 
     /** How wide the glass is now in a dock [width] wide. */
     fun glassPx(width: Float): Float = togglePx + (width - togglePx) * fraction
@@ -93,12 +93,20 @@ internal fun DockGlass(
 }
 
 /** The toggle's face, which goes as the dock becomes the bar. */
-internal fun Modifier.toggleFace(morph: DockMorph): Modifier =
+internal fun Modifier.toggleFace(morph: DockMorph): Modifier = dockFace { morph.toggleAlpha }
+
+/** What a piece of the dock's glass shows, blurring away as another takes its place there. */
+internal fun Modifier.dockFace(shown: () -> Float): Modifier =
     graphicsLayer {
-        val face = morph.toggleAlpha
+        val face = shown()
         alpha = face
         renderEffect = morphBlur((1f - face) * MORPH_BLUR.toPx())
     }
+
+/** How much shows of the face that goes, [fraction] of the way to the next, and of the one that comes. */
+internal fun leavingFace(fraction: Float): Float = 1f - ramp(fraction, TOGGLE_FADE)
+
+internal fun comingFace(fraction: Float): Float = ramp(fraction - BAR_FROM, 1f - BAR_FROM)
 
 /** The bar's face, never past the glass it is on (with corners of [radius]). */
 internal fun Modifier.barFace(

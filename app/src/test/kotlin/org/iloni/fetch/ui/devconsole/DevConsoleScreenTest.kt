@@ -85,11 +85,13 @@ import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.browser.BrowserScreen
 import org.iloni.fetch.ui.browser.MENU_BOOKMARKS_TAG
+import org.iloni.fetch.ui.browser.MENU_SPLIT_TAG
 import org.iloni.fetch.ui.browser.MENU_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.LIBRARY_SEARCH_TAG
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.split.SPLIT_DIVIDER_TAG
+import org.iloni.fetch.ui.tabs.TAB_PICK_CANCEL_TAG
 import org.iloni.fetch.ui.window.PARK_HANDLE_TAG
 import org.iloni.fetch.ui.window.ScreenEdge
 import org.iloni.fetch.ui.window.WINDOW_GRIP_TAG
@@ -620,6 +622,26 @@ class DevConsoleScreenTest {
         settle()
         compose.onNodeWithText("kept").assertIsDisplayed()
         assertEquals(1, bridge.attachments.size)
+    }
+
+    @Test
+    fun itMakesWayWhileTheOtherTabOfASplitViewIsChosen() {
+        show()
+        load()
+        compose.runOnIdle {
+            controller.openTab("https://second.example/")
+            engine.session.finishLoading()
+        }
+        toggle()
+        assertOpen()
+        tap(MENU_BUTTON_TAG)
+        tap(MENU_SPLIT_TAG)
+        settle()
+        compose.onNodeWithTag(TAB_PICK_CANCEL_TAG).assertIsDisplayed()
+        assertGone()
+        tap(TAB_PICK_CANCEL_TAG)
+        settle()
+        assertOpen()
     }
 
     @Test

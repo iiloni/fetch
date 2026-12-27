@@ -48,6 +48,8 @@ internal class ActionHooks(
     val onFind: () -> Unit,
     val onOpenDownloads: (() -> Unit)?,
     val onOpenSettings: ((SettingsPage) -> Unit)?,
+    /** Opens split view, or ends it. Null where there is no room for it. */
+    val onSplitView: (() -> Unit)? = null,
 )
 
 /** Whether the open page is something the user made it, such as bookmarked, and changing that. */
@@ -161,6 +163,7 @@ internal fun pageActions(
     reopenable: String?,
     controller: BrowserController,
     hooks: ActionHooks,
+    inSplit: Boolean = false,
 ): Map<BarAction, BrowserAction> {
     val hasPage = hasSession && !page.isBlank
     val onWeb = !page.isBlank && LinkKind.of(page.url) == LinkKind.Web
@@ -237,6 +240,15 @@ internal fun pageActions(
                 },
         ).copy(state = switchState(darkSite.isDarkened, darkSite.isOverridden, darkSite.isPaused)),
         action(
+            BarAction.SplitView,
+            onClick = { hooks.onSplitView?.invoke() },
+            enabled = hooks.onSplitView != null,
+        ).copy(
+            label = stringResource(if (inSplit) R.string.split_exit else R.string.split_menu),
+            active = inSplit,
+            shortLabel = stringResource(if (inSplit) R.string.split_exit_short else R.string.split_menu),
+        ),
+        action(
             BarAction.SiteSettings,
             onClick = { hooks.onOpenSheet(LibrarySheet.Site) },
             enabled = hasPage && desktopSite.origin != null,
@@ -306,7 +318,7 @@ internal fun menuActions(
 }
 
 /**
- * The middle of the menu: the page's switches, the two kinds of settings, then the places to go. The menu stands
+ * The middle of the menu: the page's switches, split view with the two kinds of settings, then the places to go. The menu stands
  * on the bar, so a group's place depends only on what is below it: what comes and goes is above what stays. An
  * action is here whether or not it has a button on the bar, which changes with the window and with what goes on
  * beside the page, so nothing moves for that. Only Back and Forward are not: they float beside the bar whenever
@@ -338,7 +350,9 @@ internal fun menuGroups(
     return listOfNotNull(
         MenuGroup(MenuBlock.Switches(items(BarAction.DesktopSite, BarAction.DarkPage)))
             .takeIf { hasPageActions(actions) },
-        MenuGroup(MenuBlock.Icons(items(BarAction.SiteSettings) + tools + items(BarAction.Settings))),
+        MenuGroup(
+            MenuBlock.Icons(items(BarAction.SplitView, BarAction.SiteSettings) + tools + items(BarAction.Settings)),
+        ),
         MenuGroup(MenuBlock.Tiles(items(BarAction.Bookmarks, BarAction.History, BarAction.Downloads))),
     )
 }
@@ -422,6 +436,7 @@ private val MENU_TAGS =
         BarAction.FindInPage to MENU_FIND_TAG,
         BarAction.DesktopSite to MENU_DESKTOP_TAG,
         BarAction.DarkPage to MENU_DARK_PAGE_TAG,
+        BarAction.SplitView to MENU_SPLIT_TAG,
         BarAction.SiteSettings to MENU_SITE_TAG,
         BarAction.Settings to MENU_SETTINGS_TAG,
     )

@@ -87,11 +87,16 @@ internal fun rememberPageCover(
     return PageCoverState(tabId, visible, picture.takeUnless { gaveUp }, isSettled = looked || !visible)
 }
 
+/**
+ * [cover] over a page. The [whole] page area is given for a pane that has only the upper part of it: a picture taken
+ * there shows the page's top in the pane as well.
+ */
 @Composable
 internal fun PageCover(
     cover: PageCoverState,
     isPrivate: Boolean,
     modifier: Modifier = Modifier,
+    whole: Size = Size.Zero,
 ) {
     val colors = FetchTheme.colors
     val motion = FetchTheme.motion
@@ -111,7 +116,7 @@ internal fun PageCover(
                     .background(if (isPrivate) colors.privateSurface else colors.background)
                     .clipToBounds()
                     .drawBehind {
-                        if (picture != null && pictureFits(picture.width, picture.height, size)) {
+                        if (picture != null && picture.fits(size, whole)) {
                             drawPagePicture(picture, alpha = shown.value)
                         }
                     }.testTag(PAGE_COVER_TAG),
@@ -150,6 +155,12 @@ internal fun pictureFits(
     val expected = area.width * height / width
     return abs(expected - area.height) <= area.height * SHAPE_TOLERANCE
 }
+
+/** Whether this shows a page in [area] as it will be: taken there, or in the [whole] page area it is the upper part of. */
+internal fun ImageBitmap.fits(
+    area: Size,
+    whole: Size,
+): Boolean = pictureFits(width, height, area) || pictureFits(width, height, whole)
 
 /** How long a page that finished loading may still take to paint. */
 private const val UNPAINTED_GRACE_MS = 500L

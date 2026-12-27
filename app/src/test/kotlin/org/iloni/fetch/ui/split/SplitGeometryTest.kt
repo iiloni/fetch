@@ -1,7 +1,11 @@
 package org.iloni.fetch.ui.split
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.boundingRect
 import org.iloni.fetch.browser.SplitSlot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -127,6 +131,34 @@ class SplitGeometryTest {
         assertEquals(Rect(4f, 30f, 396f, 409f), upper)
         assertEquals("under the bar to the window's foot", Rect(4f, 421f, 396f, 896f), lower)
         assertEquals(upper.height, 900f - 100f - lower.top, 0.01f)
+    }
+
+    /** While the tab to go beside it is chosen: from the whole screen to exactly the pane it is to have. */
+    @Test
+    fun aPageDrawsBackToTheUpperPaneWithoutLeavingItsPlace() {
+        val view =
+            SplitView().apply {
+                room = SplitRoom(SplitAxis.Down, 0.25f, margin = 4f, gap = 12f, foot = 100f)
+                area = upright
+            }
+        assertEquals(Rect(0f, 0f, 400f, 900f), view.drawnBackBy(0f).boundingRect)
+        val pane = upright.bounds(PanePose.pane(SplitSlot.First, 0.5f))
+        val there = view.drawnBackBy(1f)
+        assertEquals(pane, there.boundingRect)
+        assertEquals(16f, there.topLeftCornerRadius.x)
+        val feet = listOf(0f, 0.1f, 0.3f, 0.6f, 1f).map { view.drawnBackBy(it).bottom }
+        assertEquals("only up", feet.sortedDescending(), feet)
+
+        var amount by mutableFloatStateOf(1f)
+        view.drawnBack = { amount }
+        assertEquals(PanePose.pane(SplitSlot.First, 0.5f), view.targetOf(null, isActive = true, isClosing = false))
+        amount = 0f
+        assertEquals(PanePose.Full, view.targetOf(null, isActive = true, isClosing = false))
+        assertEquals(
+            "the one chosen has its own place",
+            PanePose.pane(SplitSlot.Second, 0.5f),
+            view.targetOf(SplitSlot.Second, isActive = true, isClosing = false),
+        )
     }
 
     @Test

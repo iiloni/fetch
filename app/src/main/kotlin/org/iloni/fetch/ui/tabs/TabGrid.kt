@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -101,7 +102,12 @@ internal fun TabGrid(
     undo: UndoRoom,
     transition: TabSwitcherTransition?,
     leaving: Boolean,
+    /** The tab to open on while one is chosen to go beside the page, which leaves the grid the rest of its [room]. */
+    pick: TabPick? = null,
+    room: PageRoom? = null,
 ) {
+    // A new tab is all there is to choose.
+    if (tabs.isEmpty() && pick != null) return
     if (tabs.isEmpty()) {
         EmptyState(
             isPrivate = isPrivate,
@@ -114,6 +120,7 @@ internal fun TabGrid(
     BoxWithConstraints(
         Modifier
             .fillMaxHeight()
+            .besidePage(room)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             // Wide windows add columns, up to four, rather than stretching the cards. The
             // switcher hands the grid an exact width, which only a wrap lets the cap narrow.
@@ -157,9 +164,25 @@ internal fun TabGrid(
             undo = undo,
             transition = transition,
             leaving = leaving,
+            pick = pick,
+            room = room,
         )
     }
 }
+
+/** Right of a page that is left of it, whichever way the layout is read, and clear of the system's bars there by that. */
+internal fun Modifier.besidePage(room: PageRoom?): Modifier =
+    if (room == null || room.left == 0) {
+        this
+    } else {
+        layout { measurable, constraints ->
+            val width = (constraints.maxWidth - room.left).coerceAtLeast(0)
+            val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = width))
+            layout(constraints.maxWidth, placeable.height) {
+                placeable.place(room.left + (width - placeable.width) / 2, 0)
+            }
+        }.consumeWindowInsets(WindowInsets(left = room.left))
+    }
 
 @Composable
 private fun PlannedGrid(
@@ -178,24 +201,52 @@ private fun PlannedGrid(
     undo: UndoRoom,
     transition: TabSwitcherTransition?,
     leaving: Boolean,
+    pick: TabPick?,
+    room: PageRoom?,
 ) {
     val spacing = FetchTheme.spacing
     val density = LocalDensity.current
     val motion = FetchTheme.motion
     val haptics = FetchTheme.haptics
     val changes = remember { GridChanges() }
-    // Opens on the active tab: the grid lies against the bottom, so a short set sits right above the
-    // dock and a long one starts scrolled to where the user was. In a window of another width the
-    // cards are laid out anew, and what was at the top stays there.
-    val state = remember(metrics) { ScrollState(changes.keptAtTop(plan) ?: plan.opening) }
-    changes.scroll = state
-    changes.update(plan, metrics)
-
-    // Clear of the controls in the top corners.
     val topInset = WindowInsets.safeDrawing.getTop(density)
-    val topPadding = topInset + with(density) { (spacing.touchTarget + spacing.sm * 2).roundToPx() }
+    val topPadding =
+        when {
+            // Clear of the controls in the top corners.
+            room == null -> topInset + with(density) { (spacing.touchTarget + spacing.sm * 2).roundToPx() }
+
+            // Of the page above, or else of the status bar alone.
+            room.top > 0 -> room.top + with(density) { spacing.md.roundToPx() }
+
+            else -> topInset + with(density) { spacing.sm.roundToPx() }
+        }
     val bottom = with(density) { bottomPadding.roundToPx() }
     val height = remember(metrics) { Animatable(plan.height.toFloat()) }
+
+    /** Where a plan [tall] starts below [above]: right there, or as far down as it takes to rest on the dock. */
+    fun startBelow(
+        above: Int,
+        tall: Int,
+    ): Int = above + (viewport - above - bottom - tall).coerceAtLeast(0)
+    // Opens on the active tab: the grid lies against the bottom, so a short set sits right above the
+    // dock and a long one starts scrolled to where the user was. In a window of another width the
+    // cards are laid out anew, and what was at the top stays there. So do all of them as the page takes the upper
+    // half: the list only starts further down.
+    val state =
+        remember(metrics, room) {
+            val scrolled = changes.scroll?.value?.takeIf { changes.isFor(metrics) }
+            val tall = height.value.roundToInt()
+            ScrollState(
+                scrolled
+                    ?.let { it + startBelow(topPadding, tall) - startBelow(changes.topPadding, tall) }
+                    ?.coerceAtLeast(0)
+                    ?: changes.keptAtTop(plan)
+                    ?: plan.openingOn(pick?.near),
+            )
+        }
+    changes.scroll = state
+    changes.topPadding = topPadding
+    changes.update(plan, metrics)
     LaunchedEffect(height, plan) { height.animateTo(plan.height.toFloat(), motion.bar()) }
     LaunchedEffect(plan) {
         Animatable(0f).animateTo(1f, motion.bar(FetchMotion.FRACTION_THRESHOLD))
@@ -217,8 +268,7 @@ private fun PlannedGrid(
 
     /** Where the plan starts in the list: below the controls, or as far down as it takes to rest on the dock. */
     val planTop by rememberUpdatedState({
-        val spare = viewport - padding - height.value.roundToInt()
-        topPadding + spare.coerceAtLeast(0) - (undo.roomPx() * share).roundToInt()
+        startBelow(topPadding, height.value.roundToInt()) - (undo.roomPx() * share).roundToInt()
     })
     val latestPlan by rememberUpdatedState(plan)
     val latestOrder by rememberUpdatedState(order)
@@ -242,7 +292,7 @@ private fun PlannedGrid(
     }
 
     fun hold(tabIds: List<String>) {
-        if (leaving) return
+        if (leaving || pick != null) return
         haptics.holdArm()
         selection.hold(tabIds)
         // Assistive technology holds without a finger, which has nowhere to go on to.
@@ -362,9 +412,9 @@ private fun PlannedGrid(
                                         tooltips = tooltips,
                                         headerHeight = with(density) { metrics.header.toDp() },
                                         onToggle = { actions.onToggleGroup(item.group.id) },
-                                        onEdit = { actions.onEditGroup(item.group.id) },
+                                        onEdit = { actions.onEditGroup(item.group.id) }.takeIf { pick == null },
                                         onSelect = { choose(item.tabIds) },
-                                        onHold = { hold(item.tabIds) },
+                                        onHold = { hold(item.tabIds) }.takeIf { pick == null },
                                     )
                                 }
 
@@ -380,8 +430,8 @@ private fun PlannedGrid(
                                         onClick = {
                                             if (selection.isActive) choose(listOf(id)) else actions.onSelect(id)
                                         },
-                                        onHold = { hold(listOf(id)) },
-                                        onClose = actions.onClose,
+                                        onHold = { hold(listOf(id)) }.takeIf { pick == null },
+                                        onClose = actions.onClose.takeIf { pick == null },
                                         transition = transition,
                                     )
                                 }
@@ -518,6 +568,11 @@ private class GridChanges {
     val leaving = mutableStateMapOf<String, SwitcherPlace>()
 
     var scroll: ScrollState? = null
+
+    /** What was above the list as it was scrolled there. */
+    var topPadding = 0
+
+    fun isFor(metrics: SwitcherMetrics): Boolean = metrics == this.metrics
 
     /** Where [key] was before the change under way. */
     fun before(key: String): SwitcherPlace? = before?.get(key)
