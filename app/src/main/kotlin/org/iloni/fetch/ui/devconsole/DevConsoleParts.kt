@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.devconsole
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -48,6 +50,7 @@ import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.GLASS_GROUP_INSET
 import org.iloni.fetch.ui.glassGroup
+import org.iloni.fetch.ui.glassPress
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryIconButton
 import org.iloni.fetch.ui.library.LibraryPlaces
@@ -376,6 +379,37 @@ internal fun DevConsoleTextButton(
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = FetchTheme.typography.label, color = FetchTheme.colors.accent)
+    }
+}
+
+/** The one thing to do with what is open. Material's button has a ripple whatever is around it, so this is one with its measures. */
+@Composable
+internal fun DevConsoleFilledButton(
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = FetchTheme.colors
+    Box(
+        modifier
+            .heightIn(min = FetchTheme.spacing.touchTarget)
+            .clip(FetchTheme.shapes.control)
+            .background(if (enabled) colors.accent else colors.secondary)
+            .clickable(
+                interactionSource = null,
+                indication = glassPress(colors.accentPress),
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            ).padding(ButtonDefaults.ContentPadding),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = FetchTheme.typography.label,
+            color = if (enabled) colors.onAccent else colors.contentMuted,
+        )
     }
 }
 

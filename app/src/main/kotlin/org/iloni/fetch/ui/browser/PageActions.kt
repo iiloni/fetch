@@ -34,6 +34,9 @@ import org.iloni.fetch.ui.library.rememberLibraryWriter
 import org.iloni.fetch.ui.library.toggle
 import org.iloni.fetch.ui.settings.SettingsPage
 
+/** Whether it is at a web page, whose address means something to others: what Share and bookmarks need. */
+internal val EngineSessionState.isOnWeb: Boolean get() = !isBlank && LinkKind.of(url) == LinkKind.Web
+
 /** What the browser's actions do beyond the controller's own calls. A null hook leaves its action out. */
 internal class ActionHooks(
     /** Back in the tab, while there is anywhere to go. */
@@ -166,7 +169,7 @@ internal fun pageActions(
     inSplit: Boolean = false,
 ): Map<BarAction, BrowserAction> {
     val hasPage = hasSession && !page.isBlank
-    val onWeb = !page.isBlank && LinkKind.of(page.url) == LinkKind.Web
+    val onWeb = page.isOnWeb
 
     @Composable
     fun action(
@@ -201,6 +204,7 @@ internal fun pageActions(
             active = pinned,
             shortLabel = stringResource(if (pinned) R.string.menu_pinned_short else R.string.menu_pin_short),
         ),
+        action(BarAction.Home, onClick = controller::goHome, enabled = hasPage),
         action(BarAction.NewTab, onClick = { hooks.onNewTab(false) }),
         action(BarAction.NewPrivateTab, onClick = { hooks.onNewTab(true) }),
         action(
@@ -378,6 +382,7 @@ internal fun menuTabActions(
             )
         }
     return listOfNotNull(
+        of(BarAction.Home),
         of(BarAction.NewTab),
         of(BarAction.NewPrivateTab),
         // Private tabs never come back, so in private browsing the place is free for ending it.
@@ -426,6 +431,7 @@ private val MENU_TAGS =
         BarAction.Share to MENU_SHARE_TAG,
         BarAction.Bookmark to MENU_BOOKMARK_TAG,
         BarAction.Tabs to MENU_TABS_TAG,
+        BarAction.Home to MENU_HOME_TAG,
         BarAction.NewTab to MENU_NEW_TAB_TAG,
         BarAction.NewPrivateTab to MENU_NEW_PRIVATE_TAB_TAG,
         BarAction.ReopenTab to MENU_REOPEN_TAB_TAG,

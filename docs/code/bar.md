@@ -27,6 +27,8 @@ the user's buttons).
   its shape.
 - `PageChrome` has what the bar says of the page: `EngineSessionState.address` as its label, with no lock while that is still loading, and the page's own
   name for everything else.
+- Editing and Find in page go in a `FieldWithKeyboard` (`ui/FieldKeyboard.kt`), which gives the field the focus and the keyboard. A tap in the
+  field while no keyboard shows first takes back the last request, as Android can drop one and still count it as made.
 - `BarAnchor` tells everything else where the bar's parts are: the pill, `menuButton`, `moreButton`, and the `buttons` showing. While it is `carried`,
   a preview that is being kept draws the bar ([links.md](links.md)).
 
@@ -146,7 +148,7 @@ the highlights. The engine's side is `PageFinder`.
   - `MenuBlock.Switches`, in one `glassGroup`: Desktop site and Dark page, with their `BrowserAction.state` only where there is more to say than that they are off.
   - `MenuBlock.Icons`: Split view, Site settings and Settings, with the `tools` before the last: `devConsoleMenuItem` while the dev console is on.
   - `MenuBlock.Tiles`, in a `hue` each: Bookmarks, History and Downloads.
-- At its `foot` are the tab actions (`menuTabActions`), icons alone that name themselves in the screen's `HoldTooltip` while held.
+- At its `foot` are Home and the tab actions (`menuTabActions`), icons alone that name themselves in the screen's `HoldTooltip` while held.
 - The rows of icons never scroll. With large text, what is between them is a list (`roomFor`). On a phone on its side, switches
   and settings share a row (`isFlat`).
 - The Downloads tile appears once `BrowserScreen` is given `downloads`, and Settings once its `onOpenSettings` hook is passed. `MainActivity` does both.

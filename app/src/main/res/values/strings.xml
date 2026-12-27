@@ -93,6 +93,7 @@
     <string name="menu_bookmark_add">Bookmark this page</string>
     <string name="menu_bookmark_remove">Remove bookmark</string>
     <string name="action_tabs">Tabs</string>
+    <string name="action_home">Home</string>
     <string name="action_bookmark">Bookmark</string>
     <string name="action_pin_page">Pin page</string>
     <string name="menu_pin_page">Pin to new tab page</string>
