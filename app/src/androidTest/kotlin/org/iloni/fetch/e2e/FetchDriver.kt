@@ -470,6 +470,38 @@ class FetchDriver(
         device.swipe(width / 2, (height * from).toInt(), width / 2, (height * to).toInt(), steps)
     }
 
+    /**
+     * Drags one finger down the middle of the page from [start] through the [stops], all shares of the screen's height,
+     * and does what goes with each stop while the finger rests there.
+     */
+    fun dragPageThrough(
+        start: Float,
+        vararg stops: Pair<Float, () -> Unit>,
+    ) {
+        val down = SystemClock.uptimeMillis()
+        var at = start
+
+        fun send(action: Int) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, width / 2f, height * at, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            check(instrumentation.uiAutomation.injectInputEvent(event, true)) { "Android refused a touch" }
+            event.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN)
+        try {
+            for ((stop, atRest) in stops) {
+                val from = at
+                for (step in 1..DRAG_STEPS) {
+                    at = from + (stop - from) * step / DRAG_STEPS
+                    send(MotionEvent.ACTION_MOVE)
+                }
+                atRest()
+            }
+        } finally {
+            send(MotionEvent.ACTION_UP)
+        }
+    }
+
     /** Does [action] as on a device used by keyboard, where a page can have the keyboard without a touch. */
     fun withoutTouchMode(action: () -> Unit) {
         instrumentation.setInTouchMode(false)

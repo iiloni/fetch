@@ -263,6 +263,42 @@ class PageTest {
         assertEquals("one pull is one refresh", 2, site.requestsFor("/").size)
     }
 
+    @Test
+    fun aPullTakenBackUpLeavesThePageAlone() {
+        fetch.open(
+            site.page(
+                "/",
+                "Untouched",
+                "<p>Top</p><script>let taps = 0; onclick = () => { document.title = 'Taps: ' + ++taps }; " +
+                    "oncontextmenu = () => { document.title = 'Held' }</script>",
+                style = "body { height: 12000px; background: #1E8C50 }",
+            ),
+        )
+        fetch.awaitPageShows(GREEN)
+        val indicator = fetch.described(R.string.pull_refresh)
+
+        fetch.dragPageThrough(
+            0.35f,
+            // Short of the threshold: held past it, the indicator soon says something else.
+            0.45f to { fetch.awaitShown(indicator) },
+            // Past where it went down, and at rest for longer than a long press takes.
+            0.15f to {
+                fetch.staysTrue("the page is still at its top", durationMs = 1_500) { fetch.scrollY == 0 }
+            },
+        )
+        fetch.await("the indicator is gone") { !fetch.shows(indicator) }
+        fetch.staysTrue("the page is where and as it was", durationMs = 1_000) {
+            fetch.scrollY == 0 && fetch.page.title == "Untouched"
+        }
+        assertEquals("the page never loaded again", 1, site.requestsFor("/").size)
+
+        // The next touches are the page's own again.
+        fetch.tapPage(0.5f, 0.35f)
+        fetch.await("the page counted one tap") { fetch.page.title == "Taps: 1" }
+        fetch.dragPage(from = 0.55f, to = 0.2f)
+        fetch.await("the page scrolls") { fetch.scrollY > 0 }
+    }
+
     private companion object {
         val GREEN = Color.rgb(0x1E, 0x8C, 0x50)
         val BLUE = Color.rgb(0x28, 0x50, 0xC8)
