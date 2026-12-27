@@ -327,7 +327,8 @@ class FetchDriver(
         device.swipe(from.centerX(), from.centerY(), from.centerX(), (height * to).toInt(), PULL_STEPS)
     }
 
-    private fun atRest(selector: BySelector): Rect {
+    /** Where the control is on the display, once it stays there. */
+    fun atRest(selector: BySelector): Rect {
         var bounds: Rect? = null
         var looks = 0
         // Menus and sheets grow into place, and the bar moves with the keyboard: only a control that

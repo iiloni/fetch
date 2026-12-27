@@ -7,17 +7,17 @@ package org.iloni.fetch.browser
  * The tab to show when a new regular or private one is asked for, among those that are still
  * [unused][isUnused]: the one on screen, else the last that stands by itself. One the user has put in
  * a group or beside another tab in split view stays there: taking it out could end the group or the
- * pair, and showing it in place would bring back more than a new tab. So does a pinned one. Null when a tab
+ * pair, and showing it in place would bring back more than a new tab. So does one that floats, and a pinned one. Null when a tab
  * has to open.
  */
 internal fun BrowserTabsState.newTabToReuse(
     isPrivate: Boolean,
     isUnused: (TabModel) -> Boolean,
 ): TabModel? {
-    val onScreen = listOfNotNull(activeTab, pairedTab).filter { it.isPrivate == isPrivate }
+    val onScreen = listOfNotNull(stageTab, pairedTab).filter { it.isPrivate == isPrivate }
     val pair = splitOf(isPrivate)
     return onScreen.firstOrNull(isUnused)
-        ?: tabsOf(isPrivate).lastOrNull {
+        ?: stageTabsOf(isPrivate).lastOrNull {
             it.groupId == null && !it.isPinned && pair?.contains(it.id) != true && isUnused(it)
         }
 }

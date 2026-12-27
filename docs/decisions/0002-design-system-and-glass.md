@@ -272,7 +272,7 @@ actions) goes above what does not, and a menu too tall for the window starts at 
 Its look comes from Throw's navigation drawer, by way of versions that did not hold up: all of it straight on the glass between
 lines, where everything weighed the same, and every action on a tile of its own, where it did again, only heavier. What makes
 the drawer clear is that each kind of thing has one form of its own. So here the page's icons have words (`menuActions`), switches share a
-ground (`MenuBlock.Switches`, a `glassGroup` as the dev console's rows are, after the drawer's account and workspace), split view and the two settings stand on the glass (`Icons`),
+ground (`MenuBlock.Switches`, a `glassGroup` as the dev console's rows are, after the drawer's account and workspace), split view, a floating window and the two settings stand on the glass (`Icons`),
 only the places are washed in color (`Tiles`), and the tab actions are icons alone (`menuTabActions`), which people know from the
 bar and the switcher; holding one names it (`HoldTooltip`). The two lines part the rows of icons, which never scroll, from the rest. The switches' ground was
 first a 14% wash of the group colors' slate, on which muted text and the accent fell under 4.5:1 over some pages. On the thinner one they

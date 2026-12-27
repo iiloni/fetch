@@ -97,6 +97,12 @@ data class FetchMotion(
             easing = ZoomEasing,
         )
 
+    /**
+     * Coming down into a place that a surface on [bar] is only just leaving: slow off the mark, so that one even curve
+     * is enough to stay clear of it, and there right after it.
+     */
+    fun <T> land(): FiniteAnimationSpec<T> = tween(durationMillis = LAND_DURATION_MILLIS, easing = LandEasing)
+
     private fun FetchSpring.forMotion() = if (reducedMotion) settled() else this
 
     companion object {
@@ -112,6 +118,11 @@ data class FetchMotion(
         val ZoomEasing: Easing = CubicBezierEasing(0.4f, 0f, 0.4f, 1f)
 
         const val ZOOM_DURATION_MILLIS = 320
+
+        /** [land]'s curve, which has hardly set off when the bar's spring is halfway. */
+        val LandEasing: Easing = CubicBezierEasing(0.6f, 0f, 0.35f, 1f)
+
+        const val LAND_DURATION_MILLIS = 340
 
         /** The size a menu or popover grows from, and shrinks back to, as it fades. */
         const val MENU_SCALE = 0.9f

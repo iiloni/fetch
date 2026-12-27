@@ -52,6 +52,14 @@ internal data class SplitBeside(
     val isCarried: Boolean = false,
 )
 
+/** The floating tab's page, for the window it stands in. */
+@Immutable
+internal data class FloatingContent(
+    val content: PageContent,
+    /** False while the window is parked, when the page is one in the background. */
+    val isOut: Boolean,
+)
+
 /** One tab's page in the [PageStack]. */
 @Stable
 internal class PageLayer(
@@ -85,6 +93,9 @@ internal class PageLayer(
     /** Where the page stands between the whole screen and its pane. */
     var pane by mutableStateOf(PaneMotion())
 
+    /** On its way from the floating tab's window to its place, over the page that makes room for it. */
+    var isLanding by mutableStateOf(false)
+
     val alpha = Animatable(1f)
 }
 
@@ -111,6 +122,9 @@ internal class PageLayer(
  * its [companion]. Both stay in the views they had, so moving the focus, resizing, swapping sides and
  * opening or closing the split never leaves either page without its surface.
  *
+ * The page of a floating tab is a layer too, so that it keeps its view on its way between the stage, a pane and its
+ * window ([float]).
+ *
  * A tab that shows another session's page, such as a preview put in its page's place, changes pages as between two tabs.
  */
 @Stable
@@ -128,6 +142,10 @@ internal class PageStack(
 
     /** The page beside the active tab's, in split view. */
     var companion: PageLayer? by mutableStateOf(null)
+        private set
+
+    /** The page in the floating tab's window, over all of [layers] and in none of them; null while none of it shows. */
+    var floating: PageLayer? by mutableStateOf(null)
         private set
 
     /** What swipes show of tabs whose pages have nothing to show yet, at most one to a slot. */
@@ -196,7 +214,8 @@ internal class PageStack(
      * change, or the page before it cannot be kept. While [arriving], the page brings itself in.
      * With [beside] it has a pane of its own next to that page; without, a split view ends, and does so
      * at once if its panes are [still], as in a fold: the page going out is never laid out anew. A page alone can
-     * be laid out for the pane on a [side] as well, ahead of the one that is to go beside it.
+     * be laid out for the pane on a [side] as well, ahead of the one that is to go beside it. The page of the
+     * floating tab's window comes from there ([landsFrom]).
      */
     fun show(
         content: PageContent,
@@ -205,8 +224,11 @@ internal class PageStack(
         beside: SplitBeside? = null,
         still: Boolean = cut,
         side: SplitSlot? = null,
+        landsFrom: () -> PanePose? = { null },
     ) {
+        land(content, landsFrom, cut)
         if (beside != null) {
+            land(beside.content, landsFrom, cut)
             split(content, beside, cut)
             return
         }
@@ -222,6 +244,80 @@ internal class PageStack(
                 unsplit(active, still = cut || still)
             }
         }
+    }
+
+    /**
+     * Has the page of [window] stand in the floating tab's window, on the way into composition and ahead of [show]: a
+     * page that was on the stage is then no longer one that leaves it. Parked, or without a floating tab (null), the last
+     * one stays for as long as it is [in sight][isInSight], unless [show] takes it, or the other set of tabs shows.
+     */
+    fun float(
+        window: FloatingContent?,
+        isInSight: Boolean,
+        isPrivate: Boolean,
+    ) {
+        val before = floating?.takeIf { it.content.isPrivate == isPrivate }
+        val content = window?.content
+        val same = before?.takeIf { content != null && it.content.isSamePageAs(content) }
+        floating =
+            when {
+                content == null -> {
+                    before.takeIf { isInSight }
+                }
+
+                window.isOut -> {
+                    same?.also { it.content = content }
+                        ?: takeFromStage(content)
+                        ?: layer(content, isRevealed = true, slot = 0)
+                }
+
+                !isInSight -> {
+                    null
+                }
+
+                // Pulled out by its handle, it is in the background until the finger lets go: a picture.
+                else -> {
+                    same ?: layer(content.copy(session = null, opening = true), isRevealed = true, slot = 0)
+                }
+            }
+    }
+
+    /** The layer that has [content] on the stage, which is then without it. */
+    private fun takeFromStage(content: PageContent): PageLayer? {
+        val layer = layers.firstOrNull { it.content.isSamePageAs(content) } ?: return null
+        layers = layers - layer
+        if (layer === current || layer === companion) {
+            // What was beside it has the stage now.
+            if (layer === current) current = companion
+            companion = null
+        }
+        layer.content = content
+        layer.side = null
+        layer.isClosing = false
+        layer.isArriving = false
+        layer.isRevealed = true
+        layer.pane = PaneMotion()
+        layer.isLanding = false
+        scope.launch { layer.alpha.snapTo(1f) }
+        return layer
+    }
+
+    /** Has the window's page, now that of [content], go on [from] where the window has it to its place on the stage. */
+    private fun land(
+        content: PageContent,
+        from: () -> PanePose?,
+        cut: Boolean,
+    ) {
+        val layer = floating?.takeIf { it.content.isSamePageAs(content) } ?: return
+        floating = null
+        // A picture alone has no view to keep.
+        if (cut || layer.content.session == null) return
+        layer.slot = current?.slot ?: 0
+        Snapshot.withoutReadObservation(from)?.let {
+            layer.pane = PaneMotion(it)
+            layer.isLanding = true
+        }
+        layers = layers + layer
     }
 
     /** [active] takes the whole screen again, and the pane beside it goes out over its edge. */
@@ -564,7 +660,10 @@ private fun PageContent.isSamePageAs(next: PageContent): Boolean =
 private fun PageContent.isSameNewTabPageAs(next: PageContent): Boolean =
     mayStayUnder(next) && showsNewTabPage && next.showsNewTabPage
 
-/** The [PageStack] for [content], the active tab's page. See [PageStack.show] for the others. */
+/**
+ * The [PageStack] for [content], the page of the stage's tab, with that of the [floating] tab ([PageStack.float]). See
+ * [PageStack.show] for the others.
+ */
 @Composable
 internal fun rememberPageStack(
     content: PageContent,
@@ -573,10 +672,14 @@ internal fun rememberPageStack(
     beside: SplitBeside? = null,
     still: Boolean = cut,
     side: SplitSlot? = null,
+    floating: FloatingContent? = null,
+    floatingInSight: Boolean = false,
+    landsFrom: () -> PanePose? = { null },
 ): PageStack {
     val scope = rememberCoroutineScope()
     val stack = remember(scope) { PageStack(scope) }
-    stack.show(content, cut, arriving, beside, still, side)
+    stack.float(floating, floatingInSight, content.isPrivate)
+    stack.show(content, cut, arriving, beside, still, side, landsFrom)
     val motion = FetchTheme.motion
     LaunchedEffect(stack, stack.current, stack.companion, arriving) { stack.settle(motion) }
     LaunchedEffect(stack, motion) { stack.followSlide(motion) }

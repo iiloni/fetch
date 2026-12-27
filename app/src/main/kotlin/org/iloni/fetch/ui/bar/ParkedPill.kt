@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.iloni.fetch.R
@@ -104,8 +105,10 @@ class ParkedChrome(
 /** Where [ParkedPill] is and how much room it has. */
 @Immutable
 internal data class ParkedPlace(
-    /** At the right of what holds it, or the left. */
+    /** At the right of what holds it over the full bar, or the left. */
     val onRight: Boolean,
+    /** Beside the mini-pill: at its right, or its left, which is always the inner side of one that is at a side. */
+    val isRightOfMini: Boolean,
     /** Over a collapsed bar: the site's icon alone, as high as the mini-pill. */
     val isMini: Boolean,
     /** With the icon alone, at the usual height. */
@@ -115,7 +118,7 @@ internal data class ParkedPlace(
     val beside: State<Float>,
 ) {
     /** Where the glass is in what can be touched, which is larger over a collapsed bar: 0 at its left to 1 at its right. */
-    fun glassAt(): Float = if (onRight) 1f - beside.value else beside.value
+    fun glassAt(): Float = lerp(if (onRight) 1f else 0f, if (isRightOfMini) 0f else 1f, beside.value)
 }
 
 /**
@@ -164,7 +167,7 @@ internal fun ParkedPill(
     val name = webHost(url)?.removePrefix("www.") ?: displayUrl(url)
     val height by animateDpAsState(
         if (place.isMini) MINI_PILL_HEIGHT else spacing.touchTarget,
-        motion.pane(),
+        motion.quick(),
         "parkedHeight",
     )
     val placed = remember { GlassPlace() }
@@ -268,7 +271,7 @@ internal fun ParkedPill(
             ) {
                 val inset by animateDpAsState(
                     if (place.isMini) (MINI_PILL_HEIGHT - ICON_SIZE) / 2 else (spacing.touchTarget - ICON_SIZE) / 2,
-                    motion.pane(),
+                    motion.quick(),
                     "parkedInset",
                 )
                 SiteBadge(name, url, peek.isPrivate, favicon?.icon?.asImageBitmap(), Modifier.padding(inset))
@@ -277,7 +280,7 @@ internal fun ParkedPill(
                     // Only as much as there is room for: the end of a host says whose it is.
                     modifier = Modifier.weight(1f, fill = false),
                     enter = fadeIn(motion.quick()) + expandHorizontally(motion.pane(), Alignment.Start),
-                    exit = fadeOut(motion.quick()) + shrinkHorizontally(motion.pane(), Alignment.Start),
+                    exit = fadeOut(motion.quick()) + shrinkHorizontally(motion.quick(), Alignment.Start),
                 ) {
                     Text(
                         text = name,
@@ -334,31 +337,15 @@ private fun SiteBadge(
     }
 }
 
-/** How wide the mini-pill may be, and how far it moves to the right, or to the left below zero. */
-@Immutable
-internal data class MiniPillRoom(
-    val max: Dp,
-    val shift: Dp,
-)
-
 /**
- * What the mini-pill makes of a row [rowWidth] wide where a parked preview's pill takes [parked] of it, the gap between
- * them included, on its right or its left. In the middle it stays there, narrower if it has to be; at the side
- * that pill is on it moves in by as much. With nothing parked it has the row to itself.
+ * How wide the mini-pill may be in a row [rowWidth] wide, where a parked preview's pill takes [parked] of it, the gap between
+ * them included, or nothing. In the middle ([bias] 0) it leaves as much on its other side, to stay there.
  */
-internal fun miniPillRoom(
+internal fun miniPillMaxWidth(
     rowWidth: Dp,
     bias: Float,
-    onRight: Boolean,
     parked: Dp,
-): MiniPillRoom {
-    val taken = if (bias == 0f) parked * 2 else parked
-    val inward = if (onRight) -parked else parked
-    return MiniPillRoom(
-        max = (rowWidth - taken).coerceIn(MINI_PILL_MIN, MINI_PILL_MAX),
-        shift = if (bias != 0f && (bias > 0f) == onRight) inward else 0.dp,
-    )
-}
+): Dp = (rowWidth - if (bias == 0f) parked * 2 else parked).coerceIn(MINI_PILL_MIN, MINI_PILL_MAX)
 
 /** The widest a site's name makes it. */
 internal val PARKED_MAX = 200.dp

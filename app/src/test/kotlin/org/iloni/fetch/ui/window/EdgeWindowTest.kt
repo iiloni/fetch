@@ -31,6 +31,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -367,28 +368,167 @@ class EdgeWindowTest {
         assertFalse(state.isUnderStatusBar)
     }
 
+    /** Its glass is never suddenly there: it is the window's foot, which stays behind over the bar as the window goes on. */
     @Test
-    fun theStatusBarsGlassComesAndGoesUnderTheFingerWithoutAJump() {
+    fun theWindowsFootBecomesTheStatusBarsGlassAndTheWindowsAgain() {
         show(ScreenEdge.Top)
         giveTheWindowAStatusBar()
-        val shares = mutableListOf(state.shelf)
-        compose.onNodeWithTag(HEADER).performTouchInput { down(center) }
-        repeat(80) {
-            compose.onNodeWithTag(HEADER).performTouchInput { moveBy(Offset(0f, -1.dp.toPx())) }
-            shares += compose.runOnIdle { state.shelf }
+        val header = compose.onNodeWithTag(HEADER)
+
+        /** The share of the way to the bar's glass, and how much of the bar that covers, for every step of a finger. */
+        fun drag(by: Float): List<Pair<Float, Float>> =
+            List(80) {
+                header.performTouchInput { moveBy(Offset(0f, by.dp.toPx())) }
+                compose.waitForIdle()
+                val (morph, covered) = compose.runOnIdle { state.morph to state.shelf }
+                if (morph > 0f) {
+                    val reach = compose.runOnIdle { state.park.reach } / compose.density.density
+                    val foot = minOf(reach + STATUS_BAR + 32f, 900f)
+                    assertEquals("goes with the window", foot, shelf.bounds().bottom, 1.5f)
+                } else {
+                    shelf.assertDoesNotExist()
+                    assertEquals(0f, covered, 0f)
+                }
+                morph to covered
+            }
+        header.performTouchInput { down(center) }
+        val out = drag(-5f)
+        assertEquals("the window's own at first", 0f to 0f, out[10])
+        assertEquals("all of it as the window is up there", 1f to 1f, out.last())
+        assertTrue("$out", out.count { it.first in 0.05f..0.95f } > 20)
+        for ((one, next) in out.zipWithNext()) {
+            assertTrue("$out", next.first >= one.first && next.first - one.first < 0.05f)
+            assertTrue("$out", next.second >= one.second && next.second - one.second < 0.3f)
         }
-        assertEquals("none before it moves", 0f, shares.first(), 0f)
-        assertEquals("all of it as the window is up there", 1f, shares.last(), 0f)
-        assertTrue("$shares", shares.zipWithNext().all { (a, b) -> b >= a && b - a < 0.05f })
-        compose.waitForIdle()
+        assertTrue("it is on its way before it covers any of the bar", out.first { it.second > 0f }.first > 0.4f)
         assertTrue(state.isUnderStatusBar)
-        assertEquals("not down with the handle yet", STATUS_BAR, shelf.bounds().bottom, 1f)
-        compose.onNodeWithTag(HEADER).performTouchInput {
-            repeat(80) { moveBy(Offset(0f, 1.dp.toPx())) }
-        }
+
+        val back = drag(5f)
+        assertTrue("$back", back.zipWithNext().all { (one, next) -> next.first <= one.first })
+        header.performTouchInput { up() }
         compose.waitForIdle()
         shelf.assertDoesNotExist()
         assertFalse(state.isUnderStatusBar)
+    }
+
+    @Test
+    fun itCrossesTheScreenToTheOtherSide() {
+        show(ScreenEdge.Left)
+        compose.mainClock.autoAdvance = false
+        val from = window.bounds()
+
+        fun crossTo(side: ScreenEdge): List<Float> {
+            edge = side
+            compose.mainClock.advanceTimeByFrame()
+            return List(80) {
+                compose.mainClock.advanceTimeByFrame()
+                window.bounds().left
+            }
+        }
+        val over = crossTo(ScreenEdge.Right)
+        assertTrue("sets off from where it was: $over", over.first() < 200f)
+        assertTrue("$over", over.zipWithNext().all { (one, next) -> next >= one - 1f && next - one < 150f })
+        assertEquals(464f, over.last(), 1f)
+        assertEquals("as large as before", from.width, window.bounds().width, 1f)
+        val back = crossTo(ScreenEdge.Left)
+        assertTrue("$back", back.first() > 264f && back.count { it in 100f..400f } > 2)
+        assertEquals(from, window.bounds())
+        compose.onNodeWithTag(WINDOW_LINE_TAG, useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    /** Far fewer than any move takes. The paused clock leaves it to the test to have changes noticed. */
+    private fun frames(count: Int) =
+        repeat(count) {
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeByFrame()
+        }
+
+    @Test
+    fun aFoldAndReducedMotionHaveItThereAtOnce() {
+        show(ScreenEdge.Left, reducedMotion = true)
+        compose.mainClock.autoAdvance = false
+        edge = ScreenEdge.Right
+        frames(4)
+        assertEquals(464f, window.bounds().left, 1f)
+        edge = ScreenEdge.Top
+        frames(4)
+        assertEquals(80f, window.bounds().left, 1f)
+    }
+
+    /** A page takes several frames to lay itself out, so it does that once, as the finger lets go. */
+    @Test
+    fun whatIsSlowToLayOutKeepsItsSizeWhileAFingerResizesTheWindow() {
+        fun settled() = state.settledSize(Rect(0f, 0f, 9000f, 9000f)).height / compose.density.density
+        show(ScreenEdge.Top)
+        assertEquals(320f, settled(), 0.5f)
+        grip.performTouchInput { drag(dy = 100f, lift = false) }
+        compose.waitForIdle()
+        assertTrue(state.isResizing)
+        assertEquals("the window is with the finger", 420f, window.bounds().height, 20f)
+        assertEquals("what is in it waits", 320f, settled(), 0.5f)
+        grip.performTouchInput { up() }
+        compose.waitForIdle()
+        assertFalse(state.isResizing)
+        assertEquals(window.bounds().height, settled(), 0.5f)
+
+        grip.performTouchInput { drag(dy = -330f) }
+        assertParked()
+        assertEquals("as large as it comes back", 420f, settled(), 20f)
+    }
+
+    @Test
+    fun twoParkedAtTheTopHangFromOneShelf() {
+        lateinit var first: EdgeWindowState
+        lateinit var second: EdgeWindowState
+        var secondParked by mutableStateOf(true)
+        compose.setContent {
+            FetchTheme {
+                first = rememberEdgeWindowState(ScreenEdge.Top, open, true, false, {}, rememberBackPreview())
+                second =
+                    rememberEdgeWindowState(
+                        ScreenEdge.Top,
+                        true,
+                        secondParked,
+                        false,
+                        { secondParked = it },
+                        rememberBackPreview(),
+                    )
+                first.hasShelf = true
+                Box(Modifier.fillMaxSize().testTag(PAGE))
+                for ((state, other) in listOf(first to second, second to first)) {
+                    EdgeWindow(
+                        state = state,
+                        title = if (state === first) "Notes" else "Log",
+                        sizing = { _, _ -> EdgeWindowSizes(least = 200.dp, first = 320.dp, most = 500.dp) },
+                        barRoom = 80.dp,
+                        onClose = { if (state === first) open = false },
+                        handle = { Box(Modifier.size(20.dp)) },
+                        handleShift = if (state === first) 50.dp else (-50).dp,
+                        beside = other,
+                    ) { Box(Modifier.fillMaxSize()) }
+                }
+            }
+        }
+        giveTheWindowAStatusBar()
+
+        fun handleOf(name: String) = compose.onNodeWithContentDescription("$name, parked")
+        assertTrue(second.isOnShelfOf(first))
+        assertFalse("only one has it", first.isOnShelfOf(second))
+        shelf.assertIsDisplayed()
+        assertEquals(450f, handleOf("Notes").bounds().center.x, 1f)
+        assertEquals(350f, handleOf("Log").bounds().center.x, 1f)
+        assertTrue("apart", handleOf("Log").bounds().right <= handleOf("Notes").bounds().left)
+
+        // The one with the shelf goes: the other's handle is not left without glass.
+        open = false
+        compose.waitForIdle()
+        assertFalse(second.isOnShelfOf(first))
+        shelf.assertIsDisplayed()
+        handleOf("Notes").assertDoesNotExist()
+        handleOf("Log").performClick()
+        compose.waitForIdle()
+        assertFalse(secondParked)
+        shelf.assertDoesNotExist()
     }
 
     private fun giveTheWindowAStatusBar() {

@@ -111,6 +111,8 @@
     <string name="menu_pinned_short">Pinned</string>
     <string name="menu_home_screen_short">Shortcut</string>
     <string name="menu_find_short">Find</string>
+    <!-- Site settings in the menu, where its row is full and the screen narrow -->
+    <string name="menu_site_settings_tight">Site</string>
     <!-- A switch's state, under its name in the menu -->
     <string name="menu_state_on">On</string>
     <string name="menu_state_on_site">On for this site</string>

@@ -7,6 +7,7 @@ internal data class ClosedPlace(
     val tab: TabModel,
     /** The ids of its set in order, its own among them: the tabs around it may close or move meanwhile. */
     val order: List<String>,
+    /** On its set's stage, or in a window over it: where the user saw it close. */
     val wasActive: Boolean,
     /** Its group, if that ended with it; one that lives on is found by the tab's [TabModel.groupId]. */
     val endedGroup: TabGroup?,
@@ -22,7 +23,9 @@ internal fun BrowserTabsState.placeOf(tab: TabModel): ClosedPlace {
     return ClosedPlace(
         tab = tab,
         order = list.map { it.id },
-        wasActive = tab.id == if (tab.isPrivate) activePrivateTabId else activeNormalTabId,
+        wasActive =
+            tab.id == stageOf(tab.isPrivate) ||
+                floatingOf(tab.isPrivate)?.let { it.tabId == tab.id && !it.isParked } == true,
         endedGroup = groupsOf(tab.isPrivate).firstOrNull { it.id == tab.groupId }.takeIf { list.isLastOfGroup(tab) },
         children = list.filter { it.parentId == tab.id }.mapTo(mutableSetOf()) { it.id },
         split = splitOf(tab.isPrivate)?.takeIf { tab.id in it },
@@ -35,7 +38,7 @@ private fun List<TabModel>.isLastOfGroup(tab: TabModel): Boolean =
 /**
  * The state with the tab of [place] back beside the tabs it stood between, in its group unless the user
  * has dissolved that meanwhile, and on screen if it was. Its split view comes back too if its other tab
- * is still open and no other pair has formed.
+ * is still open, not floating now, and no other pair has formed. A tab that floated comes back as an ordinary one.
  */
 internal fun BrowserTabsState.reopening(place: ClosedPlace): BrowserTabsState {
     val isPrivate = place.tab.isPrivate
@@ -50,7 +53,8 @@ internal fun BrowserTabsState.reopening(place: ClosedPlace): BrowserTabsState {
     val tabs = (list.take(position) + tab + list.drop(position)).tidied(groups)
     val pair =
         place.split?.takeIf { pair ->
-            splitOf(isPrivate) == null && list.any { it.id == pair.other(tab.id) }
+            val other = pair.other(tab.id)
+            splitOf(isPrivate) == null && stageTabsOf(isPrivate).any { it.id == other }
         }
     val back = withTabs(isPrivate, tabs, groups).let { if (pair != null) it.withSplit(isPrivate, pair) else it }
     return if (place.wasActive) back.showing(tab) else back

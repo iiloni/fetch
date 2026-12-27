@@ -26,9 +26,9 @@ Behavior: `docs/spec.md`, "Split view". Decision: ADR 0003.
 - `SplitView.clear` raises the lower pane for the keyboard. `PageStage` calls it, draws that pane over the upper one, and
   shortens only the page with the focus.
 - `ToolbarGeometry` and `NewTabPage` leave no room for the bar in the upper pane (`isUnderBar`).
-- Touching the other pane (`focusesPane`) makes its tab the active one.
+- Touching the other pane, or a floating tab's page (`focusesPane`), makes its tab the active one.
 - `SplitDivider` is the slim handle in the gap, lying down between panes one above the other. A tap grows it into a pill of icon
-  buttons (`SplitOption`), swap and exit, each named by a tooltip while held. Pushed well past the least share, it leaves the split with the other
+  buttons (`SplitOption`), swap, float and exit, each named by a tooltip while held. Pushed well past the least share, it leaves the split with the other
   pane's tab still open.
 - While a split view is on screen, or a neighboring tab would open one, `rememberPageSwipes` slides the addresses alone ([bar.md](bar.md)).
 
@@ -66,4 +66,5 @@ The drag into the upper half is in [tabs.md](tabs.md).
 
 `BrowserController` holds at most one `SplitPair` for each set of tabs, never saved: `openInSplit`, `openPair` (two selected
 tabs, by the pure `pairing`), `openLinkInSplit`, `swapSplit`, `setSplitRatio` and `exitSplit` (`browser/SplitTabs.kt`). `SplitSlot` is `First` (left or
-upper) or `Second`. The focused pane is the stage's tab, `stageTabId`; `pairedSession` is the other's.
+upper) or `Second`. The focused pane is the stage's tab, `stageTabId`; `pairedSession` is the other's. While a
+[floating tab](floating-tabs.md) has the focus, neither pane is the active tab, and `stageSession` is the focused one's.

@@ -37,6 +37,7 @@ import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.browser.TabThumbnailStore
 import org.iloni.fetch.browser.closedByCloseAll
 import org.iloni.fetch.browser.groupsOf
+import org.iloni.fetch.browser.isFloating
 import org.iloni.fetch.browser.tabsOf
 import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.iloni.fetch.core.design.FetchMotion
@@ -68,6 +69,8 @@ data class TabSwitcherCallbacks(
     val onBookmark: (tabIds: List<String>) -> Unit = {},
     /** Shows two tabs of one set in split view; null where there is no room for it. */
     val onSplit: ((first: String, second: String) -> Unit)? = null,
+    /** Has a tab's page stand in a floating window; null where there is no room for one. */
+    val onFloat: ((tabId: String) -> Unit)? = null,
     /** Shows a tab beside the one on screen, as [TabPicker] asked. False if it could not. */
     val onPick: (tabId: String) -> Boolean = { false },
     /** Shows a new tab page there. */
@@ -263,7 +266,9 @@ fun TabSwitcherHost(
                 if (picker.isShown) {
                     transition.endPicking((picker.choice as? TabPicker.Choice.Tab)?.id)
                 } else {
-                    val id = if (opened != null) null else picked ?: latestTabs.stageTabId
+                    // A floating tab has its window come in over the stage, which the switcher goes back to.
+                    val shown = picked?.takeUnless(latestTabs::isFloating) ?: latestTabs.stageTabId
+                    val id = if (opened != null) null else shown
                     transition.startFlight(id, opening = false, pair = pairOf(id))
                 }
                 val zoom = motion.zoom<Float>(progress.value)
@@ -367,7 +372,7 @@ fun TabSwitcherHost(
             ) {
                 emptySet()
             } else {
-                listOfNotNull(listed.stageTabId, listed.pairedTab?.id).toSet()
+                listOfNotNull(listed.stageTabId, listed.pairedTab?.id, listed.floating?.tabId).toSet()
             }
         var keptInSight by remember { mutableStateOf(onScreen) }
         val shownTabs = keptInSight + onScreen
@@ -385,6 +390,7 @@ fun TabSwitcherHost(
                 isActive = id == activeId,
                 url = url,
                 groupId = groupId,
+                isFloating = listed.isFloating(id),
                 isPinned = isPinned,
             )
 
@@ -488,6 +494,16 @@ fun TabSwitcherHost(
                         }
                     },
                     onClose = { id -> whileOpen { close(listOf(id)) } },
+                    onFloat =
+                        callbacks.onFloat?.let { float ->
+                            { id: String ->
+                                whileOpen {
+                                    float(id)
+                                    commitPendingClose()
+                                    callbacks.onDismiss()
+                                }
+                            }
+                        },
                     onNewTab = {
                         whileOpen {
                             haptics.tabSwitch()

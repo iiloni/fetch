@@ -60,11 +60,13 @@ page. In fullscreen and picture-in-picture the page takes the whole screen.
 
 ### The address on the bar
 
-The address names the page on screen, and so do its lock, the site's settings and everything done with the page: sharing, copying,
+The address names the page on screen, and so do the site's icon, the site's settings and everything done with the page: sharing, copying,
 bookmarking and pinning it, and its name in the tab switcher and in history.
 
 - **Where the user is going** shows at once, before that page is there: what they typed, picked or searched for, and Back
-  and Forward as they start to load. It has no lock until its page is there.
+  and Forward as they start to load. It has no icon until its page is there.
+- **Before the address is the site's icon**, or its host's initial, on the bar and the mini-pill **(default)**. A page over an open connection has an open lock
+  in its place, so that no site's icon can pass for a sign of safety. Site settings say more of the connection.
 - **Where a page is going by itself**, through a link or a script, shows only once the new page takes its place. The progress line
   starts at once.
 - **A load that leaves the page** (stopped, a download, an answer with nothing in it, a page the user chose to stay on) brings its address
@@ -89,7 +91,7 @@ What is submitted loads if it is an address and is searched for otherwise:
 
 The browser's actions can stand on the bar as icons, before or after the address: Back, Forward, Reload,
 Share, Bookmark, Pin page, Add to Home screen, Home, New tab, New private tab, Reopen closed tab, Bookmarks, History, Downloads, Find in page, Desktop
-site, Dark page, Split view, Site settings and Settings. The tab count and the menu button are buttons of the bar like
+site, Dark page, Split view, Floating window, Site settings and Settings. The tab count and the menu button are buttons of the bar like
 these, to be put anywhere on it.
 
 - **Each form of the bar has its own buttons**: the phone's pill and its two rows, the unfolded row and the unfolded two-row card
@@ -198,12 +200,14 @@ From top to bottom:
 | --- | --- |
 | **The page** | Reload (or Stop), Share, Bookmark, Pin, Shortcut (Add to Home screen) and Find, each an icon over a word, with a line under them |
 | **Switches** | Desktop site and Dark page, on one ground they share |
-| **Settings** | Split view (Exit split view in one), Site settings and Settings, each an icon over its name, with the [dev console](#dev-console) before Settings once it is turned on |
+| **Settings** | Split view (Exit split view in one), Float ([Floating window](#floating-tabs)), Site settings and Settings, each an icon over its name, with the [dev console](#dev-console) before Settings once it is turned on |
 | **Places** | Bookmarks, History and Downloads, each on a tile in a color of its own |
 | **Tabs** | Home (the new tab page in this tab), New tab, New private tab, Reopen closed tab (Close private tabs in private browsing), Close tab and Show all tabs (the tab count), icons alone with a line over them |
 
 - **Holding an icon without a word shows its name**, a dimmed one too, and does nothing more. Reopen closed tab also says which tab
   **(default)**.
+- **Every name under an icon is whole.** With the dev console that row has five, and on a phone under 364 dp wide or on its side they are Site and Console there, still
+  read out in full **(default)**.
 - **Everything is one tap away**: there is no second level.
 - **Back and Forward are not in it**: they float beside the bar whenever they are not on it.
 - **A switch that is on has its icon on the accent.** It says no more than its name while it is just off, and otherwise On, On or Off for
@@ -212,7 +216,8 @@ From top to bottom:
   comes and goes is above what stays **(default)**.
 - **A new tab page has no page to act on**, so the page's icons and the switches are left out and Site settings is dimmed; the
   others are where they were **(default)**.
-- **Split view** is dimmed where two pages do not fit (see *Split view*).
+- **Split view** is dimmed where two pages do not fit (see *Split view*), and **Float** where a window over the page has no room, or on a new tab page
+  (see *Floating tabs*).
 - **On a phone on its side** the switches and settings share a row, so that all of it fits. In another **short window** what is
   between the two rows of icons scrolls, starting at its end, and dissolves into the glass where there is more. Where the text is too large for all this, that
   part is a list, and the icons over it name themselves while held, as those under it do **(default)**.
@@ -278,6 +283,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   - In split view it goes from the focused pane's tab, in the strip's order, and does what picking that tab in the strip does: the one in the other
     pane gets the focus where it is, any other shows alone, and going back to either of the two brings the pair
     back. Only the addresses slide then, not the pages **(default)**.
+  - It skips the floating tab, whose window stays as the page under it changes (see *Floating tabs*).
 - **Swipe up on the pill** takes the page into the tab switcher under the finger, as does a swipe up anywhere on the
   Expanded tier's tab strip. A flick opens it at once (see *Choices*).
 - **Hold the tab count** for a new tab in the mode showing.
@@ -290,7 +296,8 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   finger lifts. Pulling back up drops it. The pull can also do nothing (see *Choices*).
 - **System back** goes back in the tab's history, then returns to the page a preview replaced, then closes a tab that was opened by
   another app (returning to that app) or by a link in another tab (returning to that tab)
-  **(default)**, then leaves the app. Predictive back previews each step as the finger moves, and
+  **(default)**, then leaves the app. It goes by the page touched last: in a floating tab's window it goes back in that page, and from its first page
+  it parks the window. Predictive back previews each step as the finger moves, and
   springs back if the gesture is called off: a sheet or Settings draws back, the peek preview leans toward its link, a menu
   goes back toward the control it came from, a selection of tabs lets go of its bar,
   the tab switcher zooms part of the way back into the tab, and a page that will go back, or whose tab will close, leans a little away from the edge the
@@ -427,12 +434,12 @@ bar with the icon and the name of its site, and stays there until it is brought 
 - **A tap brings it back** as it was: loaded, scrolled and filled in. It grows out of the pill, over whatever tab is on screen by then, and one
   that is caught on its way into the pill turns around there. **A swipe to a side on the pill closes it**. A screen reader is offered both as
   actions, and announces the pill once, as the preview is parked.
-- **Where it is**: across from Back and Forward on the same row, at the end of the bar on a phone and over the address unfolded, with split view
+- **Where it is**: across from Back and Forward on the same row (beside them while a floating tab's window is out at a side), at the end of the bar on a phone and over the address unfolded, with split view
   as without. An offer to reopen a tab stands between them, and the pill is only the icon where that leaves too little room for a name. The media
   controls are in the bar and take nothing from it **(default)**.
-- **Over a collapsed bar** it stays, as the icon alone, on the mini-pill's row and as high as that: right beside it, always with the same gap, on
-  the side it has over the full bar. The mini-pill makes room: in the middle it stays there, with less of a long address on a
-  narrow phone, and at that side it moves in. Where the bar hides, the icon is in its place **(default)**.
+- **Over a collapsed bar** it stays, as the icon alone, on the mini-pill's row and as high as that: right beside it, always with the same gap. A
+  mini-pill at a side keeps its corner and has it on the inner side, toward the middle of the screen: left of one at the right. One in the middle has it on the side it
+  has over the full bar, and stays there, with less of a long address on a narrow phone. Where the bar hides, the icon is in its place **(default)**.
 - **It stays from tab to tab**, and when the tab it came from closes **(default)**. It makes way for what is over the page, as Back and Forward
   do: the menu, sheets, typing an address, Find in page, the tab switcher, Settings, the page's keyboard and fullscreen.
   Parking a preview while typing in it closes the keyboard, so the pill is there at once.
@@ -585,6 +592,8 @@ page to go back in, such as the new tab page. With reduced motion they fade in p
   phones and tablets alike, with its tabs in as many columns as the grid has. Its header folds its tabs away; the tab on screen stays in sight. The header's button changes the name and
   color, or ungroups the tabs, which stay open. A link opened from a grouped tab joins its group
   **(default)**, and a group ends with its last tab. Private groups are never saved.
+- **A floating tab's card** has a small window badge, and choosing it brings its window out. It stays in sight in a folded group
+  (see *Floating tabs*).
 
 ### Pinned tabs
 
@@ -610,7 +619,7 @@ name, **Pin tab**, and an icon of its own.
 - **In no group**: pinning takes a tab out of its group, and grouping a pinned tab unpins it **(default)**.
 - **A link opened from one** opens beside the others as an ordinary tab, before all that are not pinned, and Back from
   there returns to it. A tab pinned after a link opened it is the user's own: Back from its first page no longer closes it **(default)**.
-- They can be a part of a split view, and are suspended as any tab is. They are saved, and pinned again after a restart.
+- They can be a part of a split view or float in a window, and are suspended as any tab is. Should Close all leave only the floating one, it fills the screen. They are saved, and pinned again after a restart.
 - **Private tabs** can be pinned as well, for as long as private browsing lasts: Close all and Close private tabs close them too, the first
   asking as ever, and nothing of them is saved **(default)**.
 
@@ -742,7 +751,7 @@ from Jetpack WindowManager's `FoldingFeature`
 | Tier | Where | Layout |
 | --- | --- | --- |
 | **Compact** | Phones, the Fold 7's cover screen, short or very narrow windows | The floating bottom pill above **(default)**, or two rows on one card: the address over a row of buttons. |
-| **Expanded** | The Fold 7 unfolded, tablets, wide windows | One row at the bottom: a slim detached URL pill (the lock, host and menu) on the **Right (default)** or **Left**, and an inline tab strip filling the rest **(default)**. Or two rows on one card as wide as the window: the tab strip over the address. |
+| **Expanded** | The Fold 7 unfolded, tablets, wide windows | One row at the bottom: a slim detached URL pill (the site's icon, host and menu) on the **Right (default)** or **Left**, and an inline tab strip filling the rest **(default)**. Or two rows on one card as wide as the window: the tab strip over the address. |
 
 - **The tab strip** lists the tabs of the set showing, the active one raised in the accent
   (the private accent for private tabs) on an accent-washed backing that slides from tab to
@@ -782,6 +791,7 @@ from Jetpack WindowManager's `FoldingFeature`
   color.
 - **Pinned tabs** stand first in the strip, as icons alone (see *Pinned tabs*).
 - **Split view** puts two tabs side by side (below), and on a phone one above the other.
+- **A floating tab** has a window of its own over the page (below).
 - **Switching tabs never flashes.** The last page stays until the new one is drawn, then a brief
   crossfade brings it in; with reduced motion it is replaced at once **(default)**.
 - **Fold and unfold are seamless.** The visible tab, its scroll position, form contents and
@@ -841,8 +851,8 @@ Two tabs of the same set can be on screen together, both live, on every screen:
 - **The divider** is a slim handle between the panes, clear of both. Dragging it resizes them, with a light hold at
   the middle. No pane stays narrower than 280 dp, or 240 dp on a phone on its side, nor shows less than 180 dp of its height one
   above the other; one pushed well past that leaves the split view, its tab still open **(default)**. Tapped, it grows into a glass
-  pill along the divider with two icons, **Swap sides** (**Swap panes** one above the other) and **Exit split view**; holding one
-  shows its name.
+  pill along the divider with three icons, **Swap sides** (**Swap panes** one above the other), **Floating window** for the focused pane
+  and **Exit split view**; holding one shows its name.
 - **One above the other**, the bar stays at the bottom and the lower page runs on under it, as a single page does. Even panes show
   the same height of each page above the bar. Neither is scaled or blurred as the divider moves: a page is cut off at its foot and laid
   out once, when the divider is let go.
@@ -860,6 +870,52 @@ Two tabs of the same set can be on screen together, both live, on every screen:
   slider and has its pill's actions.
 - With reduced motion the panes change place at once and nothing blurs; without live blur the pages
   fade toward Fetch's background instead.
+
+### Floating tabs
+
+One tab of a set can stand in a window over the page, live, and be put away at the edge without being closed:
+
+- **It stays a tab**, in its place in the strip and the switcher and in its group, with a small window badge on its chip and card. Choosing it there
+  brings its window out. In a folded group it stays in sight.
+- **One for each set (default)**. Floating another puts the first back among the tabs, still open. Private tabs have their own, and neither shows over
+  the other set.
+- **Ways in**: **Float** in the menu, which can stand on the bar too, floats the page on screen, or the focused pane, which
+  leaves the other one the whole screen. So does the handle between two panes. Any other tab floats from its card or chip through
+  assistive technology. With a tab floating already, Float brings its window out or parks it.
+- **What it floats over** is the tab shown last before it, or a new tab page where there is no other. If the last other tab closes, the
+  floating one fills the screen: a window never floats over nothing. A new tab page can't be floated **(default)**.
+- **Where it stands**: at the top of a phone held upright, over 48% of the room there, from 180 dp to 72% of it. On a phone on its side
+  and on a large screen it is at a side, away from the bar's pill at first, 46% as wide as the screen and between 320 dp (360 on a large screen) and 420 dp.
+  A fold or a turn only moves it, to the side it was last on, and reloads nothing. A size the user gave it lasts until the app ends **(default)**.
+- **Its controls are one row at its foot**, within the thumb's reach: close the tab, park, move to the other side (where it is at
+  one), split view and fill the screen. Holding one shows its name.
+  Whose page it is, the bar says, as the window is touched; a bar that hides on scrolling comes back for it. A tap in the row's middle does no more than that. All it is moved and sized by is on that row, never on the page, whose gestures are its own.
+  - At the top the short line in its middle is dragged to make the window taller or shorter, and drawn well past the least, or flicked up, that parks it.
+    Pushed up from anywhere else on the row the window goes out as it is, at its size.
+  - At a side the row pushed outward parks it, and its inner edge resizes it, by a short line that is seen over the ring.
+  - Moved to the other side, it crosses the screen to it.
+  - While it is resized the page keeps its layout and is only cut off, or goes on in its own color, and is laid out once at the end.
+  - **Split view** there puts it beside the page under it, on the side it stands or above. Over a split view it replaces the pane on that side.
+- **Back and Forward, floating, are on the side it leaves free** while it is out at a side, a parked preview's pill beside them, and go back to their places when it goes **(default)**.
+- **Parked** it leaves a handle at its edge with the site's icon, on the status bar's own strip on a phone, as the dev console's is. On its way there the row
+  itself turns into that strip and the handle: its buttons fade, and its glass reaches out to the sides and stays over the status bar. A tap or a pull brings it back with
+  the focus. A swipe along the edge puts it back among the tabs, still open. The page behind the handle is a tab in the background: it plays on as those do,
+  and is the last of them to be suspended.
+- **The focus** is with the page touched last, which has the ring of a focused pane. The address, Back, Reload, Find in page and the menu act on it, and
+  the touch still reaches the page. Opening the window gives it the focus, and parking it gives it back. Only the page under it collapses the bar,
+  colors it and can be pulled down.
+- **Links it opens in a new tab** come up under it and it stays, so it can be a list to open things from. Back from the first page of one, or a sign-in that
+  closes itself, returns to the window, brought out if it was parked.
+- **It makes way** and comes back by itself for typing an address, the tab switcher, a link's preview, Settings, the choice of a tab for split view, a video in
+  fullscreen or picture-in-picture under it, Find in page under it and, on a large screen, a library window. Its own video in fullscreen, or in picture-in-picture, has it all.
+  A sheet or the menu on a phone stands over it.
+- **The dev console and it take turns**: opening one parks the other, on every screen. Parked at the top, their handles hang beside each other, the console's
+  on the left. At a side there are two handles at most, and a third one parking closes the library's window **(default)**.
+- **The keyboard**: for its own field the window ends above it. For a field in the page under it on a phone held upright the window goes until the
+  keyboard does, with its handle showing.
+- **A very small window of Fetch's**, as in Android's own split screen, has no room for it: it waits as if parked, and choosing it fills the screen.
+- **It is not saved**: after a restart it is an ordinary tab **(default)**. Closed, Reopen closed tab brings it back as one.
+- With reduced motion the window fades in and out in its place.
 
 ## Engine and privacy
 
@@ -985,19 +1041,20 @@ the next time.
   while it is either. On a new tab page there is nothing to open it for **(default)**.
 - **On a phone it is at the top**, 42% as high as the room there **(default)** and never lower than 320 dp where there is room for that, with the page below and the bar at the foot as ever. The grip at its foot makes it larger or smaller.
   **On a wide screen it is at the side**, where the library's windows open, as wide as those, and its inner edge resizes it. *Move to the
-  other side* takes it off the page behind it. A phone on its side has it at the side too **(default)**. It keeps a size for the top and one for the sides.
+  other side* takes it off the page behind it, across the screen. A phone on its side has it at the side too **(default)**. It keeps a size for the top and one for the sides.
 - **Nothing lies under it**: a tap or scroll beside it is the page's, and a tap there does not close it.
 - **Parking**: pushed out over its edge, from anywhere in it or by the grip at its smallest, or from its menu, it leaves a handle there with the number of errors, and moves as the
   library's windows do. At the top a list keeps its scrolling: a swipe up on one parks the window only if it starts with nothing further to scroll. Parked it goes on
   following the page. The handle pulls it out, and a swipe along the edge closes it. At a side it stands above a parked library window's.
 - **Parked at the top, the whole status bar has the console's own background**, with the clock and icons on it in the colors that suit it rather than the page, and the handle hangs from its middle,
-  one piece with it, over the top of the page. Nothing on the page moves. It comes down as the window goes up there, under the finger too, and goes as the window comes back or
-  makes way. Parked at a side, it leaves the status bar to the page.
+  one piece with it, over the top of the page. Nothing on the page moves. It is the window's foot, which stays behind there as the window goes on over the edge, under the finger too, and is
+  the window's again as that comes back. Parked at a side, it leaves the status bar to the page.
 - **Back** closes what is open in it, then parks it, and is the page's from then on.
 - **It makes way** and comes back by itself for typing an address, Find in page, the tab switcher, a link's preview, Settings, fullscreen, picture-in-picture
   and, on a wide screen, a library window. At the top it also does for the page's keyboard, where the two would leave less than 120 dp of the page.
-  Split view's handle is away while the console is open, and on a phone the console stands over the upper of two pages **(default)**. A link from another app parks it **(default)**.
-- **It follows the active tab**, or split view's focused pane. Another tab starts empty, and so does another page in the same one, unless *Preserve log* is on. A
+  Split view's handle is away while the console is open, and on a phone the console stands over the upper of two pages **(default)**. A link from another app parks it **(default)**,
+  and so does a [floating tab's](#floating-tabs) window as it opens.
+- **It follows the active tab**, split view's focused pane or a floating tab in use. Another tab starts empty, and so does another page in the same one, unless *Preserve log* is on. A
   move within the page keeps it.
 - **It listens only while it is open or parked.** What was logged before is not there, so an empty console offers to reload the page. If the page's process ends it
   says so and goes on; if it stops itself it says so and offers to try again.
@@ -1130,6 +1187,7 @@ Updates page), and Updates downloads, verifies and installs it.
 - A top-anchored bar (`BarPosition.Top`).
 - Add-ons other than uBlock Origin **(default)**.
 - Reader mode and page translation **(default)**.
+- More than one floating tab for each set, and split views and floating tabs that outlast a restart **(default)**.
 
 **Never:**
 

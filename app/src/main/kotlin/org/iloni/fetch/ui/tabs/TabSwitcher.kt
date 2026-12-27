@@ -114,6 +114,7 @@ import org.iloni.fetch.ui.HoldTooltipState
 import org.iloni.fetch.ui.SelectionMark
 import org.iloni.fetch.ui.bar.PillIconButton
 import org.iloni.fetch.ui.consumeTaps
+import org.iloni.fetch.ui.floating.floatingBadge
 import org.iloni.fetch.ui.holdToName
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.rememberSiteIcon
@@ -134,6 +135,8 @@ data class TabCard(
     val url: String = "",
     /** The group it is in, if any. */
     val groupId: String? = null,
+    /** Whether its page has a window of its own, which may be parked. */
+    val isFloating: Boolean = false,
     /** Whether the user pinned it. Its card has a pin in the close button's place, and stands at the grid's end. */
     val isPinned: Boolean = false,
 )
@@ -169,6 +172,8 @@ data class TabSwitcherActions(
     val onBookmarkSelected: (List<String>) -> Unit = {},
     /** Shows two tabs in split view; null where there is no room for it. */
     val onSplitSelected: ((first: String, second: String) -> Unit)? = null,
+    /** Has a tab's page stand in a floating window; null where there is no room for one. */
+    val onFloat: ((tabId: String) -> Unit)? = null,
     /** Pins tabs, or has pinned ones be ordinary ones again. */
     val onPin: (tabIds: List<String>, pin: Boolean) -> Unit = { _, _ -> },
     /** Folds a group away, or unfolds it. */
@@ -567,6 +572,8 @@ internal fun TabCardView(
     onClose: ((String) -> Unit)?,
     transition: TabSwitcherTransition?,
     modifier: Modifier = Modifier,
+    /** Offered to assistive technology alone. */
+    onFloat: ((String) -> Unit)? = null,
     /** A pinned card's button unpins it. To pin one is offered to assistive technology alone; others hold the card, which selects it. */
     onPin: ((List<String>, Boolean) -> Unit)? = null,
 ) {
@@ -579,6 +586,8 @@ internal fun TabCardView(
     val haptics = FetchTheme.haptics
     val shape = FetchTheme.shapes.card
     val title = card.title.ifEmpty { stringResource(R.string.tab_untitled) }
+    val floatingLabel = stringResource(R.string.floating_tab_state)
+    val floatLabel = stringResource(R.string.floating_open)
     val ring =
         when {
             selected ?: card.isActive -> {
@@ -653,13 +662,29 @@ internal fun TabCardView(
                     } else if (onClose != null) {
                         this.selected = card.isActive
                     }
-                    if (card.isPinned) stateDescription = pinnedLabel
-                    if (onPin != null && onClose != null && selected == null) {
+                    val states =
+                        listOfNotNull(
+                            pinnedLabel.takeIf { card.isPinned },
+                            floatingLabel.takeIf { card.isFloating },
+                        )
+                    if (states.isNotEmpty()) stateDescription = states.joinToString()
+                    if (selected == null) {
+                        // A new tab page has nothing to float.
+                        val float = onFloat.takeIf { !card.isFloating && card.url.isNotEmpty() }
+                        val pin = onPin.takeIf { onClose != null }
                         customActions =
-                            listOf(
-                                CustomAccessibilityAction(otherAction) {
-                                    if (card.isPinned) onClose(card.id) else onPin(listOf(card.id), true)
-                                    true
+                            listOfNotNull(
+                                pin?.let {
+                                    CustomAccessibilityAction(otherAction) {
+                                        if (card.isPinned) onClose?.invoke(card.id) else it(listOf(card.id), true)
+                                        true
+                                    }
+                                },
+                                float?.let {
+                                    CustomAccessibilityAction(floatLabel) {
+                                        it(card.id)
+                                        true
+                                    }
                                 },
                             )
                     }
@@ -669,7 +694,9 @@ internal fun TabCardView(
             modifier = Modifier.fillMaxWidth().height(spacing.touchTarget),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SiteIcon(card, isPrivate, HEADER_ICON_SIZE, Modifier.padding(start = spacing.sm))
+            Box(Modifier.padding(start = spacing.sm).floatingBadge(card.isFloating)) {
+                SiteIcon(card, isPrivate, HEADER_ICON_SIZE)
+            }
             Text(
                 text = title,
                 style = FetchTheme.typography.tabTitle,

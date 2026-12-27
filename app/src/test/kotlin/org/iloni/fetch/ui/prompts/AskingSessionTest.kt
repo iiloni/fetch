@@ -46,4 +46,15 @@ class AskingSessionTest {
         request.dismiss()
         compose.runOnIdle { assertSame("then the other's turn", left, asking) }
     }
+
+    @Test
+    fun aPageUnderAFloatingTabHasItsTurnToo() {
+        val (floating, stage, companion) = List(3) { session() }
+        var asking: EngineSession? = null
+        compose.setContent { asking = rememberAskingSession(floating, stage, companion) }
+        val request = companion.ask()
+        compose.runOnIdle { assertSame(companion, asking) }
+        request.dismiss()
+        compose.runOnIdle { assertSame("with nothing asked, the focused page", floating, asking) }
+    }
 }

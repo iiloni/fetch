@@ -99,12 +99,14 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.offset
 import kotlinx.coroutines.launch
 import org.iloni.fetch.R
+import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.iloni.fetch.core.design.FetchGlassMode
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.ui.FaviconPlate
+import org.iloni.fetch.ui.floating.floatingBadge
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.rememberFavicon
 import org.iloni.fetch.ui.tabs.GROUP_TAG_PADDING
@@ -128,6 +130,10 @@ data class TabStripItem(
     val closable: Boolean = true,
     /** Whether its page is on screen in one of the split view's panes. */
     val inSplit: Boolean = false,
+    /** Whether its page has a window of its own, which may be parked. */
+    val isFloating: Boolean = false,
+    /** Whether its page is what a floating tab's window stands over, though that has the focus. */
+    val isOnStage: Boolean = false,
     /** The group it is in, if any. */
     val group: TabStripGroup? = null,
     /** Before all others of its set, and not closed along with them. */
@@ -147,6 +153,9 @@ data class TabStripGroup(
     /** How many tabs it has, those folded away too. */
     val count: Int,
 )
+
+/** Whether it stays in sight in a group that is folded away. */
+private val TabStripItem.staysInSight: Boolean get() = isActive || inSplit || isFloating || isOnStage
 
 /** What the strip lists, in order. */
 internal sealed interface StripEntry {
@@ -170,7 +179,7 @@ internal sealed interface StripEntry {
     }
 }
 
-/** [tabs] after the labels of their groups. A collapsed group shows only its tabs on screen. */
+/** [tabs] after the labels of their groups. A collapsed group shows only its tabs on screen, and one parked in a window. */
 internal fun stripEntries(tabs: List<TabStripItem>): List<StripEntry> =
     buildList {
         var current: String? = null
@@ -178,7 +187,7 @@ internal fun stripEntries(tabs: List<TabStripItem>): List<StripEntry> =
             val group = tab.group
             if (group != null && group.id != current) add(StripEntry.Label(group))
             current = group?.id
-            if (group?.isCollapsed != true || tab.isActive || tab.inSplit) add(StripEntry.Chip(tab))
+            if (group?.isCollapsed != true || tab.staysInSight) add(StripEntry.Chip(tab))
         }
     }
 
@@ -259,6 +268,8 @@ internal data class TabStripActions(
     val upFollower: SwipeUpFollower? = null,
     /** Ends the split view on screen; both of its tabs stay open. */
     val onExitSplit: () -> Unit = {},
+    /** Has a tab's page stand in a window at that side; null where there is no room for one. */
+    val onFloat: ((tabId: String, side: ScreenSide) -> Unit)? = null,
     /** Folds a group away, or unfolds it. */
     val onToggleGroup: (groupId: String) -> Unit = {},
     /** Opens a group's name and color. */
@@ -1055,6 +1066,11 @@ private fun TabChip(
     val openRight = stringResource(R.string.split_open_right)
     val offersSides = tab.closable && lift?.offersSides == true
     val exitLabel = stringResource(R.string.split_exit)
+    val floatingLabel = stringResource(R.string.floating_tab_state)
+    val floatLeft = stringResource(R.string.floating_open_left)
+    val floatRight = stringResource(R.string.floating_open_right)
+    // A new tab page has nothing to float.
+    val onFloat = actions.onFloat.takeIf { tab.closable && !tab.isFloating && tab.url.isNotEmpty() }
     val pinnedLabel = stringResource(R.string.tab_pinned_state)
     val pinLabel = stringResource(if (tab.isPinned) R.string.tab_unpin else R.string.tab_pin)
     val groupLabel = tab.group?.let { stringResource(R.string.tab_group_in, groupTitle(it.name, it.count)) }
@@ -1100,6 +1116,7 @@ private fun TabChip(
                                 privateLabel.takeIf { isPrivate },
                                 pinnedLabel.takeIf { tab.isPinned },
                                 splitLabel.takeIf { tab.inSplit },
+                                floatingLabel.takeIf { tab.isFloating },
                                 groupLabel,
                             )
                         if (states.isNotEmpty()) stateDescription = states.joinToString()
@@ -1132,6 +1149,19 @@ private fun TabChip(
                                                 lift.openBeside(tab, onLeft = false)
                                             },
                                         )
+                                    }
+                                    if (onFloat != null) {
+                                        for ((label, side) in listOf(
+                                            floatLeft to ScreenSide.Left,
+                                            floatRight to ScreenSide.Right,
+                                        )) {
+                                            add(
+                                                CustomAccessibilityAction(label) {
+                                                    onFloat(tab.id, side)
+                                                    true
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                         }
@@ -1186,7 +1216,7 @@ internal fun ChipFace(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.sm),
     ) {
-        TabIcon(tab, isPrivate)
+        Box(Modifier.floatingBadge(tab.isFloating)) { TabIcon(tab, isPrivate) }
         if (showsTitle) {
             if (tab.isPinned && !tab.asIcon) {
                 Icon(

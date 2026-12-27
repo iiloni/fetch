@@ -434,6 +434,7 @@ private fun PlannedGrid(
                                         onHold = { hold(listOf(id)) }.takeIf { pick == null },
                                         onClose = actions.onClose.takeIf { pick == null },
                                         transition = transition,
+                                        onFloat = actions.onFloat.takeIf { pick == null },
                                         onPin = actions.onPin.takeIf { pick == null },
                                     )
                                 }

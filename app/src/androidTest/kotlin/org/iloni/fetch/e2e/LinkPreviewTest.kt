@@ -297,7 +297,8 @@ class LinkPreviewTest {
     /** The engine would let both: neither page has anything before it. */
     @Test
     fun onlyThePreviewOfALinkForANewTabClosesWithItsPage() {
-        val close = "Words<script>setTimeout(() => { fetch('/closing'); window.close() }, 3000)</script>"
+        // Only once the site has answered: closing would cut the request off.
+        val close = "Words<script>setTimeout(() => fetch('/closing').finally(() => window.close()), 3000)</script>"
         next(body = close)
         val half = "position: absolute; left: 0; right: 0; height: 50%"
         open(
