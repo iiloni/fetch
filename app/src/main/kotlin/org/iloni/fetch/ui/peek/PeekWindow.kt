@@ -980,15 +980,21 @@ private fun KeptPage(
             }.testTag(PEEK_KEPT_TAG)
             .drawBehind {
                 val bounds = window.pose.bounds
-                if (area != null) {
-                    // Beside the page is Fetch's own ground, and above both the status bar.
+                if (area == null) {
+                    drawRect(picture?.below ?: ground, bounds.topLeft, bounds.size)
+                } else {
                     val around = window.boundsAround(area, size.width)
+                    // What is kept clear at the page's sides has Fetch's own ground, but only there: the page goes on up to it.
+                    val page =
+                        around.copy(
+                            left = maxOf(around.left, area.left),
+                            right = minOf(around.right, area.right),
+                        )
                     drawRect(ground, around.topLeft, around.size)
-                    drawRect(picture?.top ?: ground, around.topLeft, Size(around.width, bounds.top - around.top))
+                    drawRect(picture?.below ?: ground, page.topLeft, page.size)
+                    // Over that, and a pixel into the page: the picture starts at a whole one, and nothing is to show between.
+                    drawRect(picture?.top ?: ground, around.topLeft, Size(around.width, bounds.top - around.top + 1f))
                 }
-                drawRect(picture?.below ?: ground, bounds.topLeft, bounds.size)
-                // The picture starts at a whole pixel, which can leave a line of what goes on below it.
-                picture?.top?.let { drawRect(it, bounds.topLeft, Size(bounds.width, 1f)) }
                 val image = picture?.image ?: return@drawBehind
                 val width = if (picture.keepsSize) minOf(bounds.width, image.width.toFloat()) else bounds.width
                 val at = IntOffset(bounds.left.roundToInt(), bounds.top.roundToInt())
