@@ -35,6 +35,7 @@ import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.downloads.DownloadNotifications
+import org.iloni.fetch.homescreen.HomeScreenShortcuts
 import org.iloni.fetch.media.applyPictureInPicture
 import org.iloni.fetch.media.pictureInPictureSpec
 import org.iloni.fetch.tier.LayoutTierPolicy
@@ -63,7 +64,8 @@ import org.iloni.fetch.ui.updates.UpdatesHost
  * or attaching a keyboard never recreates it: the page keeps its surface and scroll position,
  * and the screen keeps what it shows. The tabs live in `AppContainer`, so a recreation that
  * does happen still keeps them. It is a single instance (`singleTask`): a link from another
- * app arrives in [onNewIntent] and opens as a new tab.
+ * app arrives in [onNewIntent] and opens as a new tab, and so does a page's icon on the home screen, for the tab
+ * that has the page already ([HomeScreenShortcuts]).
  *
  * It is also where the engine starts system screens it needs a result from (WebAuthn's
  * passkey and security key sheets), and it shows Settings over the browser ([SettingsHost],
@@ -317,8 +319,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openLink(intent: Intent?) {
-        val url = incomingWebUrl(intent) ?: return
-        if (appContainer.browser.openFromApp(url) != null) settingsOpen = false
+        val url = intent?.let(::incomingWebUrl) ?: return
+        val browser = appContainer.browser
+        // A page's icon on the home screen. Another app can't pass for one.
+        if (HomeScreenShortcuts.isFrom(intent)) browser.showPage(url) else browser.openFromApp(url)
+        settingsOpen = false
     }
 }
 

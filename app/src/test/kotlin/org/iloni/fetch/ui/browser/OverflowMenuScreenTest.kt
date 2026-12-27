@@ -380,7 +380,14 @@ class OverflowMenuScreenTest {
         show(withHooks = true)
         load("https://example.com/")
         openMenu()
-        assertSideBySide(MENU_RELOAD_TAG, MENU_SHARE_TAG, MENU_BOOKMARK_TAG, MENU_PIN_PAGE_TAG, MENU_FIND_TAG)
+        assertSideBySide(
+            MENU_RELOAD_TAG,
+            MENU_SHARE_TAG,
+            MENU_BOOKMARK_TAG,
+            MENU_PIN_PAGE_TAG,
+            MENU_HOME_SCREEN_TAG,
+            MENU_FIND_TAG,
+        )
         assertSideBySide(MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
         assertSideBySide(MENU_SPLIT_TAG, MENU_FLOATING_TAG, MENU_SITE_TAG, MENU_SETTINGS_TAG)
         assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
@@ -494,7 +501,14 @@ class OverflowMenuScreenTest {
         show(withHooks = true, window = WindowGeometry(widthDp = 320f, heightDp = 640f))
         load("https://example.com/")
         openMenu()
-        assertSideBySide(MENU_RELOAD_TAG, MENU_SHARE_TAG, MENU_BOOKMARK_TAG, MENU_PIN_PAGE_TAG, MENU_FIND_TAG)
+        assertSideBySide(
+            MENU_RELOAD_TAG,
+            MENU_SHARE_TAG,
+            MENU_BOOKMARK_TAG,
+            MENU_PIN_PAGE_TAG,
+            MENU_HOME_SCREEN_TAG,
+            MENU_FIND_TAG,
+        )
         assertSideBySide(MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
         assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
         assertSideBySide(*TAB_TAGS)

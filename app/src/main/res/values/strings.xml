@@ -98,6 +98,8 @@
     <string name="action_pin_page">Pin page</string>
     <string name="menu_pin_page">Pin to new tab page</string>
     <string name="menu_unpin_page">Unpin from new tab page</string>
+    <string name="action_home_screen">Add to Home screen</string>
+    <string name="home_screen_failed">Couldn\'t add to the home screen</string>
     <string name="menu_bookmarks">Bookmarks</string>
     <string name="menu_history">History</string>
     <string name="menu_downloads">Downloads</string>
@@ -107,6 +109,7 @@
     <string name="menu_bookmarked_short">Saved</string>
     <string name="menu_pin_short">Pin</string>
     <string name="menu_pinned_short">Pinned</string>
+    <string name="menu_home_screen_short">Shortcut</string>
     <string name="menu_find_short">Find</string>
     <!-- Site settings in the menu, where its row is full and the screen narrow -->
     <string name="menu_site_settings_tight">Site</string>

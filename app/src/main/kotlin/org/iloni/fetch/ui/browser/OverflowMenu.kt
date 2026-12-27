@@ -3,6 +3,9 @@ package org.iloni.fetch.ui.browser
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -308,7 +312,9 @@ fun OverflowMenu(
                         captioned = grid,
                         snug,
                         live = open,
-                        Modifier.padding(start = inset, top = spacing.sm, end = inset, bottom = spacing.xs),
+                        // Six of them need all of the narrowest menu for their touch targets.
+                        (if (snug) Modifier else Modifier.padding(horizontal = inset))
+                            .padding(top = spacing.sm, bottom = spacing.xs),
                     )
                     HorizontalDivider(
                         Modifier.padding(horizontal = if (grid) inset else 0.dp),
@@ -528,16 +534,19 @@ private fun MenuActions(
 ) {
     Row(modifier.fillMaxWidth()) {
         actions.forEach { action ->
-            val button = Modifier.weight(1f).clip(FetchTheme.shapes.control)
+            val button = Modifier.weight(1f)
+            val press = remember { MutableInteractionSource() }
             MenuActionFace(
                 action,
                 captioned,
                 isSnug,
                 if (captioned) {
-                    button.clickable(live && action.enabled, role = Role.Button, onClick = action.onClick)
+                    // The press is drawn apart, in its shape, which would cut off a word that is wider.
+                    button.clickable(press, null, live && action.enabled, role = Role.Button, onClick = action.onClick)
                 } else {
-                    button.namedWhileHeld(action, tooltips, live)
+                    button.clip(FetchTheme.shapes.control).namedWhileHeld(action, tooltips, live)
                 },
+                press = press.takeIf { captioned },
             )
         }
     }
@@ -566,35 +575,46 @@ private fun MenuActionFace(
     captioned: Boolean,
     isSnug: Boolean,
     modifier: Modifier = Modifier,
+    /** Whose presses to show, where [modifier] does not. */
+    press: InteractionSource? = null,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
-    Column(
+    Box(
         modifier =
             modifier
                 .heightIn(min = if (captioned) CAPTIONED_HEIGHT else spacing.touchTarget)
                 .alpha(if (action.enabled) 1f else DISABLED_ALPHA)
                 .semantics { contentDescription = action.label }
                 .then(if (action.tag != null) Modifier.testTag(action.tag) else Modifier),
-        verticalArrangement = Arrangement.spacedBy(spacing.xs, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        contentAlignment = Alignment.Center,
     ) {
-        if (action.tabCount != null) {
-            TabCountBadge(
-                action.tabCount.tabs,
-                action.tabCount.isPrivate,
-                // The button's name is all there is to read out.
-                Modifier.clearAndSetSemantics {},
-            )
-        } else {
-            Icon(
-                imageVector = action.icon,
-                contentDescription = null,
-                tint = if (action.active) colors.accent else colors.content,
-                modifier = Modifier.size(22.dp),
+        if (press != null) {
+            Spacer(
+                Modifier.matchParentSize().clip(FetchTheme.shapes.control).indication(press, LocalIndication.current),
             )
         }
-        if (captioned) MenuCaption(action.shortLabel, isSnug)
+        Column(
+            verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (action.tabCount != null) {
+                TabCountBadge(
+                    action.tabCount.tabs,
+                    action.tabCount.isPrivate,
+                    // The button's name is all there is to read out.
+                    Modifier.clearAndSetSemantics {},
+                )
+            } else {
+                Icon(
+                    imageVector = action.icon,
+                    contentDescription = null,
+                    tint = if (action.active) colors.accent else colors.content,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            if (captioned) MenuCaption(action.shortLabel, isSnug, isWhole = true)
+        }
     }
 }
 
@@ -604,6 +624,8 @@ private fun MenuCaption(
     text: String,
     isSnug: Boolean,
     weight: FontWeight = FontWeight.Medium,
+    /** Reaches past its button's sides rather than be cut off, over the room that the shorter words beside it leave. */
+    isWhole: Boolean = false,
 ) {
     val style = FetchTheme.typography.caption
     Text(
@@ -613,6 +635,7 @@ private fun MenuCaption(
         textAlign = TextAlign.Center,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
+        modifier = if (isWhole) Modifier.wrapContentWidth(unbounded = true) else Modifier,
     )
 }
 
@@ -874,5 +897,6 @@ const val MENU_BOOKMARKS_TAG = "menu_bookmarks"
 const val MENU_HISTORY_TAG = "menu_history"
 const val MENU_DOWNLOADS_TAG = "menu_downloads"
 const val MENU_PIN_PAGE_TAG = "menu_pin_page"
+const val MENU_HOME_SCREEN_TAG = "menu_home_screen"
 const val MENU_FIND_TAG = "menu_find"
 const val MENU_SETTINGS_TAG = "menu_settings"

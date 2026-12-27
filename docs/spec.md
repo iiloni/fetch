@@ -15,7 +15,8 @@ and tablets (Galaxy Tab S8+), and must feel native on each.
 Fetch is a browser, not a web-app host:
 
 - **Chrome owns installed PWAs.** Fetch does not install web apps or WebAPKs, and offers no
-  "Add to Home screen" for them.
+  "Add to Home screen" for them. Fetch's own action of that name is only a link to a page in Fetch (see *Pages on the
+  home screen*): it reads no web app manifest and opens no window of its own.
 - **Links open where Android sends them.** Standard Android App Links apply: a link that a
   native app or an installed PWA has verified opens there, as it would from any browser.
   Fetch handles the rest, and can be chosen as the default browser. Only links the user
@@ -89,7 +90,7 @@ What is submitted loads if it is an address and is searched for otherwise:
 ### Buttons on the bar
 
 The browser's actions can stand on the bar as icons, before or after the address: Back, Forward, Reload,
-Share, Bookmark, Pin page, Home, New tab, New private tab, Reopen closed tab, Bookmarks, History, Downloads, Find in page, Desktop
+Share, Bookmark, Pin page, Add to Home screen, Home, New tab, New private tab, Reopen closed tab, Bookmarks, History, Downloads, Find in page, Desktop
 site, Dark page, Split view, Floating window, Site settings and Settings. The tab count and the menu button are buttons of the bar like
 these, to be put anywhere on it.
 
@@ -142,7 +143,7 @@ Each button does one more thing when held, the first of these unless the user ch
 | Dark page | `Site settings`, `Dark web pages`, the setting for all sites |
 | Site settings | `All sites`, the page of Settings |
 | Settings | `Customize toolbar` |
-| Pin page, Find in page, Home | Nothing more: holding it shows its name |
+| Pin page, Add to Home screen, Find in page, Home | Nothing more: holding it shows its name |
 
 The tab count and the menu button have the choices they have under *Gestures*, the same settings in both places.
 
@@ -197,7 +198,7 @@ From top to bottom:
 
 | Part | Holds |
 | --- | --- |
-| **The page** | Reload (or Stop), Share, Bookmark, Pin and Find, each an icon over a word, with a line under them |
+| **The page** | Reload (or Stop), Share, Bookmark, Pin, Shortcut (Add to Home screen) and Find, each an icon over a word, with a line under them |
 | **Switches** | Desktop site and Dark page, on one ground they share |
 | **Settings** | Split view (Exit split view in one), Float ([Floating window](#floating-tabs)), Site settings and Settings, each an icon over its name, with the [dev console](#dev-console) before Settings once it is turned on |
 | **Places** | Bookmarks, History and Downloads, each on a tile in a color of its own |
@@ -696,6 +697,22 @@ Two sheets opened from the menu:
   icons, but for the icons of open tabs' and pinned shortcuts' sites, and closed tabs can no longer be reopened. Open
   tabs and pinned shortcuts are never cleared themselves **(default)**.
 - Both lists show each site's icon, or its host's initial when Fetch has none.
+
+### Pages on the home screen
+
+**Add to Home screen**, in the menu under the word Shortcut, has Android put an icon for the open page on the device's home
+screen, once the user agrees. It is apart from Pin, which is for Fetch's own new tab page.
+
+- **The icon** has the page's name and its site's icon on a light ground, or the name's first letter while Fetch has none,
+  and fills whatever shape the launcher gives it.
+- **Tapping it shows the tab that has the page open**, as it was left, or else opens the page in a new regular tab
+  **(default)**. A suspended tab counts, and one in a split view or a folded group comes up in it. Whatever Fetch had open
+  makes way, as for a link from another app. Those links still always open a new tab.
+- **The page is its exact address**, whatever is after `#`. Of several tabs with it, the one used last is shown **(default)**.
+- **Private tabs are left out**: the action is dimmed in them, and an icon neither shows one nor tells of one. With private
+  browsing on the screen, it leads to the regular tabs **(default)**.
+- **Only the launcher can use it.** Another app can't have an open tab shown this way, nor find out that there is one.
+- With a launcher that takes no icons from apps, the action is left out. Changing Fetch's app icon leaves the pages' icons alone.
 
 ## Responsive tiers
 

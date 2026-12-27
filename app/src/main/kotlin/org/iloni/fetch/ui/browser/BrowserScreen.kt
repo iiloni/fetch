@@ -195,6 +195,7 @@ import org.iloni.fetch.ui.floating.rememberFloatingTabWindow
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryRepositories
 import org.iloni.fetch.ui.library.addMissing
+import org.iloni.fetch.ui.library.displayUrl
 import org.iloni.fetch.ui.library.rememberLibraryWriter
 import org.iloni.fetch.ui.peek.ImageHandoverHost
 import org.iloni.fetch.ui.peek.ImageMenuActions
@@ -1626,15 +1627,21 @@ fun BrowserScreen(
                             onFind = ::startFinding,
                             onOpenDownloads = ::openDownloads.takeIf { downloads != null },
                             onOpenSettings = onOpenSettings,
-                            onSplitView =
-                                ::toggleSplitView.takeIf { splitRoom.fits && tabs.activeTab != null },
+                            onSplitView = ::toggleSplitView.takeIf { splitRoom.fits && tabs.activeTab != null },
                             onFloatingWindow =
                                 ::toggleFloatingWindow.takeIf {
                                     tabs.floating != null || tabs.stageTabId?.let(tabs::canFloat) == true
                                 },
+                            onAddToHomeScreen =
+                                rememberAddToHomeScreen(
+                                    title = page.title.ifBlank { chrome.tabTitle }.ifBlank { displayUrl(page.url) },
+                                    url = page.url,
+                                    favicons = controller.favicons,
+                                ),
                         ),
                     inSplit = split != null && !windowHasFocus,
                     isFloatingOut = tabs.floatingOut != null,
+                    isPrivate = tabs.isPrivate,
                 )
             val editAddress = { startEditing(if (page.isBlank) openingUrl.orEmpty() else page.address) }
 

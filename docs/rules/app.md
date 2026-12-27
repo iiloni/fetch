@@ -28,6 +28,7 @@ paths:
 
 - Never rename or remove the manifest's `*Icon` aliases: Android remembers which is enabled by name, so an installed app could
   lose its launcher entry.
+- Nor the `.PageShortcut` alias, which the icons of pages on users' home screens hold by name. It stays unexported.
 - Never disable `MainActivity` itself: links, the browser role and `am start` must not depend on the icon.
 
 ## Tests
