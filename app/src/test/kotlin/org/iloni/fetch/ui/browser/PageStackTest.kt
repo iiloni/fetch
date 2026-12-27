@@ -29,6 +29,9 @@ class PageStackTest {
     private var beside by mutableStateOf<SplitBeside?>(null)
     private var floating by mutableStateOf<FloatingContent?>(null)
 
+    /** The window is there for as long as it is on its way out. */
+    private var windowInSight by mutableStateOf(true)
+
     private fun show(reducedMotion: Boolean = false) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
@@ -40,7 +43,7 @@ class PageStackTest {
                         arriving,
                         beside = beside,
                         floating = floating,
-                        floatingInSight = floating?.isOut == true,
+                        floatingInSight = windowInSight,
                     )
             }
         }
@@ -403,6 +406,9 @@ class PageStackTest {
         frames(1)
         assertEquals("b", stack.floating?.content?.tabId)
         change { floating = FloatingContent(page("b"), isOut = false) }
+        frames(1)
+        assertEquals("on its way out", "b", stack.floating?.content?.tabId)
+        change { windowInSight = false }
         frames(1)
         assertEquals(null, stack.floating)
     }

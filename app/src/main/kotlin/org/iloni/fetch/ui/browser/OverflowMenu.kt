@@ -391,11 +391,16 @@ private fun MenuGrid(
         lines.forEach { line ->
             // The more icons, the more of what the switches beside them have they need.
             val icons = if (isFlat) line.sumOf { if (it is MenuBlock.Icons) it.items.size else 0 } else 0
-            val isFull = icons > 4
+            val isFull = icons >= 4
+            val share =
+                when {
+                    icons > 4 -> FULL_SWITCHES_SHARE
+                    isFull -> TIGHT_SWITCHES_SHARE
+                    else -> SWITCHES_SHARE
+                }
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = gap) {
                 line.forEach {
                     // Beside icons over their names, switches have theirs next to them.
-                    val share = if (isFull) FULL_SWITCHES_SHARE else if (icons == 4) TIGHT_SWITCHES_SHARE else SWITCHES_SHARE
                     val width = Modifier.weight(if (it is MenuBlock.Switches) share else 1f).fillMaxHeight()
                     if (it is MenuBlock.Icons) {
                         MenuIconRow(it.items, isSnug, isTight, live, width)
@@ -822,12 +827,15 @@ private val GRID_INSET = 12.dp
 
 private const val SWITCHES_SHARE = 1.3f
 
-/** Beside four icons, whose names and 48 dp each take 242 dp, and beside five, which take 264. */
+/**
+ * Beside four icons and beside five, which take 239 and 261 dp for their names and 48 dp each. The switches' names need
+ * 267 dp, so with five there is nothing to spare.
+ */
 private const val TIGHT_SWITCHES_SHARE = 1.15f
-private const val FULL_SWITCHES_SHARE = 0.95f
+private const val FULL_SWITCHES_SHARE = 1.02f
 
 /** The least between two names under icons. */
-private val NAMES_APART = 4.dp
+private val NAMES_APART = 3.dp
 private val TILE_HEIGHT = 72.dp
 private val CAPTIONED_HEIGHT = 56.dp
 
