@@ -575,7 +575,7 @@ page to go back in, such as the new tab page. With reduced motion they fade in p
 - **Selecting tabs** starts by holding a card or a group's header, or with the button at the top left. Dragging
   on from the hold selects every tab up to the finger, in the tabs' order, the grid scrolling by itself near its
   ends; taps then choose more or fewer. The dock turns into a bar that offers Select all or Deselect, Group (a new
-  group, an existing one, or out of theirs), Pin or, with only pinned ones chosen, Unpin, Bookmark (web pages not bookmarked yet), Split view and Close. **Split view** takes
+  group, an existing one, or out of theirs), Pin or, with only pinned ones chosen, Unpin, Bookmark (web pages not bookmarked yet), Split and Close. **Split** opens a split view and takes
   exactly two tabs, in the order they were chosen or, for those of one drag, in the tabs' order. It is dimmed otherwise, and where two pages do
   not fit **(default)**. The switcher closes into the two panes, which take the place of the pair the set had; no tab moves and groups stay
   as they are. Back ends the selection before it closes the switcher.

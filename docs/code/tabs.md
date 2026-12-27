@@ -83,7 +83,7 @@ In `ui/tabs`:
 - `TabGrid` is laid out by the pure `switcherPlan` rather than a Compose grid. A group (`switcherEntries`; a collapsed one keeps its tabs on screen) is one tinted
   `TabGroupCard`, always the grid's whole width.
 - `TabSelection` (an `ItemSelection`, `ui/`, shared with Downloads) is hoisted in `BrowserScreen`. Holding a card or header, or Select, starts it, and a drag on from the hold extends it. The dock's glass widens into its bar
-  (`DockMorph`, holding `BulkBar`: Select all, Group, Pin or Unpin, Bookmark, Split view for exactly two, Close). `inOrder` has the tabs as they were chosen.
+  (`DockMorph`, holding `BulkBar`: Select all, Group, Pin or Unpin, Bookmark, Split for exactly two, Close). `inOrder` has the tabs as they were chosen.
 - `TabGroupDialogs.kt` has the group's name and color, the group picker and the confirmation before several private tabs close. `ClosePinnedTabsDialog` asks
   before a selection with pinned tabs does.
 - **Pinned tabs** are first among the tabs and last in the grid (`inGridOrder`), so one unpinned there goes to the end of the others (`unpinTabs` with `asLast`). A selection dragged over the grid follows the grid's order.
