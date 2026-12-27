@@ -348,7 +348,8 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   - **On a large screen and on a phone on its side, the sides are split view and floating windows**, where they are for a tab dragged out of the strip. From 70% of the height up, both
     halves show in outline, with a slim glass tab with the window's icon at the middle of either edge. With the finger above 58%, and further than 20% of the width from the middle, that half is
     split view; within 88 dp of an edge, or of a camera's cutout there, in the middle 44% of the height, it is a window at that side. The one the finger is over fills with glass, as on a phone, and
-    the others step back. The middle is the switcher's all the way up. Let go at a side, the page goes there, and the tab to go beside or behind it is chosen
+    the others step back. The middle is the switcher's all the way up. On a phone on its side, whose bar is over both halves,
+    a side also takes 64 dp of the finger's way toward it, so that straight up is the switcher from anywhere on the bar **(default)**. Let go at a side, the page goes there, and the tab to go beside or behind it is chosen
     from the cards on the free side, on a large screen too, where every other way in takes the tab shown last **(default)**.
 - **Swipe up and hold**: the same choices, `Off` **(default)**. It acts as long after the touch as Android has a
   hold take, as holding the tab count does, once the finger has rested for half that time past where letting go would

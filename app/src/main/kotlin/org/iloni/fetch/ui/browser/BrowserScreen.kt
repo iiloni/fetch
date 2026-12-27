@@ -860,6 +860,7 @@ fun BrowserScreen(
                 area = splitView.area,
                 splits = splitRoom.fits && splitRoom.axis == SplitAxis.Across,
                 floats = floatingHasRoom && tabs.stageTabId?.let(tabs::canFloat) == true,
+                needsWayAcross = tier == LayoutTier.Compact,
             ).takeIf { it.splits || it.floats }
         } else {
             null

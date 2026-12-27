@@ -86,6 +86,8 @@ internal data class SideTargets(
     val area: PaneArea,
     val splits: Boolean,
     val floats: Boolean,
+    /** A side is only meant once the finger has gone toward it: where the bar is as wide as a phone's, it begins over one. */
+    val needsWayAcross: Boolean = false,
 )
 
 /** Whether anything of a target is to be seen. */
