@@ -751,6 +751,8 @@ fun BrowserScreen(
             onLand = {
                 tabs.stageTabId?.let {
                     val target = switcherPull.lastTarget
+                    // It is laid out anew for its pane, and stays as it was in hand until it is there.
+                    if (target.side != null) switcherPull.freeze()
                     tabPicker.begin(
                         it,
                         target.place,

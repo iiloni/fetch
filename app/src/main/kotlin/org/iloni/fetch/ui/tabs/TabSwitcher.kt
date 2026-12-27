@@ -374,7 +374,7 @@ fun TabSwitcher(
                                     hero = hero,
                                     card = card,
                                     isPrivate = privateCard != null || (hero.lands && showingPrivate),
-                                    isFocused = id == transition.heroTabId,
+                                    isFocused = transition.isFocused(hero),
                                     picture = own?.image ?: transition.pictures[id],
                                     isAwaited = own?.isAwaited ?: (id in transition.awaited),
                                 )

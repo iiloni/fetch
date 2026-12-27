@@ -363,6 +363,9 @@ class TabSwitcherTransition internal constructor() {
     internal fun heroAlpha(hero: FlownPage): Float =
         if (hero.lands && (picksBehind || picker?.takesLast == true) && !opening) backdropAlpha.coerceIn(0f, 1f) else 1f
 
+    /** Whether [hero] is the page with the focus. One that comes up beside the page by itself leaves it there. */
+    internal fun isFocused(hero: FlownPage): Boolean = hero.tabId == heroTabId && !(picks && picker?.takesLast == true)
+
     /**
      * Where the page shows through the switcher while a tab is chosen to go beside it or behind it. Null once that is over, and while
      * a hero has the page: from a finger's hold, before the hero is told that it lands, until it is there.
