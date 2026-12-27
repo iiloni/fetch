@@ -17,6 +17,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -34,6 +35,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.data.settings.CompactBarStyle
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
@@ -57,9 +59,12 @@ import org.iloni.fetch.ui.bar.BAR_TAG
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
 import org.iloni.fetch.ui.browser.BrowserScreen
+import org.iloni.fetch.ui.browser.FLOATING_PAGE_TAG
+import org.iloni.fetch.ui.floating.FLOATING_ROW_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.split.SPLIT_DIVIDER_TAG
+import org.iloni.fetch.ui.window.PARK_HANDLE_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -176,6 +181,7 @@ class PeekScreenTest {
         choose(LINK_PEEK_TAG)
         compose.onNodeWithTag(PEEK_WINDOW_TAG).assertIsDisplayed()
         assertFalse(exists(PEEK_SPLIT_TAG))
+        assertEquals("a tab can still float", "Open in floating window" to null, floatLabels())
     }
 
     @Test
@@ -358,7 +364,7 @@ class PeekScreenTest {
         openTabs("One")
         val bar = compose.onNodeWithTag(ADDRESS_TAG).fetchSemanticsNode().boundsInRoot
         peek()
-        for (tag in listOf(PEEK_CLOSE_TAG, PEEK_PARK_TAG, PEEK_PROMOTE_TAG, PEEK_SPLIT_TAG)) {
+        for (tag in listOf(PEEK_CLOSE_TAG, PEEK_PARK_TAG, PEEK_PROMOTE_TAG, PEEK_SPLIT_TAG, PEEK_FLOAT_TAG)) {
             val control =
                 compose
                     .onNodeWithTag(tag)
@@ -820,6 +826,161 @@ class PeekScreenTest {
         compose.onNodeWithTag(SPLIT_DIVIDER_TAG).assertIsDisplayed()
     }
 
+    private fun floatLabels(): Pair<String?, String?> {
+        val config = compose.onNodeWithTag(PEEK_FLOAT_TAG).fetchSemanticsNode().config
+        val label = config.getOrNull(SemanticsProperties.ContentDescription)?.single()
+        return label to config.getOrNull(SemanticsActions.OnLongClick)?.label
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h914dp")
+    fun onAPhoneItsFloatingButtonOpensSplitViewWhenHeld() {
+        window = PHONE
+        show()
+        val (one) = openTabs("One")
+        val session = peek()
+        compose.runOnIdle { session.finishLoading(title = "Beside") }
+        assertEquals("Open in floating window" to "Open in split view", floatLabels())
+        assertFalse("one button is for both", exists(PEEK_SPLIT_TAG))
+        compose.onNodeWithTag(PEEK_FLOAT_TAG).performTouchInput { longClick() }
+        compose.waitForIdle()
+        assertEquals(one, tabs.split?.firstId)
+        assertNull(tabs.floating)
+        assertSame(session, controller.pairedSession.value)
+    }
+
+    private fun assertFloats(session: FakeEngineSession) {
+        assertFalse(exists(PEEK_WINDOW_TAG) || exists(PEEK_KEPT_TAG) || exists(PEEK_BAR_TAG))
+        assertSame(session, controller.floatingSession.value)
+        assertEquals(1, session.loadedUrls.size)
+        assertEquals(0, session.reloads)
+        compose.onNodeWithTag(FLOATING_ROW_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(FLOATING_PAGE_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(ADDRESS_TAG).assertTextContains("link.example", substring = true)
+    }
+
+    /** Presses the button and follows the picture of the page, frame by frame, to where it was last. */
+    private fun float(session: FakeEngineSession): List<Rect> {
+        compose.runOnIdle { session.finishLoading(title = "Floats") }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(PEEK_FLOAT_TAG).performClick()
+        var frames = 0
+        while (controller.floatingSession.value !== session) {
+            assertTrue(frames++ < 30)
+            compose.mainClock.advanceTimeByFrame()
+        }
+        val pages = mutableListOf<Rect>()
+        while (exists(PEEK_KEPT_TAG) || frames < 5) {
+            assertTrue(frames++ < 300)
+            if (exists(FLOATING_PAGE_TAG)) pages += bounds(FLOATING_PAGE_TAG)
+            compose.mainClock.advanceTimeByFrame()
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        return pages
+    }
+
+    @Test
+    fun itTurnsIntoTheFloatingWindow() {
+        show()
+        val (one) = openTabs("One")
+        val session = peek()
+        val pages = float(session)
+        assertFloats(session)
+        assertEquals(one, tabs.stageTabId)
+        val rest = bounds(FLOATING_PAGE_TAG)
+        assertEquals(
+            "it waits out of sight, and is then in its place at once",
+            listOf(rest),
+            pages
+                .filter {
+                    it.left <
+                        1280f
+                }.distinct(),
+        )
+        assertTrue("$pages", pages.first().left >= 1280f)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h914dp")
+    fun itTurnsIntoTheWindowAtTheTopOfAPhone() {
+        window = PHONE
+        show(reducedMotion = true)
+        openTabs("One")
+        val session = peek()
+        compose.runOnIdle { session.finishLoading(title = "Floats") }
+        choose(PEEK_FLOAT_TAG)
+        assertFloats(session)
+    }
+
+    @Test
+    fun aParkedWindowMakesWayForIt() {
+        show()
+        val (_, two) = openTabs("One", "Two")
+        compose.runOnIdle {
+            controller.floatTab(two, ScreenSide.Right)
+            controller.parkFloating()
+        }
+        compose.waitForIdle()
+        val session = peek()
+        float(session)
+        assertFloats(session)
+        assertEquals(ScreenSide.Right, tabs.floating?.side)
+        assertFalse(exists(PARK_HANDLE_TAG))
+        assertTrue("still open", tabs.tabs.any { it.id == two })
+    }
+
+    @Test
+    fun aFoldOnTheWayEndsInTheWindowThere() {
+        show()
+        openTabs("One")
+        val session = peek()
+        compose.runOnIdle { session.finishLoading(title = "Floats") }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(PEEK_FLOAT_TAG).performClick()
+        repeat(6) { compose.mainClock.advanceTimeByFrame() }
+        window = PHONE
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertFloats(session)
+    }
+
+    @Test
+    fun backRightAfterItParksTheWindow() {
+        show()
+        openTabs("One")
+        val session = peek()
+        compose.runOnIdle { session.finishLoading(title = "Floats") }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(PEEK_FLOAT_TAG).performClick()
+        var frames = 0
+        while (controller.floatingSession.value !== session) {
+            assertTrue(frames++ < 30)
+            compose.mainClock.advanceTimeByFrame()
+        }
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        back()
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(true, tabs.floating?.isParked)
+        assertFalse(compose.activity.isFinishing)
+        assertFalse(exists(PEEK_KEPT_TAG))
+    }
+
+    @Test
+    fun aPrivatePreviewFloatsInPrivateBrowsing() {
+        show()
+        openTabs("Secret", isPrivate = true)
+        val session = peek()
+        float(session)
+        assertFloats(session)
+        assertTrue(tabs.isPrivate)
+        assertNull(tabs.normalFloating)
+    }
+
     @Test
     fun theMenusOpenInSplitOpensTheLinkInTheOtherPane() {
         show()
@@ -892,6 +1053,7 @@ class PeekScreenTest {
         compose.runOnIdle { session.finishLoading(title = "A page") }
         compose.waitForIdle()
         assertFalse(exists(PEEK_SHARE_TAG))
+        assertTrue(exists(PEEK_FLOAT_TAG))
         val site = bounds(PEEK_SITE_TAG)
         assertTrue("$site", site.width >= 128f && site.height >= 48f)
 
@@ -999,7 +1161,8 @@ class PeekScreenTest {
         show()
         openTabs("One")
         peek()
-        val tags = listOf(PEEK_CLOSE_TAG, PEEK_PARK_TAG, PEEK_SHARE_TAG, PEEK_SPLIT_TAG, PEEK_PROMOTE_TAG)
+        val tags =
+            listOf(PEEK_CLOSE_TAG, PEEK_PARK_TAG, PEEK_SHARE_TAG, PEEK_SPLIT_TAG, PEEK_FLOAT_TAG, PEEK_PROMOTE_TAG)
         val buttons = tags.map(::bounds)
         assertTrue("$buttons", buttons.all { it.width >= 48f && it.height >= 48f && it.bottom <= 360f })
         for ((i, one) in buttons.withIndex()) assertFalse(buttons.drop(i + 1).any(one::overlaps))

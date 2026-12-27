@@ -17,7 +17,9 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
@@ -57,6 +59,7 @@ import org.iloni.fetch.ui.bar.PARKED_ASKING_TAG
 import org.iloni.fetch.ui.bar.PARKED_PILL_TAG
 import org.iloni.fetch.ui.bar.REOPEN_PILL_TAG
 import org.iloni.fetch.ui.browser.BrowserScreen
+import org.iloni.fetch.ui.floating.FLOATING_ROW_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.split.SPLIT_SECOND_TAG
@@ -285,10 +288,92 @@ class ParkedPeekScreenTest {
         val config = compose.onNodeWithTag(PARKED_PILL_TAG).fetchSemanticsNode().config
         assertEquals("Bring back", config.getOrNull(SemanticsActions.OnClick)?.label)
         val actions = config[SemanticsActions.CustomActions]
-        assertEquals(listOf("Close preview"), actions.map { it.label })
-        compose.runOnIdle { actions.single().action() }
+        assertEquals("Preview options", config.getOrNull(SemanticsActions.OnLongClick)?.label)
+        assertEquals(
+            listOf("Open in floating window", "Open in split view", "Open in new tab", "Close preview"),
+            actions.map { it.label },
+        )
+        compose.runOnIdle { actions.last().action() }
         compose.waitForIdle()
         assertNull(controller.parkedPeek.value)
+    }
+
+    private fun holdPill() {
+        compose.onNodeWithTag(PARKED_PILL_TAG).performTouchInput { longClick() }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun heldItsMenuTurnsItIntoATabWhereverThatIsWanted() {
+        show()
+        open("One")
+        val one = tabs.stageTabId!!
+        val results =
+            listOf<Pair<String, (FakeEngineSession) -> Unit>>(
+                PARKED_FLOAT_TAG to { session ->
+                    assertSame(session, controller.floatingSession.value)
+                    assertEquals(one, tabs.stageTabId)
+                    compose.onNodeWithTag(FLOATING_ROW_TAG).assertIsDisplayed()
+                },
+                PARKED_SPLIT_TAG to { session ->
+                    assertSame(session, controller.pairedSession.value)
+                    assertEquals(one, tabs.split?.firstId)
+                },
+                PARKED_NEW_TAB_TAG to { session -> assertSame(session, controller.session.value) },
+            )
+        for ((row, check) in results) {
+            val session = peek()
+            tap(PEEK_PARK_TAG)
+            holdPill()
+            assertNull("only its menu opens", controller.peek.value)
+            val pill = bounds(PARKED_PILL_TAG)
+            val menu = bounds(PEEK_MENU_TAG)
+            assertTrue("$menu over $pill", menu.bottom <= pill.top && menu.left >= 0f && menu.right <= 411f)
+            tap(row)
+            assertFalse(exists(PEEK_MENU_TAG) || exists(PARKED_PILL_TAG))
+            assertEquals("nothing loads again", 1 to 0, session.loadedUrls.size to session.reloads)
+            check(session)
+            compose.runOnIdle { tabs.tabs.filter { it.id != one }.forEach { controller.closeTab(it.id) } }
+            compose.waitForIdle()
+        }
+    }
+
+    @Test
+    fun itsMenuClosesItOrGoesByItself() {
+        show()
+        open("One")
+        val session = peek()
+        tap(PEEK_PARK_TAG)
+        val ways =
+            listOf<() -> Unit>(
+                { compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() } },
+                { compose.onNodeWithTag(PEEK_MENU_SCRIM_TAG).performTouchInput { click(Offset(10f, 10f)) } },
+            )
+        for (leave in ways) {
+            holdPill()
+            assertTrue(exists(PEEK_MENU_TAG))
+            leave()
+            compose.waitForIdle()
+            assertFalse(exists(PEEK_MENU_TAG))
+            compose.onNodeWithTag(PARKED_PILL_TAG).assertIsDisplayed()
+        }
+        holdPill()
+        tap(PARKED_CLOSE_TAG)
+        assertNull(controller.parkedPeek.value)
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+        assertTrue(session.isClosed)
+        assertFalse(exists(PEEK_MENU_TAG) || exists(PARKED_PILL_TAG))
+    }
+
+    @Test
+    fun aVerySmallWindowHasNoRoomToFloatOrSplitIt() {
+        show(WindowGeometry(widthDp = 411f, heightDp = 330f))
+        open("One")
+        peek()
+        tap(PEEK_PARK_TAG)
+        holdPill()
+        assertFalse(exists(PARKED_FLOAT_TAG) || exists(PARKED_SPLIT_TAG))
+        assertTrue(exists(PARKED_NEW_TAB_TAG) && exists(PARKED_CLOSE_TAG))
     }
 
     @Test
@@ -727,7 +812,8 @@ class ParkedPeekScreenTest {
         val session = peek()
         tap(PEEK_PARK_TAG)
         tap(PARKED_PILL_TAG)
-        tap(PEEK_SPLIT_TAG)
+        compose.onNodeWithTag(PEEK_FLOAT_TAG).performTouchInput { longClick() }
+        compose.waitForIdle()
         assertEquals("the focus stays", one, tabs.stageTabId)
         assertEquals(one, tabs.split?.firstId)
         assertSame(session, controller.pairedSession.value)
@@ -736,7 +822,7 @@ class ParkedPeekScreenTest {
     }
 
     private fun assertEveryControlIsWhole(within: Float) {
-        for (tag in listOf(PEEK_CLOSE_TAG, PEEK_PARK_TAG, PEEK_SPLIT_TAG, PEEK_PROMOTE_TAG)) {
+        for (tag in listOf(PEEK_CLOSE_TAG, PEEK_PARK_TAG, PEEK_FLOAT_TAG, PEEK_PROMOTE_TAG)) {
             val button = bounds(tag)
             assertTrue("$tag $button", button.width >= 48f && button.height >= 48f && button.bottom <= within)
         }

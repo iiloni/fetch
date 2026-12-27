@@ -98,6 +98,48 @@ class ParkedPeekTest {
         }
 
     @Test
+    fun aParkedPeekBecomesATabWithoutBeingBroughtBackFirst() =
+        runTest {
+            start()
+            open("one")
+            for (place in listOf(PeekPlace.NewTab, PeekPlace.Beside, PeekPlace.Floating)) {
+                val session = park()
+                val peek = parked!!
+                settle()
+                val over = state.activeTabId!!
+                val id = controller.promoteParkedPeek(place)!!
+                assertNull("$place", parked)
+                assertNull("$place", controller.peek.value)
+                assertEquals(PeekEnd.Kept, peek.end)
+                assertEquals("$place", over, state.normalTabs.single { it.id == id }.parentId)
+                val shown =
+                    when (place) {
+                        PeekPlace.Beside -> controller.pairedSession.value
+                        PeekPlace.Floating -> controller.floatingSession.value
+                        else -> controller.session.value
+                    }
+                assertSame("$place", session, shown)
+                assertFalse("$place", session.isShelved)
+                assertTrue("$place", session.opensWindows)
+                assertEquals("nothing loads again", listOf(LINK), session.loadedUrls)
+                assertEquals(0, session.reloads)
+            }
+        }
+
+    @Test
+    fun behindAnOpenPeekTheParkedOneStaysWhereItIs() =
+        runTest {
+            start()
+            open("one")
+            val session = park()
+            controller.peekAt("https://other.example/")
+            val open = controller.peek.value
+            assertNull(controller.promoteParkedPeek(PeekPlace.NewTab))
+            assertSame(open, controller.peek.value)
+            assertSame(session, parked?.session)
+        }
+
+    @Test
     fun broughtBackAtOnceItIsNeverSilenced() =
         runTest {
             start()

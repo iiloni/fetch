@@ -206,14 +206,18 @@ import org.iloni.fetch.ui.library.displayUrl
 import org.iloni.fetch.ui.library.rememberLibraryWriter
 import org.iloni.fetch.ui.peek.ImageHandoverHost
 import org.iloni.fetch.ui.peek.ImageMenuActions
+import org.iloni.fetch.ui.peek.KeptPlace
 import org.iloni.fetch.ui.peek.LinkMenu
 import org.iloni.fetch.ui.peek.LinkMenuActions
+import org.iloni.fetch.ui.peek.ParkedPeekActions
+import org.iloni.fetch.ui.peek.ParkedPeekMenu
 import org.iloni.fetch.ui.peek.PeekActions
 import org.iloni.fetch.ui.peek.PeekDock
 import org.iloni.fetch.ui.peek.PeekHandover
 import org.iloni.fetch.ui.peek.PeekInSight
 import org.iloni.fetch.ui.peek.PeekWindow
 import org.iloni.fetch.ui.peek.copyLink
+import org.iloni.fetch.ui.peek.parkedPeekItems
 import org.iloni.fetch.ui.rememberBackPreview
 import org.iloni.fetch.ui.rememberSettingsWriter
 import org.iloni.fetch.ui.settings.SettingsPage
@@ -317,6 +321,10 @@ fun BrowserScreen(
     val peek = peekInSight.of(openPeek, mayStay = !pictureInPicture)
     val parkedPeek by controller.parkedPeek.collectAsStateWithLifecycle()
     val peekDock = remember { PeekDock() }
+    // The parked preview whose pill was held, for its menu.
+    var parkedMenu by remember { mutableStateOf<LinkPeek?>(null) }
+    // The tab in the floating window that was a preview just now, for as long as that has yet to turn into the window.
+    var floatedPeek by remember { mutableStateOf<String?>(null) }
     val appIcon by appIcons.current.collectAsStateWithLifecycle()
     val adBlocker by controller.extensions.adBlocker.collectAsStateWithLifecycle()
 
@@ -916,6 +924,7 @@ fun BrowserScreen(
                     if (parked && windowHasFocus) releaseKeyboard()
                     if (parked) controller.parkFloating() else controller.showFloating()
                 },
+                carried = floatedPeek,
             )
         }
     floatingWindow = floatingTabWindow
@@ -1104,7 +1113,8 @@ fun BrowserScreen(
             else -> null
         }
     val parkWithBack = { floatingTabWindow.edge.parkFrom(floatingTabWindow.back) }
-    val parksWithBack = tabBack == null && windowHasFocus && floatingTabWindow.isInFront
+    val parksWithBack =
+        tabBack == null && windowHasFocus && (floatingTabWindow.isInFront || floatingTabWindow.isCarried)
 
     // Back (spec: Gestures): the chrome's own layers, then back in the tab, then out of Fetch.
     // Each layer has its own preview, so a gesture only ever does what it showed. The link menu, the
@@ -1212,6 +1222,7 @@ fun BrowserScreen(
             tabSelection.end()
             switcherPull.drop()
             tabPicker.drop()
+            parkedMenu = null
             switcherVisit++
         }
     }
@@ -1224,7 +1235,7 @@ fun BrowserScreen(
                 !editing && !finding && !menuOpen && !switcherOpen && !tabPicker.isShown && !switcherPull.isHeld &&
                     !isCovered &&
                     (librarySheet == null || sheetParked) &&
-                    editedGroup == null && !selectionMenuOpen &&
+                    editedGroup == null && !selectionMenuOpen && parkedMenu == null &&
                     controller.linkMenu.value == null && controller.peek.value == null &&
                     controller.pendingAppLink.value == null &&
                     controller.session.value.let {
@@ -1600,6 +1611,13 @@ fun BrowserScreen(
 
             fun focusedLayer() = if (windowHasFocus) pageStack.floating else pageStack.current
 
+            val sideToFloatPeek = tabs.floating?.side ?: sideToFloatAt()
+            val windowRound =
+                with(density) {
+                    FetchTheme.shapes.radii.dockedSheet
+                        .toPx()
+                }
+
             // Under the bar, which makes way for it and comes back over the page it leaves as a tab.
             PeekWindow(
                 peek = peek.takeUnless { pictureInPicture },
@@ -1617,7 +1635,8 @@ fun BrowserScreen(
                                 newcomer = opened.openerId
                                 peekInSight.letGo()
                             } else {
-                                val kept = controller.promotePeek(place)
+                                val kept = controller.promotePeek(place, sideToFloatPeek)
+                                floatedPeek = kept.takeIf { place == PeekPlace.Floating }
                                 peekColors.tab = kept
                                 if (place != PeekPlace.ThisTab) newcomer = kept
                             }
@@ -1626,6 +1645,7 @@ fun BrowserScreen(
                         onFocusLeft = { if (!editing && !finding) releaseKeyboard() },
                         expansion = browserSettings.previewExpansion,
                         canSplit = splitRoom.fits,
+                        canFloat = tabs.hasRoomToFloat,
                         onShare = { title, url -> shareLink(context, title, url) },
                         onCopy = { url -> copyLink(context, url, isPrivate = tabs.isPrivate) },
                     ),
@@ -1648,6 +1668,7 @@ fun BrowserScreen(
                             // Not before the page comes in: replacing one, both are the same tab's.
                             if (!isGrowing) peekColors.handTo(knownColors)
                             pageStack.isCovered = isGrowing
+                            if (!isGrowing) floatedPeek = null
                         },
                         onColors = { colors -> peekColors.page = peek?.session?.let(colors::of) },
                         onBehindStatusBar = { peekTopColor = it },
@@ -1655,12 +1676,18 @@ fun BrowserScreen(
                         pane = {
                             val area = splitView.area
                             if (windowHasFocus) {
-                                floatingTabWindow.edge.rest to area.corner
+                                KeptPlace(floatingTabWindow.edge.rest, area.corner)
                             } else {
                                 pageStack.current?.side?.takeUnless { splitView.isMaximized }?.let {
-                                    area.bounds(PanePose.pane(it, splitView.ratio)) to area.corner
+                                    KeptPlace(area.bounds(PanePose.pane(it, splitView.ratio)), area.corner)
                                 }
                             }
+                        },
+                        window = { screen ->
+                            val at = floatingTabWindow.pageAt(floatingEdge(window, sideToFloatPeek), screen)
+                            // Its foot is straight, on the row, but where that gives way to the keyboard.
+                            val foot = if (floatingTabWindow.rowHeight > 0f) 0f else windowRound
+                            KeptPlace(at, windowRound, foot).takeIf { floatingHasRoom }
                         },
                     ),
                 tooltips = tooltips,
@@ -1847,6 +1874,26 @@ fun BrowserScreen(
             // The two flows change one after the other: never one of the other browsing mode, not even for a frame.
             val parked = parkedPeek?.takeIf { it.isPrivate == tabs.isPrivate }
             val parkedShown = parked != null && chromeAtRest && !switcherPull.isHeld
+            if (parkedMenu != null && (!parkedShown || parkedMenu !== parked)) parkedMenu = null
+
+            fun keepParked(place: PeekPlace) {
+                haptics.confirm()
+                controller.promoteParkedPeek(place, sideToFloatPeek)
+            }
+            val parkedItems =
+                parkedPeekItems(
+                    ParkedPeekActions(
+                        onFloat =
+                            {
+                                controller.promoteParkedPeek(PeekPlace.Floating, sideToFloatPeek)
+                                Unit
+                            }.takeIf { tabs.hasRoomToFloat },
+                        onSplit = { keepParked(PeekPlace.Beside) }.takeIf { splitRoom.fits },
+                        onOpenTab = { keepParked(PeekPlace.NewTab) },
+                        onClose = controller::dismissParkedPeek,
+                    ),
+                )
+
             val windowShown = chromeAtRest && !switcherPull.isHeld
             val windowAtTop =
                 when {
@@ -1999,6 +2046,13 @@ fun BrowserScreen(
                             isAsking = parked?.isAsking(session) == true,
                             onOpen = controller::unparkPeek,
                             onClose = controller::dismissParkedPeek,
+                            hold =
+                                GestureAction(stringResource(R.string.peek_parked_menu)) {
+                                    // One held on its way out is no longer there to be asked about.
+                                    parkedMenu = controller.parkedPeek.value
+                                },
+                            // The pill has closing it already.
+                            moreActions = parkedItems.dropLast(1).map { GestureAction(it.label, it.onClick) },
                         ),
                     window = windowAtTop,
                 )
@@ -2026,6 +2080,13 @@ fun BrowserScreen(
                             end = FetchTheme.spacing.gutter,
                             bottom = barHeight + FetchTheme.spacing.pillMargin * 2 + bannerLift,
                         ).widthIn(max = BANNER_MAX_WIDTH),
+            )
+            // Over the banner too, which has the same place.
+            ParkedPeekMenu(
+                peek = parkedMenu,
+                items = parkedItems,
+                anchor = { peekDock.bounds.translate(-tabDrag.origin) },
+                onDismiss = { parkedMenu = null },
             )
             val write = rememberLibraryWriter()
             val resources = LocalResources.current

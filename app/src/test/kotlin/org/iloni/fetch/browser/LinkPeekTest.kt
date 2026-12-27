@@ -622,6 +622,77 @@ class LinkPeekTest {
             assertEquals(PeekEnd.Closed, closed.end)
         }
 
+    @Test
+    fun aPeekFloatsOverThePageItsLinkIsInAsATabAfterIt() =
+        runTest {
+            start()
+            val (one, first) = open("one")
+            open("two")
+            controller.selectTab(one)
+            val session = peek().also { it.finishLoading(title = "Peeked") }
+            val id = controller.promotePeek(PeekPlace.Floating, ScreenSide.Right)
+            assertEquals(FloatingTab(id!!, ScreenSide.Right, hasFocus = true), state.floating)
+            assertEquals(one, state.stageTabId)
+            assertEquals(id, state.normalTabs[state.normalTabs.indexOfFirst { it.id == one } + 1].id)
+            assertSame(first, controller.stageSession.value)
+            assertSame(session, controller.floatingSession.value)
+            assertEquals("live, and as it was", listOf(LINK), session.loadedUrls)
+            assertEquals(0, session.reloads)
+        }
+
+    @Test
+    fun aPeekOverTheFloatingWindowTakesItsPlace() =
+        runTest {
+            start()
+            val (one) = open("one")
+            val (two, second) = open("two")
+            controller.floatTab(two, ScreenSide.Right)
+            assertEquals("the link is in the window", two, state.activeTabId)
+            val session = peek()
+            assertEquals(two, controller.peek.value?.sourceTabId)
+            val id = controller.promotePeek(PeekPlace.Floating, ScreenSide.Left)
+            assertEquals(
+                "on the side the window was",
+                FloatingTab(id!!, ScreenSide.Right, hasFocus = true),
+                state.floating,
+            )
+            assertEquals(one, state.stageTabId)
+            assertSame(session, controller.floatingSession.value)
+            assertEquals(
+                "the other is a tab again, before it",
+                listOf(one, two, id),
+                state.normalTabs.map { it.id }.takeLast(3),
+            )
+            assertFalse(second.isClosed)
+        }
+
+    @Test
+    fun aPeekWithNoRoomToFloatFillsTheScreen() =
+        runTest {
+            start()
+            open("one")
+            controller.onRoomToFloat(false)
+            val session = peek()
+            val id = controller.promotePeek(PeekPlace.Floating)
+            assertNull(state.normalFloating)
+            assertEquals(id, state.stageTabId)
+            assertSame(session, controller.session.value)
+        }
+
+    @Test
+    fun aPrivatePeekFloatsAmongThePrivateTabs() =
+        runTest {
+            start()
+            open("one")
+            val (secret) = open("secret", isPrivate = true)
+            peek()
+            val id = controller.promotePeek(PeekPlace.Floating)
+            assertEquals(id, state.privateFloating?.tabId)
+            assertNull(state.normalFloating)
+            assertEquals(secret, state.stageTabId)
+            assertTrue(history.state.value.none { it.url == LINK })
+        }
+
     private companion object {
         const val LINK = "https://link.example/"
     }

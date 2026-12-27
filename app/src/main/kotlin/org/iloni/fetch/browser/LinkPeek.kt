@@ -1,6 +1,9 @@
 package org.iloni.fetch.browser
 
 import android.graphics.Bitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -44,9 +47,11 @@ class LinkPeek internal constructor(
     var origin: Rect? = origin
         internal set
 
-    /** How it ended, set before it is gone from the screen's state; null while it is open. */
-    @Volatile
-    var end: PeekEnd? = null
+    /**
+     * How it ended, set before it is gone from the screen's state; null while it is open. Snapshot state: one still on
+     * its way to the pill can become a tab's, and its window has to let go of the page for that.
+     */
+    var end by mutableStateOf<PeekEnd?>(null)
         internal set
 
     /** Why it was [kept][PeekEnd.Kept], if its page opened a window of its own; null when the user kept it. */
@@ -104,6 +109,9 @@ enum class PeekPlace {
 
     /** A tab of its own beside that one, in split view. */
     Beside,
+
+    /** A tab of its own after that one, in a window over the page (ADR 0008). */
+    Floating,
 }
 
 /** What became of a preview. */

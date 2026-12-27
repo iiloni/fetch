@@ -426,14 +426,19 @@ internal fun GraphicsLayerScope.drawFloating(
 /** Something at no size at all has no inverse, for touches to be found in it. */
 private const val MIN_SCALE = 0.01f
 
-/** A rounded rect at [bounds] of whatever it shapes. */
+/** A rounded rect at [bounds] of whatever it shapes, whose [foot] can be rounded otherwise. */
 internal class BoundsShape(
     private val bounds: Rect,
     private val radius: Float,
+    private val foot: Float = radius,
 ) : Shape {
     override fun createOutline(
         size: Size,
         layoutDirection: LayoutDirection,
         density: Density,
-    ): Outline = Outline.Rounded(RoundRect(bounds, CornerRadius(radius)))
+    ): Outline {
+        val top = CornerRadius(radius)
+        val foot = CornerRadius(foot)
+        return Outline.Rounded(RoundRect(bounds, top, top, foot, foot))
+    }
 }

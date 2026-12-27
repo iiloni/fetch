@@ -54,12 +54,16 @@ images also say what GeckoView cannot tell.
   pulls on to one, for which the preview's `EngineSurface` alone `pullsUp`.
 - Every way out of a preview into a tab goes through `promotePeek(place)`.
 - `promotePeek` keeps it where `PeekPlace` says, its session handed over so that nothing reloads: as a new tab, in the place of the page it is
-  over, or as a split pane. Expand does the one `PreviewExpansion` says, and held the other.
+  over, as a split pane or in the floating window. Expand does the one `PreviewExpansion` says, and held the other.
 - A picture of the page grows to the page's size, or its pane's, over the last page (`PageStack.isCovered`) until the tab has drawn it. For a
   new split pane the window only makes way.
 - **The status bar** is taken in by that picture (`boundsAround`), in the page's color, read as the window sets off. `PeekHandover.onBehindStatusBar`
   has the icons suit it once it is behind them. The tab is given the color as its page comes in (`KeptPageColors` in `BrowserScreen`), and
   `PageStack.broughtIn` has `FetchStatusBarEdge` start anew with it rather than fade to it under the window. A pane and reduced motion have none of this.
+- **Into the floating window** (`PeekPlace.Floating`) the picture goes where the page will be in it (`PeekHandover.window`, by `EdgeWindowPlan.restAt`, as the window is not
+  there yet). Until it is there the window waits as `carried` ([floating-tabs.md](floating-tabs.md)). The window stands below the status bar, so that has no part in this.
+- `ParkedPeekMenu` (`ui/peek`) is what holding the pill opens. `parkedPeekItems` are its rows and the pill's actions for assistive technology: a new row is
+  a callback in `ParkedPeekActions` and a line there. The screen keeps whose menu is open, not that one is. They go through `promoteParkedPeek`.
 - `PeekBar` turns the site into the bar meanwhile: it draws `BarAnchor`'s `face` and `addressFace` on glass of its own. The bar is in place from the
   start, but `carried`, drawn nowhere else, until the two meet, and the tab strip waits while they are `crossing`. Only then is a new tab counted or given its chip
   (`newcomer` in `BrowserScreen`).

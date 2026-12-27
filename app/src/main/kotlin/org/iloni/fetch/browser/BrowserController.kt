@@ -1015,20 +1015,37 @@ class BrowserController(
 
     fun dismissParkedPeek() = links.dismissParked()
 
+    /** Has the parked peek's page be a tab's at once, as if it had been brought back first ([unparkPeek], [promotePeek]). */
+    fun promoteParkedPeek(
+        place: PeekPlace,
+        side: ScreenSide = ScreenSide.Left,
+    ): String? {
+        if (links.peek.value != null) return null
+        unparkPeek()
+        return promotePeek(place, side)
+    }
+
     /**
      * Has the peek's page be a tab's from now on, live and as it is: nothing loads again. Which tab is up to
-     * [place]; it shows at once, or beside the active tab in split view. Returns the tab's id.
+     * [place]; it shows at once, beside the active tab in split view or in the floating window, which then first stands on
+     * [side] ([floatTab]). Without room for either it fills the screen. Returns the tab's id.
      */
-    fun promotePeek(place: PeekPlace = PeekPlace.NewTab): String? {
+    fun promotePeek(
+        place: PeekPlace = PeekPlace.NewTab,
+        side: ScreenSide = ScreenSide.Left,
+    ): String? {
         val taken = links.take() ?: return null
         val source = mutableTabs.value.find(taken.sourceTabId)
         if (place == PeekPlace.ThisTab && source != null) {
             replacePage(source, taken.session, taken.pageUrl, taken.session.state.value.title)
             return source.id
         }
-        val inSplit = place == PeekPlace.Beside && mutableTabs.value.hasRoomForTwo
-        val tab = addTabOf(taken, select = !inSplit)
-        if (!inSplit || !showBeside(tab.id)) selectTab(tab.id)
+        val state = mutableTabs.value
+        val inSplit = place == PeekPlace.Beside && state.hasRoomForTwo
+        val floats = place == PeekPlace.Floating && state.hasRoomToFloat
+        val tab = addTabOf(taken, select = !inSplit && !floats)
+        val isPlaced = (inSplit && showBeside(tab.id)) || (floats && floatTab(tab.id, side))
+        if (!isPlaced) selectTab(tab.id)
         syncActiveSession()
         if (!tab.isPrivate) stripChanged()
         return tab.id

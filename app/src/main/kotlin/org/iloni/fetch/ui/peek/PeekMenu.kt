@@ -49,7 +49,7 @@ import kotlin.math.roundToInt
 /**
  * What to do with the address of a preview's page: a menu that rises out of the site in the preview's controls, under the
  * whole [url]. Lay it over the window and its controls. It is in their window rather than one of its own, which
- * would take the keyboard from the page.
+ * would take the keyboard from the page. A parked preview's pill has one like it ([ParkedPeekMenu]).
  */
 @Composable
 internal fun PeekMenu(
@@ -60,6 +60,9 @@ internal fun PeekMenu(
     anchor: () -> Rect,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    title: String = stringResource(R.string.link_menu),
+    /** Whether what it lies on is what its glass would blur: the page, and not a preview over that. */
+    isOverPage: Boolean = false,
 ) {
     val back = rememberBackPreview()
     val popover = rememberFetchPopover(open, back = { back.progress })
@@ -70,12 +73,13 @@ internal fun PeekMenu(
     val spacing = FetchTheme.spacing
     val colors = FetchTheme.colors
     val insets = WindowInsets.safeDrawing
-    val title = stringResource(R.string.link_menu)
     var pivot by remember { mutableStateOf(TransformOrigin(0.5f, 1f)) }
     Box(modifier.fillMaxSize()) {
         if (open) DismissScrim(onDismiss, Modifier.testTag(PEEK_MENU_SCRIM_TAG))
         // A live blur would be of the page under the preview, which is not what this lies on.
-        CompositionLocalProvider(LocalFetchGlassBlurEnabled provides false) {
+        CompositionLocalProvider(
+            LocalFetchGlassBlurEnabled provides (isOverPage && LocalFetchGlassBlurEnabled.current),
+        ) {
             Column(
                 Modifier
                     .layout { measurable, constraints ->

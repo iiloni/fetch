@@ -242,7 +242,10 @@ internal class EdgeWindowPlan(
     private var screen by mutableStateOf(IntSize.Zero)
 
     /** The room above a [keyboard] that high, in pixels, and all there is without one. */
-    private fun roomOver(keyboard: Int): Rect =
+    private fun roomOver(
+        keyboard: Int,
+        screen: IntSize = this.screen,
+    ): Rect =
         with(density) {
             val room = clearOf(screen.toSize())
             if (keyboard <= 0) return room
@@ -268,20 +271,26 @@ internal class EdgeWindowPlan(
         }
 
     /**
-     * Where a window would rest at [edge] in [screen] without a keyboard, whether or not one is there: for what is on its
-     * way to be one. Changes nothing, so it can be asked while drawing.
+     * Where the window would rest at [edge] of a [screen] that large, for what goes there ahead of it, over a [keyboard]
+     * that high, by default the one that is there. Nothing is settled by asking, so it can be done while drawing.
      */
     fun restAt(
         edge: ScreenEdge,
-        screen: Size,
+        screen: IntSize,
+        keyboard: Int = this.keyboard.getBottom(density),
     ): Rect =
         with(density) {
-            val room = clearOf(screen)
+            val room = roomOver(0, screen)
             val sizes = sizing(edge, DpSize(room.width.toDp(), room.height.toDp()))
-            val length = if (edge.isSide) room.width else room.height
-            val reach =
-                state.reachIn(edge.isSide, length, sizes.least.toPx(), sizes.first.toPx(), sizes.most.toPx())
-            edgeWindowRest(edge, room, reach, breadthAt(edge))
+            state.restAt(
+                edge = edge,
+                room = roomOver(keyboard, screen),
+                clear = room.size,
+                breadth = breadthAt(edge),
+                least = sizes.least.toPx(),
+                first = sizes.first.toPx(),
+                most = sizes.most.toPx(),
+            )
         }
 
     private fun clearOf(screen: Size): Rect =

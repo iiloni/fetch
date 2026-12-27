@@ -7,9 +7,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.iloni.fetch.R
+import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
@@ -262,6 +264,50 @@ class FloatingTabTest {
         fetch.await("the window that asked has gone") { tabs.tabs.map { it.id } == before }
         assertNotNull(tabs.floating)
         assertEquals("nothing loads again", 1, site.requestsFor("/").size)
+    }
+
+    /** Its page has one surface in the preview and another in the window, with a picture over the change. */
+    @Test
+    fun aPreviewTurnsIntoTheWindowAndBackIntoOneFromItsPill() {
+        page("/red", "#FF0000")
+        fetch.open(
+            site.page(
+                "/blue",
+                "/blue 0",
+                "<a class='all' href='/red'>/red</a>",
+                style = "html { background: #0000FF } .all { position: fixed; inset: 0; color: #0000FF }",
+            ),
+        )
+        fetch.previewLinks(site, LinkPreviewMode.AllLinks)
+        fetch.tapPage(0.5f, 0.3f)
+        fetch.awaitPageShows(RED)
+        val preview = checkNotNull(browser.peek.value).session
+        fetch.alwaysShows("the page is in sight", {
+            fetch.tap(fetch.described(R.string.floating_open))
+            awaitWindowAtTheTop()
+        }) { it.find(RED) != null }
+        assertSame(preview, browser.floatingSession.value)
+        tapIn(RED)
+        awaitTaps("/red", 1)
+
+        // One opened from the page under the window takes its place, from the pill it waits in.
+        fetch.tapPage(0.5f, 0.75f)
+        fetch.await("another preview is open") { browser.peek.value != null }
+        val second = checkNotNull(browser.peek.value).session
+        fetch.tap(fetch.described(R.string.peek_park))
+        val pill = fetch.described(R.string.peek_parked, "localhost")
+        fetch.awaitShown(pill)
+        val float = fetch.labelled(R.string.floating_open)
+        fetch.atRest(pill).let {
+            fetch.holdPage(it.exactCenterX() / fetch.width, it.exactCenterY() / fetch.height, float)
+        }
+        fetch.tap(float)
+        fetch.await("the parked page floats") { browser.floatingSession.value === second }
+        awaitWindowAtTheTop()
+        tapIn(RED)
+        awaitTaps("/red", 1)
+        assertEquals("each loaded once", 2, site.requestsFor("/red").size)
+        assertEquals("the first is a tab again", 3, tabs.tabs.size)
     }
 
     private fun openBlueThenRed() {

@@ -200,13 +200,27 @@ internal class EdgeWindowState(
         this.least = minOf(least, this.most)
         this.first = first
         this.breadth = breadth
-        rest = edgeWindowRest(edge, room, chosenReach(), breadth)
+        rest = restAt(edge, room, clear, breadth, least, first, most)
+    }
+
+    /** Where it would stand at [edge], given what [place] is, without having it go there. */
+    fun restAt(
+        edge: ScreenEdge,
+        room: Rect,
+        clear: Size,
+        breadth: Float,
+        least: Float,
+        first: Float,
+        most: Float,
+    ): Rect {
+        val reach = reachIn(edge.isSide, if (edge.isSide) clear.width else clear.height, least, first, most)
+        return edgeWindowRest(edge, room, reach, breadth)
     }
 
     private fun chosenReach(): Float = reachIn(edge.isSide, length, least, first, most)
 
     /** How far a window at a side or not reaches in [length] of room: as far as the user has made it, or the [first] time. */
-    fun reachIn(
+    private fun reachIn(
         isSide: Boolean,
         length: Float,
         least: Float,
