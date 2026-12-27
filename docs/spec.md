@@ -745,8 +745,8 @@ Two tabs of the same set can be on screen together, both live, on every screen:
   A link or a preview opens second and leaves the focus with the page it came from. Of two selected tabs, the one chosen first
   comes first and has the focus.
 - **Choosing the other tab.** On a phone, Split view in the menu, or the page dragged into the upper half (see *Choices*),
-  puts the page in the first half, and the other tabs' cards show in the second, as if they had been under it. In the
-  dock's place it says "Choose the other tab", with New tab and a cancel button.
+  puts the page in the first half, and the other tabs' cards show in the second, as if they had been under it. The switcher's
+  dock is there as ever, but says "Choose the other tab" where its toggle is, and has a cancel button where Done is.
   - The one chosen grows from its card into its pane and has the focus. A new tab opens there, ready for its address,
     and with no other tab it does so at once **(default)**.
   - Nothing changes among the tabs before that. The cancel button, Back or a tap on the page has the page fill the screen

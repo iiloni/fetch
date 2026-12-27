@@ -355,7 +355,8 @@ slower than a flick is taken. The haptic, the glass and the smaller page come to
 24 dp down) to say that they are not what letting go leads to. The page then lands with its live picture, each edge with
 what was left of its own way, and the cards that were behind it are the ones to choose from: nothing is replaced on the way.
 Choosing is therefore a state of the switcher (`TabPicker`), not a screen of its own, drawn around the page, which stays
-live and laid out as it was. **Revisit trigger:** a second target.
+live and laid out as it was. The dock keeps its separate pieces for the same reason: New tab stands where it always does, and only what the
+toggle's and Done's glass show changes. The one wide bar is for the several actions of a selection. **Revisit trigger:** a second target.
 
 **Shapes are concentric.** `FetchRadii` gives the pill 22 dp and the controls inset inside it
 18 dp and 16 dp, so nested curves share a center, and the tab count's 24 dp badge in its 48 dp

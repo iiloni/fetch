@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -31,6 +32,7 @@ import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.bar.BAR_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
+import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.browser.BrowserScreen
 import org.iloni.fetch.ui.browser.MENU_SPLIT_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
@@ -160,6 +162,21 @@ class TabPickerScreenTest {
     }
 
     @Test
+    fun itsDockIsTheSwitchersWithOtherWordsOnIt() {
+        show()
+        openTabs("One", "Two")
+        choose(TAB_COUNT_TAG)
+        val pieces = listOf(TAB_SEGMENTS_TAG, TAB_NEW_TAG, TAB_DONE_TAG).map(::bounds)
+        choose(TAB_DONE_TAG)
+        openSplitView()
+        assertEquals(pieces, listOf(TAB_SEGMENTS_TAG, TAB_NEW_TAG, TAB_PICK_CANCEL_TAG).map(::bounds))
+        assertEquals("only the toggle's glass", bounds(TAB_SEGMENTS_TAG), bounds(TAB_DOCK_SHELL_TAG))
+        val words = compose.onNodeWithText("Choose the other tab").fetchSemanticsNode().boundsInRoot
+        assertTrue("$words", pieces.first().let { words.left >= it.left && words.right <= it.right })
+        assertFalse("no other set to show", exists(TAB_SEGMENT_PRIVATE_TAG))
+    }
+
+    @Test
     fun theOneChosenGoesBesideItWithTheFocus() {
         show()
         val (one, _, three) = openTabs("One", "Two", "Three")
@@ -182,7 +199,7 @@ class TabPickerScreenTest {
         show()
         val (_, two) = openTabs("One", "Two")
         openSplitView()
-        choose(TAB_PICK_NEW_TAG)
+        choose(TAB_NEW_TAG)
         assertEquals(3, tabs.tabs.size)
         assertEquals(two, tabs.split?.firstId)
         assertEquals(tabs.activeTabId, tabs.split?.secondId)

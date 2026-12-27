@@ -34,18 +34,11 @@ import kotlin.math.roundToInt
  * The switcher's dock turning into the bar of what can be done with the selected tabs, and back: one
  * piece of glass, the toggle's, widens over New tab and Done, which make way, while the toggle's face
  * blurs away and the bar's comes into focus on it. A Back gesture, which would end the selection, takes it
- * part of the way back. The bar for choosing the other tab of a split view ([PickBar]) comes in the same way.
+ * part of the way back.
  */
 @Stable
-internal class DockMorph(
-    /** The bar is there from the start, not on its way in. */
-    isBar: Boolean = false,
-) {
-    val progress =
-        Animatable(
-            if (isBar) 1f else 0f,
-            FetchMotion.FRACTION_THRESHOLD,
-        ).apply { updateBounds(lowerBound = 0f) }
+internal class DockMorph {
+    val progress = Animatable(0f, FetchMotion.FRACTION_THRESHOLD).apply { updateBounds(lowerBound = 0f) }
 
     var selecting by mutableStateOf(false)
     var back: BackPreview? by mutableStateOf(null)
@@ -59,8 +52,8 @@ internal class DockMorph(
     /** The bar is there, if only on its way in or out. */
     val hasBar by derivedStateOf { selecting || progress.value > 0f }
 
-    val toggleAlpha: Float get() = 1f - ramp(fraction, TOGGLE_FADE)
-    val barAlpha: Float get() = ramp(fraction - BAR_FROM, 1f - BAR_FROM)
+    val toggleAlpha: Float get() = leavingFace(fraction)
+    val barAlpha: Float get() = comingFace(fraction)
 
     /** How wide the glass is now in a dock [width] wide. */
     fun glassPx(width: Float): Float = togglePx + (width - togglePx) * fraction
@@ -72,7 +65,7 @@ internal fun rememberDockMorph(
     back: BackPreview?,
 ): DockMorph {
     val motion = FetchTheme.motion
-    val morph = remember { DockMorph(isBar = selecting) }
+    val morph = remember { DockMorph() }
     morph.selecting = selecting
     // With reduced motion it stays put until Back goes through.
     morph.back = back.takeUnless { motion.reducedMotion }
@@ -100,12 +93,20 @@ internal fun DockGlass(
 }
 
 /** The toggle's face, which goes as the dock becomes the bar. */
-internal fun Modifier.toggleFace(morph: DockMorph): Modifier =
+internal fun Modifier.toggleFace(morph: DockMorph): Modifier = dockFace { morph.toggleAlpha }
+
+/** What a piece of the dock's glass shows, blurring away as another takes its place there. */
+internal fun Modifier.dockFace(shown: () -> Float): Modifier =
     graphicsLayer {
-        val face = morph.toggleAlpha
+        val face = shown()
         alpha = face
         renderEffect = morphBlur((1f - face) * MORPH_BLUR.toPx())
     }
+
+/** How much shows of the face that goes, [fraction] of the way to the next, and of the one that comes. */
+internal fun leavingFace(fraction: Float): Float = 1f - ramp(fraction, TOGGLE_FADE)
+
+internal fun comingFace(fraction: Float): Float = ramp(fraction - BAR_FROM, 1f - BAR_FROM)
 
 /** The bar's face, never past the glass it is on (with corners of [radius]). */
 internal fun Modifier.barFace(

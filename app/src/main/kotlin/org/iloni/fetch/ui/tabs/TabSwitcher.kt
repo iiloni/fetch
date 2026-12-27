@@ -181,8 +181,8 @@ data class TabSwitcherActions(
  * header, or the button at the top left, starts a [selection]: a drag on from there or taps choose tabs, and
  * the dock turns into the bar of what can be done with them ([DockMorph]).
  *
- * To [pick] the other tab of a split view the same cards show around the page, only to choose from, and [PickBar] is in
- * the dock's place.
+ * To [pick] the other tab of a split view the same cards show around the page, only to choose from, and the dock says so
+ * in the toggle's place ([PickFaces]).
  *
  * The cards scroll under the dock, which blurs them unless [liveBlur] is off. A [transition]
  * brings the switcher in and out (see [TabSwitcherTransition]); without one it is simply there.
@@ -241,7 +241,7 @@ fun TabSwitcher(
     // One for each set: both have their grids for a moment as the one fades into the other.
     val regularCover = remember { SwitcherCover() }
     val privateCover = remember { SwitcherCover() }
-    val morph = rememberDockMorph(selection.isActive || pick != null, selectionBack)
+    val morph = rememberDockMorph(selection.isActive, selectionBack)
     val picker = transition?.picker.takeIf { pick != null }
     val room =
         picker?.let {
@@ -438,24 +438,12 @@ fun TabSwitcher(
                     actions = actions,
                     transition = transition,
                     morph = morph,
+                    picks = pick != null,
                     tooltips = tooltips,
                     // Whichever is on its way out lies under the other, past touching.
                     modifier = Modifier.align(Alignment.BottomCenter).zIndex(if (morph.selecting) 0f else 1f),
                 )
-                if (pick != null) {
-                    PickBar(
-                        isPrivate = showingPrivate,
-                        actions = actions,
-                        height = controlHeight,
-                        tooltips = tooltips,
-                        transition = transition,
-                        modifier =
-                            Modifier
-                                .onGloballyPositioned { transition?.bulkPlaced(it) }
-                                .barFace(morph, FetchTheme.shapes.radii.pill)
-                                .pickBarFace(transition, FetchTheme.shapes.radii.pill),
-                    )
-                } else if (morph.hasBar) {
+                if (morph.hasBar) {
                     BulkBar(
                         tabs = shown,
                         selection = selection,
@@ -923,7 +911,8 @@ private fun UndoBar(
 /**
  * The Tabs / Private toggle on thick glass, then New tab as a floating action button in the
  * set's accent, then Done (a caret down, back to the page) on its own glass, the two buttons at
- * the toggle's height with corners concentric to it.
+ * the toggle's height with corners concentric to it. While it [picks] the other tab of a split view, the toggle's glass
+ * says what to do, and Done is × ([PickFaces]).
  */
 @Composable
 private fun Dock(
@@ -933,6 +922,7 @@ private fun Dock(
     actions: TabSwitcherActions,
     transition: TabSwitcherTransition?,
     morph: DockMorph,
+    picks: Boolean,
     tooltips: HoldTooltipState,
     modifier: Modifier = Modifier,
 ) {
@@ -942,17 +932,22 @@ private fun Dock(
     val controlHeight = spacing.touchTarget + spacing.pillInset * 2
     val newTabSpot = rememberDockSpot(transition, morph, coveredFrom = NEW_TAB_COVERED)
     val doneSpot = rememberDockSpot(transition, morph, coveredFrom = DONE_COVERED)
+    val faces = rememberPickFaces(picks)
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
                 .then(
-                    if (morph.selecting) Modifier.clearAndSetSemantics {} else Modifier.testTag(TAB_DOCK_TAG),
+                    if (morph.selecting) {
+                        Modifier.clearAndSetSemantics {}
+                    } else {
+                        Modifier.testTag(if (picks) TAB_PICK_BAR_TAG else TAB_DOCK_TAG)
+                    },
                 ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.sm),
     ) {
-        Row(
+        Box(
             modifier =
                 Modifier
                     .weight(1f)
@@ -961,37 +956,54 @@ private fun Dock(
                     .onGloballyPositioned { transition?.togglePlaced(it) }
                     .toggleFace(morph)
                     .dockSegments(transition, shapes.radii.pill)
-                    .padding(spacing.pillInset)
-                    .selectableGroup(),
+                    .padding(spacing.pillInset),
         ) {
-            Segment(
-                label = stringResource(R.string.tabs_segment_regular),
-                count = normalCount,
-                description =
-                    pluralStringResource(
-                        R.plurals.tabs_segment_regular_description,
-                        normalCount,
-                        normalCount,
-                    ),
-                selected = !showingPrivate,
-                isPrivate = false,
-                onClick = { actions.onShowPrivate(false) },
-                modifier = Modifier.weight(1f).testTag(TAB_SEGMENT_REGULAR_TAG),
-            )
-            Segment(
-                label = stringResource(R.string.tabs_segment_private),
-                count = privateCount,
-                description =
-                    pluralStringResource(
-                        R.plurals.tabs_segment_private_description,
-                        privateCount,
-                        privateCount,
-                    ),
-                selected = showingPrivate,
-                isPrivate = true,
-                onClick = { actions.onShowPrivate(true) },
-                modifier = Modifier.weight(1f).testTag(TAB_SEGMENT_PRIVATE_TAG),
-            )
+            if (faces.hasOwn) {
+                Row(
+                    Modifier
+                        .dockFace { faces.own }
+                        .then(if (picks) Modifier.clearAndSetSemantics {} else Modifier.selectableGroup()),
+                ) {
+                    Segment(
+                        label = stringResource(R.string.tabs_segment_regular),
+                        count = normalCount,
+                        description =
+                            pluralStringResource(
+                                R.plurals.tabs_segment_regular_description,
+                                normalCount,
+                                normalCount,
+                            ),
+                        selected = !showingPrivate,
+                        isPrivate = false,
+                        onClick = { actions.onShowPrivate(false) },
+                        modifier = Modifier.weight(1f).testTag(TAB_SEGMENT_REGULAR_TAG),
+                    )
+                    Segment(
+                        label = stringResource(R.string.tabs_segment_private),
+                        count = privateCount,
+                        description =
+                            pluralStringResource(
+                                R.plurals.tabs_segment_private_description,
+                                privateCount,
+                                privateCount,
+                            ),
+                        selected = showingPrivate,
+                        isPrivate = true,
+                        onClick = { actions.onShowPrivate(true) },
+                        modifier = Modifier.weight(1f).testTag(TAB_SEGMENT_PRIVATE_TAG),
+                    )
+                }
+            }
+            if (faces.hasPick) {
+                // Over the toggle on its way out, which is past touching.
+                PickTitle(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = spacing.touchTarget)
+                        .dockFace { faces.pick }
+                        .then(if (picks) Modifier else Modifier.clearAndSetSemantics {}),
+                )
+            }
         }
         DockButton(
             label = stringResource(if (showingPrivate) R.string.menu_new_private_tab else R.string.menu_new_tab),
@@ -1012,13 +1024,27 @@ private fun Dock(
             )
         }
         DockButton(
-            label = stringResource(R.string.tabs_done),
+            label = stringResource(if (picks) R.string.split_pick_cancel else R.string.tabs_done),
             onClick = actions.onDismiss,
             size = controlHeight,
             tooltips = tooltips,
-            modifier = Modifier.dockArrival(transition, doneSpot).testTag(TAB_DONE_TAG),
+            modifier =
+                Modifier
+                    .dockArrival(transition, doneSpot)
+                    .testTag(if (picks) TAB_PICK_CANCEL_TAG else TAB_DONE_TAG),
         ) {
-            Icon(imageVector = FetchIcons.ChevronDown, contentDescription = null, tint = colors.content)
+            Icon(
+                imageVector = FetchIcons.ChevronDown,
+                contentDescription = null,
+                tint = colors.content,
+                modifier = Modifier.dockFace { faces.own },
+            )
+            Icon(
+                imageVector = FetchIcons.Close,
+                contentDescription = null,
+                tint = colors.content,
+                modifier = Modifier.dockFace { faces.pick },
+            )
         }
     }
 }

@@ -42,8 +42,8 @@ page alone and for two, is in [tabs.md](tabs.md).
 - `TabPicker` (`ui/tabs`) is the state: the page it is for, whether there is still a tab to choose, and the choice until both pages are in place.
   `BrowserScreen` begins it from the menu (`toggleSplitView`) or as a drag lands, and ends it at once (`drop`) when the page is no
   longer on screen or there is no room. None of it is in `BrowserTabsState` before `openInSplit`.
-- `TabSwitcherHost` shows it as a mode of the switcher: the grid without the page's card and beside it (`besidePage`), `PickBar` in the dock, and a hole
-  where the page is (`aroundPage`). One fraction runs the cards, the dock's glass and the page (`madeRoom`), under Back too.
+- `TabSwitcherHost` shows it as a mode of the switcher: the grid without the page's card and beside it (`besidePage`), the same dock with
+  other faces on two of its pieces (`PickFaces`), and a hole where the page is (`aroundPage`). One fraction runs the cards, the dock's glass and the page (`madeRoom`), under Back too.
 - `SplitView.drawnBack` takes the page to its half by that fraction, and `drawnBackBy` says where it is. One above the other it is only cut off. Side by side, or in a
   `SurfaceView`, `PageStack.show` lays it out for the pane (`side`) from the start.
 - The tab chosen flies from its card into the second pane as a `FlownPage`. The pane under it does not wait to be revealed (`SplitBeside.isCarried`).

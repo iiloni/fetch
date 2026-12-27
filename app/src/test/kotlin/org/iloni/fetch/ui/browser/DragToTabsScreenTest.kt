@@ -53,6 +53,7 @@ import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.tabs.TAB_CARD_TAG
 import org.iloni.fetch.ui.tabs.TAB_DROP_NAME_TAG
 import org.iloni.fetch.ui.tabs.TAB_HERO_TAG
+import org.iloni.fetch.ui.tabs.TAB_NEW_TAG
 import org.iloni.fetch.ui.tabs.TAB_PICK_BAR_TAG
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.After
@@ -446,6 +447,39 @@ class DragToTabsScreenTest {
         assertEquals(SplitPair(ids[1], ids[2]), controller.tabs.value.split)
         assertEquals("the one chosen has the focus", ids[2], activeTab)
         assertFalse(exists(TAB_SWITCHER_TAG))
+    }
+
+    @Test
+    fun newTabComesInWhereItAlwaysStandsAsThePageLands() {
+        show()
+        threeTabs()
+        lift(up = 500)
+        compose.waitForIdle()
+
+        fun newTab() = node(TAB_NEW_TAG).fetchSemanticsNode().boundsInRoot
+        var last = newTab()
+        val center = last.center
+        compose.mainClock.autoAdvance = false
+        node(BAR_TAG).performTouchInput {
+            advanceEventTime(100)
+            up()
+        }
+        repeat(40) {
+            compose.mainClock.advanceTimeByFrame()
+            val now = newTab()
+            assertEquals("frame $it", 0f, (now.center - center).getDistance(), 0.5f)
+            assertTrue("frame $it: it only grows", now.width >= last.width - 0.5f)
+            last = now
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertTrue(exists(TAB_PICK_BAR_TAG))
+        assertEquals(
+            "all of it",
+            with(compose.density) { 56.dp.toPx() },
+            newTab().width,
+            6.dp.value * compose.density.density,
+        )
     }
 
     @Test

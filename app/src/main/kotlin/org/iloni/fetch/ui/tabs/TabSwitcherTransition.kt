@@ -115,9 +115,6 @@ class TabSwitcherTransition internal constructor() {
     /** Whether it is that rather than all the tabs, on its way in or out too. */
     internal val picks: Boolean get() = picker?.isShown == true
 
-    /** Where the picker's New tab button rests, in the root's pixels. */
-    internal var pickNewTabButton: Rect? = null
-
     /** Where the split view's panes rest, in the switcher's coordinates. Read while laying out. */
     internal var panes: (SplitSlot) -> Rect? = { null }
 
@@ -599,20 +596,14 @@ class TabSwitcherTransition internal constructor() {
      * Where the dock's glass shows now, in the switcher's coordinates: on the bar's pill at 0,
      * on the toggle at 1. A bar off screen (in fullscreen, or with the keyboard up) has no pill
      * to grow from, so the toggle rises from below the screen instead. While tabs are being
-     * selected it widens on, into the bar of what can be done with them, or while one is chosen for split view.
+     * selected it widens on, into the bar of what can be done with them.
      */
     internal fun shellBounds(): Rect? {
-        val fraction = fraction.coerceIn(0f, 1f)
-        val toggle = toggleBounds ?: return null
-        val root = switcher?.takeIf { it.isAttached } ?: return null
+        val rest = toggleShell() ?: return null
         val bulk = dock?.fraction ?: 0f
         val bar = bulkBounds
-        val rest = if (bar == null || bulk == 0f) toggle else lerp(toggle, bar, bulk)
-        return lerp(pillIn(root, toggle), rest, fraction)
+        return if (bar == null || bulk == 0f) rest else lerp(rest, bar, bulk)
     }
-
-    /** Where the bar that the dock turns into rests, in the switcher's coordinates. */
-    internal val bulk: Rect? get() = bulkBounds
 
     /** [shellBounds] on its way between the pill and the toggle alone, which the segments follow. */
     internal fun toggleShell(): Rect? {
@@ -921,20 +912,6 @@ internal fun Modifier.dockArrival(
 internal fun Modifier.dockSegments(
     transition: TabSwitcherTransition?,
     radius: Dp,
-): Modifier = inShell(transition, radius, { it.toggleShell() }, { it.toggle })
-
-/** The same for the bar that is there from the start while a tab is chosen for split view. */
-internal fun Modifier.pickBarFace(
-    transition: TabSwitcherTransition?,
-    radius: Dp,
-): Modifier = inShell(transition, radius, { it.shellBounds() }, { it.bulk })
-
-/** What the glass shows where it [rests], wherever [glass] is by now. */
-private fun Modifier.inShell(
-    transition: TabSwitcherTransition?,
-    radius: Dp,
-    glass: (TabSwitcherTransition) -> Rect?,
-    rests: (TabSwitcherTransition) -> Rect?,
 ): Modifier =
     if (transition?.bar == null) {
         this
@@ -942,8 +919,8 @@ private fun Modifier.inShell(
         graphicsLayer {
             val segments = transition.segmentsAlpha
             alpha = segments
-            val shell = glass(transition)
-            val toggle = rests(transition)
+            val shell = transition.toggleShell()
+            val toggle = transition.toggle
             if (shell == null || toggle == null || segments >= 1f) {
                 translationX = 0f
                 translationY = 0f

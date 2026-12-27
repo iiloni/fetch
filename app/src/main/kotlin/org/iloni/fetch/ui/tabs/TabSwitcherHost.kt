@@ -444,7 +444,7 @@ fun TabSwitcherHost(
                         whileOpen {
                             haptics.tabSwitch()
                             if (picker.isPicking) {
-                                pickNewTab(transition.pickNewTabButton)
+                                pickNewTab(transition.newTabButton)
                                 return@whileOpen
                             }
                             leftWith = tabs.copy(normalTabs = tabs.normalTabs.filter { it.id !in hidden })
