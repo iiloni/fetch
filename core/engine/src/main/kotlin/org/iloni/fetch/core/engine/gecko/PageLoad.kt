@@ -65,6 +65,20 @@ internal class PageLoad(
         return state.copy(loadingUrl = null)
     }
 
+    /** The user leaves for a blank page before the one at its address has come: there is nothing to keep up meanwhile. */
+    fun abandoned(state: EngineSessionState): EngineSessionState {
+        lost()
+        return state.copy(
+            url = EngineSessionState.ABOUT_BLANK,
+            loadingUrl = null,
+            isAwaited = false,
+            title = "",
+            isLoading = false,
+            isSecure = false,
+            hasPainted = false,
+        )
+    }
+
     /** This empty window is on its way to [url] after all, for which the load has started. */
     fun sent(
         state: EngineSessionState,

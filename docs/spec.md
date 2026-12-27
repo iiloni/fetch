@@ -87,7 +87,7 @@ What is submitted loads if it is an address and is searched for otherwise:
 ### Buttons on the bar
 
 The browser's actions can stand on the bar as icons, before or after the address: Back, Forward, Reload,
-Share, Bookmark, Pin page, New tab, New private tab, Reopen closed tab, Bookmarks, History, Downloads, Find in page, Desktop
+Share, Bookmark, Pin page, Home, New tab, New private tab, Reopen closed tab, Bookmarks, History, Downloads, Find in page, Desktop
 site, Dark page, Split view, Site settings and Settings. The tab count and the menu button are buttons of the bar like
 these, to be put anywhere on it.
 
@@ -140,7 +140,7 @@ Each button does one more thing when held, the first of these unless the user ch
 | Dark page | `Site settings`, `Dark web pages`, the setting for all sites |
 | Site settings | `All sites`, the page of Settings |
 | Settings | `Customize toolbar` |
-| Pin page, Find in page | Nothing more: holding it shows its name |
+| Pin page, Find in page, Home | Nothing more: holding it shows its name |
 
 The tab count and the menu button have the choices they have under *Gestures*, the same settings in both places.
 
@@ -199,7 +199,7 @@ From top to bottom:
 | **Switches** | Desktop site and Dark page, on one ground they share |
 | **Settings** | Split view (Exit split view in one), Site settings and Settings, each an icon over its name, with the [dev console](#dev-console) before Settings once it is turned on |
 | **Places** | Bookmarks, History and Downloads, each on a tile in a color of its own |
-| **Tabs** | New tab, New private tab, Reopen closed tab (Close private tabs in private browsing), Close tab and Show all tabs (the tab count), icons alone with a line over them |
+| **Tabs** | Home (the new tab page in this tab), New tab, New private tab, Reopen closed tab (Close private tabs in private browsing), Close tab and Show all tabs (the tab count), icons alone with a line over them |
 
 - **Holding an icon without a word shows its name**, a dimmed one too, and does nothing more. Reopen closed tab also says which tab
   **(default)**.
@@ -348,7 +348,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   which goes to the private tabs, opening the first one, or back to the regular ones, or `Off`. Close tab closes at once, as
   the menu's row does, and can be taken back the same way (see *Reopening a closed tab*).
 - **Hold the address** and **Double-tap the address**: `Off` **(default)**, `Copy address`, `Reload`, `Bookmarks`,
-  `History`, `Share` or `Desktop site`. They are on the full bar in either tier, as the mini-pill has a choice of its own, and what
+  `History`, `Share`, `Desktop site` or `Home`. They are on the full bar in either tier, as the mini-pill has a choice of its own, and what
   needs a page does nothing without one. Only while double-tap is on does a single tap wait a moment to open the address.
 - **Hold the menu button**: `Off` **(default)**, `New tab` in the mode showing, `Toggle two rows`, as with a swipe up, or any of what holding
   the address can do. It is on the full bar in
@@ -357,7 +357,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 - **Hold any other button**: chosen with the buttons themselves (see *Holding a button*).
 - **Hold the small bar**, the mini-pill of either tier: `Off` **(default)**, `Edit address` or any of what holding the address
   can do. **Edit address** opens the field with the keyboard straight from the small bar, whatever the page. With the others the bar
-  stays small **(default)**, but for `Reload` and `Desktop site`, whose fresh load brings it back as every load does. A tap still
+  stays small **(default)**, but for `Reload`, `Desktop site` and `Home`, whose fresh load brings it back as every load does. A tap still
   brings it back, as does letting go of a hold while this is off or has nothing to act on.
 - **Pull down the page**: `Refresh` **(default)** or `Off`. The tab switcher, once a choice here, is the swipe up's; whoever had
   chosen it has Refresh **(default)**.
@@ -597,6 +597,15 @@ A shortcut shows its site's icon, or its first letter while Fetch has none. Fetc
 one: the letter stays until the site is opened in a regular tab. The icon may come from where the site
 itself sends its visitors (`https`, with or without `www.`, `m.`), never from another site that the address
 redirects to **(default)**.
+
+**Home** shows the new tab page in the tab that is open, from the menu, a button on the bar, or a hold or double tap that is
+set to it. It is on no bar until the user puts it there, and has no address to choose:
+
+- No tab opens or closes. A private tab gets the private page, and the tab keeps its group and, in split view, its pane.
+- The page left is a step back, even one never touched, and Forward goes to the new tab page again. That holds after a
+  restart too. A page that was still to come is given up.
+- The address waits for a tap, so that the shortcuts are in full view and one Back returns to the page **(default)**.
+- On a new tab page it is dimmed.
 
 **A new tab page that is open is used again.** Asking for a new tab, from the menu, the bar, a gesture, the tab
 strip or the tab switcher, shows the one that is there instead of adding another, with the address ready

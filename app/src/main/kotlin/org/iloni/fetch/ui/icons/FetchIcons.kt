@@ -42,6 +42,23 @@ object FetchIcons {
         }
     }
 
+    /** A house with its door: the new tab page. */
+    val Home: ImageVector by lazy {
+        icon("Home") {
+            moveTo(3.5f, 11.5f)
+            lineTo(12f, 4f)
+            lineTo(20.5f, 11.5f)
+            moveTo(6f, 9.5f)
+            lineTo(6f, 20f)
+            lineTo(18f, 20f)
+            lineTo(18f, 9.5f)
+            moveTo(10f, 20f)
+            lineTo(10f, 14.5f)
+            lineTo(14f, 14.5f)
+            lineTo(14f, 20f)
+        }
+    }
+
     val ArrowForward: ImageVector by lazy {
         icon("ArrowForward") {
             moveTo(5f, 12f)
