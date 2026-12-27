@@ -294,6 +294,30 @@ class LinkPreviewTest {
         fetch.staysTrue("it is a preview", 1_000) { peekedPage?.title == "Previewed" && openTabs() == tabs }
     }
 
+    /** The engine would let both: neither page has anything before it. */
+    @Test
+    fun onlyThePreviewOfALinkForANewTabClosesWithItsPage() {
+        val close = "Words<script>setTimeout(() => { fetch('/closing'); window.close() }, 3000)</script>"
+        next(body = close)
+        val half = "position: absolute; left: 0; right: 0; height: 50%"
+        open(
+            "<div class='all'><a style='$half; top: 0' target='_blank' href='/next'>In a new tab</a>" +
+                "<a style='$half; bottom: 0' href='/next'>Here</a></div>",
+        )
+        val tabs = openTabs()
+        previewsAreOn()
+        fetch.tapPage(0.5f, 0.15f)
+        fetch.await("the link is previewed") { peek != null }
+        fetch.await("the preview is gone") { peek == null && !fetch.shows(fetch.described(R.string.peek_close)) }
+        assertEquals("its page has closed it", 1, site.requestsFor("/closing").size)
+        assertEquals(tabs, openTabs())
+        assertEquals("First", fetch.page.title)
+
+        fetch.tapPage(0.5f, 0.45f)
+        fetch.await("the page has asked to be closed") { peekedPage?.isCloseRequested == true }
+        fetch.staysTrue("the preview is open", 2_000) { peekedPage?.title == "Next" && openTabs() == tabs }
+    }
+
     @Test
     fun aFormStillSubmitsWhatItHolds() {
         site.page("/sent", "Sent", "")
