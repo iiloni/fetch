@@ -87,7 +87,8 @@ hundred bytes can be made to take forever or all memory (a few levels of `<use>`
 one can be stopped, only its process. So `:core:engine` fetches the file as it does every icon and hands it to
 `SvgIconService`, which draws it with AndroidSVG, at the size Fetch shows. Android isolates that process
 (`isolatedProcess`): it has no permissions, no network and none of Fetch's files. It ends with the drawing, or after five
-seconds without one, and icons are drawn one at a time.
+seconds without one, or once it holds 256 MB, and icons are drawn one at a time. The last is for a small file with a huge
+picture in it: one took 1.4 GB in a second, and Android closed other apps for it.
 
 AndroidSVG has had no release since 1.4 of 2019, so nobody fixes what a bad file does to it. That rules it out for Fetch's
 own process, and matters little in one that ends anyway. `SvgIconService` rewrites three things that real icons have and that it

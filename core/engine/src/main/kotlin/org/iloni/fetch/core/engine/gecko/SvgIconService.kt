@@ -11,24 +11,36 @@ import android.os.Parcel
 import android.os.Process
 import android.os.RemoteException
 import android.os.SharedMemory
+import android.system.Os
+import android.system.OsConstants
 import androidx.core.graphics.createBitmap
 import com.caverock.androidsvg.PreserveAspectRatio
 import com.caverock.androidsvg.SVG
 import org.iloni.fetch.core.engine.EngineFavicon
 import java.io.ByteArrayOutputStream
+import java.io.File
 import kotlin.concurrent.thread
 
 /**
  * Draws one SVG from a website, in a process of its own that Android isolates: it has no permissions, no network
- * and none of Fetch's files. The process ends once [IsolatedSvgIconDrawer] lets go of it, whatever the file has
- * it doing, as the drawing is on another thread than what Android tells it.
+ * and none of Fetch's files. The process ends once [IsolatedSvgIconDrawer] lets go of it, or by itself when the file
+ * has it take too much memory. Drawing is on another thread, so nothing in a file can hold that up.
  */
 class SvgIconService : Service() {
     override fun onCreate() {
         // Out of memory, any thread may be the one that fails. Android would tell the user that Fetch crashed.
         Thread.setDefaultUncaughtExceptionHandler { _, _ -> endProcess() }
+        val handler = Handler(mainLooper)
         // Should Fetch not be there to let go of it.
-        Handler(mainLooper).postDelayed(::endProcess, LIFETIME_MS)
+        handler.postDelayed(::endProcess, LIFETIME_MS)
+        // A picture in a small file can take gigabytes in a second, for which Android would close other apps.
+        val watch =
+            object : Runnable {
+                override fun run() {
+                    if (ownMemory() > MAX_MEMORY) endProcess() else handler.postDelayed(this, WATCH_EVERY_MS)
+                }
+            }
+        watch.run()
     }
 
     override fun onBind(intent: Intent): IBinder =
@@ -54,6 +66,12 @@ class SvgIconService : Service() {
 
     private fun endProcess() = Process.killProcess(Process.myPid())
 
+    /** The bytes only this process has, without what it shares with every app. */
+    private fun ownMemory(): Long {
+        val (_, resident, shared) = File("/proc/self/statm").readText().split(' ').map { it.trim().toLong() }
+        return (resident - shared) * Os.sysconf(OsConstants._SC_PAGESIZE)
+    }
+
     private fun SharedMemory.readBytes(): ByteArray {
         val content = mapReadOnly()
         return ByteArray(size).also {
@@ -78,6 +96,10 @@ class SvgIconService : Service() {
         const val DRAW = IBinder.FIRST_CALL_TRANSACTION
         const val DRAWN = IBinder.FIRST_CALL_TRANSACTION + 1
         private const val LIFETIME_MS = 10_000L
+        private const val WATCH_EVERY_MS = 20L
+
+        /** Many times what an icon takes, a picture of a few thousand pixels in it included. */
+        private const val MAX_MEMORY = 256L * 1_024 * 1_024
     }
 }
 

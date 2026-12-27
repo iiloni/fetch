@@ -3,8 +3,10 @@ package org.iloni.fetch.e2e
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.util.Base64
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.junit.Assert.assertEquals
@@ -14,6 +16,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
+import java.nio.ByteBuffer
+import java.util.zip.CRC32
+import java.util.zip.DeflaterOutputStream
 
 /** Icons that are only an SVG, drawn in a process of their own, and files made to do harm there. */
 @RunWith(AndroidJUnit4::class)
@@ -81,13 +88,19 @@ class SiteIconTest {
     }
 
     @Test
-    fun aFileThatTakesAllMemoryEndsWithItsProcessAndTheNextOneIsDrawn() {
-        // Each reference is a new element of its own in memory: about ten to the ninth of them.
-        val entities = (1..9).joinToString("") { "<!ENTITY a$it '${"&a${it - 1};".repeat(10)}'>" }
-        val growing = "<!DOCTYPE svg [<!ENTITY a0 '<g/>'>$entities]>" + svg("&a9;")
-        fetch.open(iconPage("/growing", growing))
-        fetch.await("its process is there") { drawing().isNotEmpty() }
-        fetch.await("its process is gone", timeoutMs = 15_000) { drawing().isEmpty() }
+    fun aFileThatTakesTooMuchMemoryEndsItsProcessAndTheNextOneIsDrawn() {
+        val picture = Base64.encodeToString(blankPng(20_000), Base64.NO_WRAP)
+        val image = "<image width='8' height='8' xlink:href='data:image/png;base64,$picture'/>"
+        val names = "xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'"
+        val file = "<svg $names viewBox='0 0 8 8'>$image</svg>"
+        fetch.open(iconPage("/growing", file))
+        // Android ends it once Fetch lets go of it, which is another reason than a process that ends itself.
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.packageName
+        fetch.await("its process ended itself") {
+            // Android tells an app nothing of its isolated processes.
+            val ends = fetch.shell("dumpsys activity exit-info $app").lines().filter { ":svgicons" in it }
+            ends.any { "(SIGNALED)" in it }
+        }
         assertNull(fetch.session?.favicon?.value)
         fetch.open(iconPage("/next", svg(GREEN_UNLESS_DARK)))
         assertGreen(awaitIcon())
@@ -113,6 +126,29 @@ class SiteIconTest {
         // One at a time, in order: the others are done with.
         assertGreen(awaitIcon())
         for ((path, session) in sessions) assertNull(path, session.favicon.value)
+    }
+
+    /** One bit for each pixel and all the same: a few kilobytes that take four bytes a pixel to show. */
+    private fun blankPng(size: Int): ByteArray {
+        val rows = ByteArrayOutputStream()
+        DeflaterOutputStream(rows).use { packed -> repeat(size) { packed.write(ByteArray(1 + size / 8)) } }
+        val file = ByteArrayOutputStream()
+        val out = DataOutputStream(file)
+        out.write(byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 13, 10, 26, 10))
+        val header =
+            ByteBuffer
+                .allocate(13)
+                .putInt(size)
+                .putInt(size)
+                .put(1)
+                .array()
+        for ((type, data) in listOf("IHDR" to header, "IDAT" to rows.toByteArray(), "IEND" to ByteArray(0))) {
+            val named = type.toByteArray() + data
+            out.writeInt(data.size)
+            out.write(named)
+            out.writeInt(CRC32().apply { update(named) }.value.toInt())
+        }
+        return file.toByteArray()
     }
 
     private fun svg(content: String) = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'>$content</svg>"
