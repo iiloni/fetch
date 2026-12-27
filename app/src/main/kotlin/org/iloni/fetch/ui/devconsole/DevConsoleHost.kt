@@ -28,6 +28,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -84,6 +85,7 @@ import org.iloni.fetch.ui.BackPreviewSurface
 import org.iloni.fetch.ui.KeyboardPrivacy
 import org.iloni.fetch.ui.browser.MenuItem
 import org.iloni.fetch.ui.consumeTaps
+import org.iloni.fetch.ui.glassPress
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryIconButton
 import org.iloni.fetch.ui.library.LibraryMenuButton
@@ -171,7 +173,9 @@ internal fun DevConsoleHost(
     ) {
         DisposableEffect(Unit) { onDispose { state.hasFocus = false } }
         KeyboardPrivacy(page.isPrivate) {
-            DevConsolePanel(state, edgeWindow, page, Modifier.onFocusChanged { state.hasFocus = it.hasFocus })
+            CompositionLocalProvider(LocalIndication provides glassPress()) {
+                DevConsolePanel(state, edgeWindow, page, Modifier.onFocusChanged { state.hasFocus = it.hasFocus })
+            }
         }
     }
 }
