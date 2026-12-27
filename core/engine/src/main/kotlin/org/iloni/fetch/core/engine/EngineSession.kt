@@ -360,7 +360,8 @@ data class EngineScroll(
     val deltaY: Int = 0,
     /**
      * Counts up each time a page is put at a position rather than scrolled to it: a new page
-     * at its top, or a restored one where it was left. The distance from before means nothing.
+     * at its top, a restored one where it was left, or one that the user has yet to touch and that
+     * scrolls itself. The distance from before means nothing.
      */
     val placements: Int = 0,
 ) {

@@ -1209,6 +1209,8 @@ fun BrowserScreen(
                                 if (place != PeekPlace.ThisTab) newcomer = kept
                             }
                         },
+                        // Unless it is the bar's by now, as for a new tab that closed the preview.
+                        onFocusLeft = { if (!editing && !finding) releaseKeyboard() },
                         expansion = browserSettings.previewExpansion,
                         canSplit = splitRoom.fits,
                     ),
