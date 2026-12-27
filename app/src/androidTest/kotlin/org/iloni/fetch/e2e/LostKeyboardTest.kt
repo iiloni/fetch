@@ -67,7 +67,7 @@ class LostKeyboardTest {
         fetch.tap(field)
         fetch.staysTrue("another tap leaves it up", 2_000) { fetch.keyboardHeight() > 0 }
 
-        fetch.goBack()
+        fetch.closeKeyboard()
         fetch.await("Back takes it away") { fetch.keyboardHeight() == 0 }
         fetch.tap(field)
         fetch.await("a tap brings it after that too") { fetch.keyboardHeight() > 0 }

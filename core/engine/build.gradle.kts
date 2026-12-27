@@ -49,6 +49,8 @@ android {
 dependencies {
     // GeckoView stays behind this module's adapter: nothing else depends on it directly.
     implementation(libs.geckoview)
+    // Only SvgIconService may use it, in its isolated process.
+    implementation(libs.androidsvg)
     // Session state is exposed as StateFlow.
     api(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)

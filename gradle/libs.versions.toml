@@ -18,6 +18,9 @@ composeRules = "0.6.10"
 
 geckoview = "162.0.20261214154921"
 
+# Draws the icons that are only an SVG, in a process of its own (ADR 0001). The last release, of 2019.
+androidsvg = "1.4"
+
 composeBom = "2026.12.00"
 activityCompose = "1.13.1"
 coreKtx = "1.20.0"
@@ -39,6 +42,8 @@ json = "20250517"
 
 [libraries]
 geckoview = { module = "org.mozilla.geckoview:geckoview", version.ref = "geckoview" }
+
+androidsvg = { module = "com.caverock:androidsvg-aar", version.ref = "androidsvg" }
 
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
