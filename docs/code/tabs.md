@@ -126,6 +126,18 @@ In `ui/tabs`:
   shortcut being unpinned meanwhile calls it off. "Move earlier" and "Move later" are the same moves as accessibility
   actions.
 
+## Pages on the home screen
+
+- `HomeScreenShortcuts` (`homescreen/`) asks the launcher for a page's icon, which `homeScreenIcon` draws as an adaptive icon's one layer.
+  `rememberAddToHomeScreen` (`ui/browser`) is the action's hook, null where the launcher takes none.
+- The icon's intent goes to the manifest's `.PageShortcut`, an alias of `MainActivity` that is not exported. Android starts it as Fetch,
+  so that name in the intent is what tells an icon from a link that any app can send. Never rename it.
+- A shortcut belongs to `MainActivity`, not to the launcher entry (`*Icon`) that Android would pick: the launcher deletes the icons of an
+  entry that a change of app icon turns off.
+- `BrowserController.showPage` shows the tab that has the page (`tabShowing`), or opens one with `openFromApp`. Before the saved tabs are
+  back it only notes the address (`awaitedPage`), for `restore` to show.
+- `HomeScreenTest` covers this end to end, with the launcher and a change of app icon.
+
 ## A new tab's page coming in
 
 `NewTabEntrance` (`ui/tabs`) shows the real page, cut to a rounded surface that grows on `FetchMotion.zoom` with the wordmark and shortcuts riding in it.
