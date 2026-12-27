@@ -256,6 +256,14 @@ object FetchIcons {
         }
     }
 
+    /** A window over the upper part of another: a floating window. */
+    val FloatingWindow: ImageVector by lazy {
+        icon("FloatingWindow") {
+            roundedRect(3f, 4f, 21f, 20f, radius = 2.5f)
+            roundedRect(7f, 7.75f, 17f, 13f, radius = 1.25f)
+        }
+    }
+
     /** Two panes, one of them crossed out: out of split view. */
     val SplitExit: ImageVector by lazy {
         icon("SplitExit") {
