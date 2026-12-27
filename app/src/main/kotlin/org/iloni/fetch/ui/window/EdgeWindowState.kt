@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.filter
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.BackPreview
 
@@ -293,7 +294,9 @@ internal fun rememberEdgeWindowState(
     state.slideOf = transition.animateFloat({ motion.sheet(1f) }, label = "slide") { if (it || still) 0f else travel }
     LaunchedEffect(state) { snapshotFlow { park.out == 1f }.collect { if (it) state.onParked() } }
     LaunchedEffect(state) {
-        snapshotFlow { state.presence.isIdle && state.presence.currentState }.collect { if (it) state.opensInPlace = false }
+        snapshotFlow { state.presence.isIdle && state.presence.currentState }
+            .filter { it }
+            .collect { state.opensInPlace = false }
     }
     val isGone = !open && state.presence.isIdle && !state.presence.currentState
     LaunchedEffect(state, isGone) {
