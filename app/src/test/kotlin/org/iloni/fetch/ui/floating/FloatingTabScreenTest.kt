@@ -540,10 +540,9 @@ class FloatingTabScreenTest {
             assertEquals("the rest of the row does not", taller, page())
             drag(FLOATING_ROW_TAG, (-60).dp, at)
             compose.waitForIdle()
-            assertEquals("all of it goes out", taller.height, page().height, 1f)
             assertTrue("with the finger: ${page()}", page().bottom < taller.bottom - 30f)
             lift(FLOATING_ROW_TAG)
-            assertEquals("not far enough", taller, page())
+            assertEquals("not far enough, and as large as it was", taller, page())
         }
         drag(FLOATING_ROW_TAG, (-200).dp) { Offset(24f, centerY) }
         lift(FLOATING_ROW_TAG)

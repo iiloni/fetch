@@ -2049,17 +2049,24 @@ private fun SiteGlyph(
     size: Dp,
 ) {
     val secure = stringResource(R.string.bar_secure)
-    val named = Modifier.clearAndSetSemantics { contentDescription = secure }
     // Larger than a lock would be: a mark in a circle takes more room.
     val across = size + GLYPH_PLATE
     val icon = rememberFavicon(page.url, isPrivate)
     if (icon != null) {
-        FaviconPlate(icon, across, named, iconSize = size * GLYPH_ICON_SHARE)
+        FaviconPlate(
+            icon,
+            across,
+            Modifier.semantics { contentDescription = secure },
+            iconSize =
+                size * GLYPH_ICON_SHARE,
+        )
         return
     }
     val colors = FetchTheme.colors
     Box(
-        named
+        Modifier
+            // The letter is no word to read out.
+            .clearAndSetSemantics { contentDescription = secure }
             .size(
                 across,
             ).background(colors.glassFallbackTint, CircleShape)
