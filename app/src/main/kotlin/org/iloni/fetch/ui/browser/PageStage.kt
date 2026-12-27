@@ -169,7 +169,10 @@ internal fun PageStage(
                         view = split,
                         motion = motion,
                         target = { split.targetOf(layer.side, layer === stack.current, layer.isClosing) },
-                        onRest = stack::prune,
+                        onRest = {
+                            layer.isLanding = false
+                            stack.prune()
+                        },
                     )
                 }
                 val isBelow = side == SplitSlot.Second && split.room.axis == SplitAxis.Down
@@ -179,7 +182,9 @@ internal fun PageStage(
                     if (isFloating) {
                         window?.edge?.isResizing == true
                     } else {
-                        isLive && split.room.axis == SplitAxis.Down && (split.isDividing || split.isRaised)
+                        // Under an open window too: its page may go beside this one at any time.
+                        isLive && split.room.axis == SplitAxis.Down &&
+                            (split.isDividing || split.isRaised || window?.isInFront == true)
                     }
                 LaunchedEffect(session, outgrows) {
                     if (outgrows) ground = session?.samplePageEdgeColors()?.let { Color(it.bottom) }
@@ -191,6 +196,8 @@ internal fun PageStage(
 
                         // Over the pane beside it while it has the whole screen for a video.
                         isActive && split.isMaximized -> layers.size + 1
+
+                        layer.isLanding -> layers.size + 1
 
                         // Over the upper pane, into which the keyboard can have it rise.
                         isBelow && isLive -> layers.size

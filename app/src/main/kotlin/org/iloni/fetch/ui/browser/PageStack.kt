@@ -92,6 +92,9 @@ internal class PageLayer(
     /** Where the page stands between the whole screen and its pane. */
     var pane by mutableStateOf(PaneMotion())
 
+    /** On its way from the floating tab's window to its place, over the page that makes room for it. */
+    var isLanding by mutableStateOf(false)
+
     val alpha = Animatable(1f)
 }
 
@@ -286,6 +289,7 @@ internal class PageStack(
         layer.isArriving = false
         layer.isRevealed = true
         layer.pane = PaneMotion()
+        layer.isLanding = false
         scope.launch { layer.alpha.snapTo(1f) }
         return layer
     }
@@ -301,7 +305,10 @@ internal class PageStack(
         // A picture alone has no view to keep.
         if (cut || layer.content.session == null) return
         layer.slot = current?.slot ?: 0
-        Snapshot.withoutReadObservation(from)?.let { layer.pane = PaneMotion(it) }
+        Snapshot.withoutReadObservation(from)?.let {
+            layer.pane = PaneMotion(it)
+            layer.isLanding = true
+        }
         layers = layers + layer
     }
 
