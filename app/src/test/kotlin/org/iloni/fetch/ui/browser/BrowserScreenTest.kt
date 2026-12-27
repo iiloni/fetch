@@ -27,6 +27,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -47,7 +49,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.FaviconStore
 import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
@@ -64,8 +68,11 @@ import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.FakeSettingsRepository
+import org.iloni.fetch.testing.solidIcon
+import org.iloni.fetch.testing.temporaryDirectory
 import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.tier.WindowGeometry
+import org.iloni.fetch.ui.FAVICON_TAG
 import org.iloni.fetch.ui.bar.ADDRESS_FIELD_TAG
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.bar.BAR_TAG
@@ -103,7 +110,8 @@ class BrowserScreenTest {
 
     private val engine = FakeBrowserEngine()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val controller: BrowserController = testBrowserController(engine, scope)
+    private val favicons = FaviconStore(temporaryDirectory(), io = Dispatchers.Unconfined)
+    private val controller: BrowserController = testBrowserController(engine, scope, favicons = favicons)
     private val settings = FakeSettingsRepository()
     private var pictureInPicture by mutableStateOf(false)
 
@@ -267,6 +275,22 @@ class BrowserScreenTest {
         show()
         load("http://example.com/")
         compose.onNodeWithContentDescription("Not secure").assertIsDisplayed()
+    }
+
+    /** The site's icon says a page is secure, so one that is not never shows it: it could be a picture of a lock. */
+    @Test
+    fun onlyASecurePageShowsItsSitesIconBeforeTheAddress() {
+        for (url in listOf("https://example.com/", "http://example.com/")) {
+            runBlocking { favicons.save(url, isPrivate = false, solidIcon(0xFF00AA00.toInt())) }
+        }
+        show()
+        val icon = hasTestTag(FAVICON_TAG) and hasAnyAncestor(hasTestTag(ADDRESS_TAG))
+        load("https://example.com/")
+        compose.waitUntil { compose.onAllNodes(icon, useUnmergedTree = true).fetchSemanticsNodes().size == 1 }
+        compose.onNodeWithContentDescription("Secure connection").assertIsDisplayed()
+        load("http://example.com/")
+        compose.onNodeWithContentDescription("Not secure").assertIsDisplayed()
+        compose.onNode(icon, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

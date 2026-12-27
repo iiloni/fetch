@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -35,6 +36,8 @@ import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
@@ -46,6 +49,7 @@ import org.iloni.fetch.tier.FoldOrientation
 import org.iloni.fetch.tier.FoldState
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
+import org.iloni.fetch.ui.bar.BAR_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.bar.NAV_PILL_TAG
 import org.iloni.fetch.ui.bar.PARKED_PILL_TAG
@@ -250,8 +254,23 @@ class FloatingTabScreenTest {
         touch(FLOATING_PAGE_TAG) { it.center }
         assertEquals(two, tabs.activeTabId)
         touch(STAGE_PAGE_TAG) { Offset(it.center.x, it.bottom - 250f) }
-        tap(FLOATING_SITE_TAG)
+        tap(FLOATING_MIDDLE_TAG)
         assertEquals(two, tabs.activeTabId)
+    }
+
+    /** The window has no name on it, so a bar that has gone out of the way is back for it. */
+    @Test
+    fun aHiddenBarComesBackToNameTheWindowsPage() {
+        settings.current.value = settings.current.value.copy(collapseStrategy = CollapseStrategy.Hide)
+        showFloating()
+        touch(STAGE_PAGE_TAG) { Offset(it.center.x, it.bottom - 250f) }
+        val whole = bounds(BAR_TAG)
+        compose.runOnIdle { for (y in listOf(200, 400, 800, 1_200)) session("One").scrollTo(y) }
+        settle()
+        assertTrue(bounds(BAR_TAG).top > whole.top + 40f)
+        touch(FLOATING_PAGE_TAG) { it.center }
+        assertEquals(whole, bounds(BAR_TAG))
+        compose.onNodeWithTag(ADDRESS_TAG).assertTextContains("two.example", substring = true)
     }
 
     @Test
@@ -484,6 +503,55 @@ class FloatingTabScreenTest {
         assertEquals("on the side it stood", SplitPair(tabs.tabs[0].id, tabs.tabs[1].id), tabs.split)
     }
 
+    /** On the line it is made larger or smaller, and anywhere else on the row it is on its way out from the first. */
+    @Test
+    fun onlyTheLineResizesItAndTheRestOfTheRowParksIt() {
+        showFloating()
+
+        fun page() = bounds(FLOATING_PAGE_TAG)
+
+        fun drag(
+            tag: String,
+            by: Dp,
+            from: TouchInjectionScope.() -> Offset = { center },
+        ) = compose.onNodeWithTag(tag, useUnmergedTree = true).performTouchInput {
+            down(from())
+            repeat(20) { moveBy(Offset(0f, by.toPx() / 20)) }
+            repeat(10) { move(delayMillis = 20) }
+        }
+
+        fun lift(tag: String) {
+            compose.onNodeWithTag(tag, useUnmergedTree = true).performTouchInput { up() }
+            settle()
+        }
+        val first = page()
+        drag(FLOATING_GRAB_TAG, 60.dp)
+        lift(FLOATING_GRAB_TAG)
+        val taller = page()
+        assertEquals("the line makes it taller", first.top, taller.top, 1f)
+        assertTrue("$first, $taller", taller.height > first.height + 30f)
+
+        for (at in listOf<TouchInjectionScope.() -> Offset>(
+            { Offset(24f, centerY) },
+            { Offset(centerX * 0.65f, centerY) },
+        )) {
+            drag(FLOATING_ROW_TAG, 60.dp, at)
+            lift(FLOATING_ROW_TAG)
+            assertEquals("the rest of the row does not", taller, page())
+            drag(FLOATING_ROW_TAG, (-60).dp, at)
+            compose.waitForIdle()
+            assertEquals("all of it goes out", taller.height, page().height, 1f)
+            assertTrue("with the finger: ${page()}", page().bottom < taller.bottom - 30f)
+            lift(FLOATING_ROW_TAG)
+            assertEquals("not far enough", taller, page())
+        }
+        drag(FLOATING_ROW_TAG, (-200).dp) { Offset(24f, centerY) }
+        lift(FLOATING_ROW_TAG)
+        assertParked()
+        tap(PARK_HANDLE_TAG)
+        assertEquals("back at its size", taller, page())
+    }
+
     @Test
     @Config(qualifiers = "w750dp-h832dp")
     fun itCrossesTheScreenToTheOtherSideInOnePiece() {
@@ -539,6 +607,19 @@ class FloatingTabScreenTest {
             assertTrue("$row, $pills", pills.none { it.overlaps(row) } && !pills[0].overlaps(pills[1]))
             tap(FLOATING_FLIP_TAG)
         }
+        // Collapsed, the bar has the page's foot below the window, and the two pills with it.
+        settings.current.value =
+            settings.current.value.copy(collapseStrategy = CollapseStrategy.Side, urlPillSide = UrlPillSide.Right)
+        compose.runOnIdle { for (y in listOf(200, 400, 800, 1_200)) session("One").scrollTo(y) }
+        settle()
+        repeat(2) {
+            val row = bounds(FLOATING_ROW_TAG)
+            val pill = bounds(PARKED_PILL_TAG)
+            assertTrue("$pill, $row", !pill.overlaps(row) && pill.right <= bounds(BAR_TAG).left)
+            tap(FLOATING_FLIP_TAG)
+        }
+        compose.runOnIdle { for (y in listOf(1_000, 700, 300)) session("One").scrollTo(y) }
+        settle()
         tap(FLOATING_PARK_TAG)
         assertTrue("across again", bounds(PARKED_PILL_TAG).left > 375f && bounds(NAV_PILL_TAG).right < 375f)
     }

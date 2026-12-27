@@ -6,33 +6,30 @@ import org.junit.Test
 
 /** The room a mini-pill leaves a parked preview's pill on its row. */
 class MiniPillRoomTest {
-    private fun room(
+    private fun width(
         bias: Float,
-        onRight: Boolean = true,
         row: Int = 379,
         parked: Int = 44,
-    ) = miniPillRoom(row.dp, bias, onRight, parked.dp)
+    ) = miniPillMaxWidth(row.dp, bias, parked.dp)
 
     @Test
-    fun inTheMiddleItStaysThereAndIsNarrowerWhereItHasToBe() {
-        assertEquals(MiniPillRoom(MINI_PILL_MAX, 0.dp), room(0f))
-        assertEquals(MiniPillRoom(MINI_PILL_MAX, 0.dp), room(0f, row = 328))
-        assertEquals(MiniPillRoom(200.dp, 0.dp), room(0f, row = 288))
-        assertEquals("there is always some address", MiniPillRoom(MINI_PILL_MIN, 0.dp), room(0f, row = 150))
+    fun inTheMiddleItLeavesRoomOnBothSidesToStayThere() {
+        assertEquals(MINI_PILL_MAX, width(0f))
+        assertEquals(MINI_PILL_MAX, width(0f, row = 328))
+        assertEquals(200.dp, width(0f, row = 288))
+        assertEquals("there is always some address", MINI_PILL_MIN, width(0f, row = 150))
     }
 
     @Test
-    fun atTheSideItMovesInOnlyForAPillOnThatSide() {
-        assertEquals(MiniPillRoom(MINI_PILL_MAX, (-44).dp), room(1f))
-        assertEquals(MiniPillRoom(MINI_PILL_MAX, 44.dp), room(-1f, onRight = false))
-        assertEquals(MiniPillRoom(MINI_PILL_MAX, 0.dp), room(-1f))
-        assertEquals(MiniPillRoom(204.dp, (-44).dp), room(1f, row = 248))
+    fun atASideItLeavesRoomForThePillOnce() {
+        for (bias in listOf(-1f, 1f)) {
+            assertEquals(MINI_PILL_MAX, width(bias, row = 288))
+            assertEquals(204.dp, width(bias, row = 248))
+        }
     }
 
     @Test
     fun withNothingParkedItHasTheRowToItself() {
-        for (bias in listOf(-1f, 0f, 1f)) {
-            assertEquals(MiniPillRoom(MINI_PILL_MAX, 0.dp), room(bias, row = 288, parked = 0))
-        }
+        for (bias in listOf(-1f, 0f, 1f)) assertEquals(MINI_PILL_MAX, width(bias, row = 288, parked = 0))
     }
 }

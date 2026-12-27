@@ -454,6 +454,10 @@ fun BrowserScreen(
             }
         }
     }
+    // The window leaves it to the bar to say whose page it has.
+    LaunchedEffect(windowHasFocus) {
+        if (windowHasFocus && browserSettings.collapseStrategy == CollapseStrategy.Hide) collapse.expand()
+    }
 
     LaunchedEffect(session) {
         val current = session
@@ -1165,6 +1169,7 @@ fun BrowserScreen(
     val chrome =
         PageChrome(
             label = label,
+            url = openingUrl ?: page.address,
             security = page.security,
             isLoading = page.isLoading,
             progress = page.progress,
@@ -1224,6 +1229,7 @@ fun BrowserScreen(
         val tab = tabs.adjacentTab(delta) ?: return null
         return PageChrome(
             label = addressLabel(tab.url, searchTemplate),
+            url = tab.url,
             // Only what the engine says of a page it has open: an address alone proves nothing.
             security = controller.pageOf(tab.id)?.security ?: PageSecurity.None,
         )
@@ -1446,7 +1452,6 @@ fun BrowserScreen(
                                 tab = stripItem(it),
                                 isPrivate = it.isPrivate,
                                 hasFocus = windowHasFocus,
-                                isInsecure = floatingPage.security == PageSecurity.NotSecure,
                             )
                         },
                     actions =

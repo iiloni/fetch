@@ -59,11 +59,13 @@ page. In fullscreen and picture-in-picture the page takes the whole screen.
 
 ### The address on the bar
 
-The address names the page on screen, and so do its lock, the site's settings and everything done with the page: sharing, copying,
+The address names the page on screen, and so do the site's icon, the site's settings and everything done with the page: sharing, copying,
 bookmarking and pinning it, and its name in the tab switcher and in history.
 
 - **Where the user is going** shows at once, before that page is there: what they typed, picked or searched for, and Back
-  and Forward as they start to load. It has no lock until its page is there.
+  and Forward as they start to load. It has no icon until its page is there.
+- **Before the address is the site's icon**, or its host's initial, on the bar and the mini-pill **(default)**. A page over an open connection has an open lock
+  in its place, so that no site's icon can pass for a sign of safety. Site settings say more of the connection.
 - **Where a page is going by itself**, through a link or a script, shows only once the new page takes its place. The progress line
   starts at once.
 - **A load that leaves the page** (stopped, a download, an answer with nothing in it, a page the user chose to stay on) brings its address
@@ -428,9 +430,9 @@ bar with the icon and the name of its site, and stays there until it is brought 
 - **Where it is**: across from Back and Forward on the same row (beside them while a floating tab's window is out at a side), at the end of the bar on a phone and over the address unfolded, with split view
   as without. An offer to reopen a tab stands between them, and the pill is only the icon where that leaves too little room for a name. The media
   controls are in the bar and take nothing from it **(default)**.
-- **Over a collapsed bar** it stays, as the icon alone, on the mini-pill's row and as high as that: right beside it, always with the same gap, on
-  the side it has over the full bar. The mini-pill makes room: in the middle it stays there, with less of a long address on a
-  narrow phone, and at that side it moves in. Where the bar hides, the icon is in its place **(default)**.
+- **Over a collapsed bar** it stays, as the icon alone, on the mini-pill's row and as high as that: right beside it, always with the same gap. A
+  mini-pill at a side keeps its corner and has it on the inner side, toward the middle of the screen: left of one at the right. One in the middle has it on the side it
+  has over the full bar, and stays there, with less of a long address on a narrow phone. Where the bar hides, the icon is in its place **(default)**.
 - **It stays from tab to tab**, and when the tab it came from closes **(default)**. It makes way for what is over the page, as Back and Forward
   do: the menu, sheets, typing an address, Find in page, the tab switcher, Settings, the page's keyboard and fullscreen.
   Parking a preview while typing in it closes the keyboard, so the pill is there at once.
@@ -698,7 +700,7 @@ from Jetpack WindowManager's `FoldingFeature`
 | Tier | Where | Layout |
 | --- | --- | --- |
 | **Compact** | Phones, the Fold 7's cover screen, short or very narrow windows | The floating bottom pill above **(default)**, or two rows on one card: the address over a row of buttons. |
-| **Expanded** | The Fold 7 unfolded, tablets, wide windows | One row at the bottom: a slim detached URL pill (the lock, host and menu) on the **Right (default)** or **Left**, and an inline tab strip filling the rest **(default)**. Or two rows on one card as wide as the window: the tab strip over the address. |
+| **Expanded** | The Fold 7 unfolded, tablets, wide windows | One row at the bottom: a slim detached URL pill (the site's icon, host and menu) on the **Right (default)** or **Left**, and an inline tab strip filling the rest **(default)**. Or two rows on one card as wide as the window: the tab strip over the address. |
 
 - **The tab strip** lists the tabs of the set showing, the active one raised in the accent
   (the private accent for private tabs) on an accent-washed backing that slides from tab to
@@ -833,10 +835,12 @@ One tab of a set can stand in a window over the page, live, and be put away at t
 - **Where it stands**: at the top of a phone held upright, over 48% of the room there, from 180 dp to 72% of it. On a phone on its side
   and on a large screen it is at a side, away from the bar's pill at first, 46% as wide as the screen and between 320 dp (360 on a large screen) and 420 dp.
   A fold or a turn only moves it, to the side it was last on, and reloads nothing. A size the user gave it lasts until the app ends **(default)**.
-- **Its controls are one row at its foot**, within the thumb's reach: close the tab, park, the site's icon and host, move to the other side (where it is at
-  one), split view and fill the screen. Holding one shows its name. All it is moved and sized by is on that row, never on the page, whose gestures are its own.
-  - At the top the row is dragged to make the window taller or shorter. Drawn well past the least, or flicked up, it parks.
-  - At a side the row pushed outward parks it, and its inner edge resizes it, by a small grip that is seen over the ring.
+- **Its controls are one row at its foot**, within the thumb's reach: close the tab, park, move to the other side (where it is at
+  one), split view and fill the screen. Holding one shows its name.
+  Whose page it is, the bar says, as the window is touched; a bar that hides on scrolling comes back for it. A tap in the row's middle does no more than that. All it is moved and sized by is on that row, never on the page, whose gestures are its own.
+  - At the top the short line in its middle is dragged to make the window taller or shorter, and drawn well past the least, or flicked up, that parks it.
+    Pushed up from anywhere else on the row the window goes out as it is, at its size.
+  - At a side the row pushed outward parks it, and its inner edge resizes it, by a short line that is seen over the ring.
   - Moved to the other side, it crosses the screen to it.
   - While it is resized the page keeps its layout and is only cut off, or goes on in its own color, and is laid out once at the end.
   - **Split view** there puts it beside the page under it, on the side it stands or above. Over a split view it replaces the pane on that side.

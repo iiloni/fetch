@@ -3,7 +3,6 @@ package org.iloni.fetch.ui.floating
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,10 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -36,9 +34,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.R
@@ -55,6 +53,7 @@ import org.iloni.fetch.ui.split.PANE_RING
 import org.iloni.fetch.ui.window.EdgeWindow
 import org.iloni.fetch.ui.window.EdgeWindowSizing
 import org.iloni.fetch.ui.window.EdgeWindowState
+import org.iloni.fetch.ui.window.GRIP_REACH
 import org.iloni.fetch.ui.window.draggedBy
 
 /** What the window of a floating tab says of its page. */
@@ -63,8 +62,6 @@ internal data class FloatingTabFace(
     val isPrivate: Boolean,
     /** The bar and Back act on its page. */
     val hasFocus: Boolean,
-    /** Whether the page came over an open connection. */
-    val isInsecure: Boolean = false,
 )
 
 internal class FloatingTabActions(
@@ -160,8 +157,8 @@ private fun FloatingTabRow(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = (1f - edge.morph * CONTROLS_SOONER).coerceIn(0f, 1f) }
-                // At the top all of it is what the window's foot is dragged by; at a side it pushes the window out.
-                .draggedBy(if (isSide) edge.park else edge.resizing)
+                // From anywhere but the line at the top, which resizes the window.
+                .draggedBy(edge.park)
                 .consumeTaps()
                 .padding(horizontal = FetchTheme.spacing.xs)
                 .testTag(FLOATING_ROW_TAG),
@@ -186,7 +183,7 @@ private fun FloatingTabRow(
                 shape = CircleShape,
                 tooltips = tooltips,
             )
-            FloatingSite(edge, face, actions.onFocus, Modifier.weight(1f).fillMaxHeight())
+            FloatingMiddle(edge, face, actions.onFocus, Modifier.weight(1f).fillMaxHeight())
             if (isSide) {
                 PillIconButton(
                     FetchIcons.Swap,
@@ -224,23 +221,26 @@ private fun FloatingTabRow(
     }
 }
 
-/** Whose page it is, over what the window is resized by at the top. */
+/**
+ * The middle of the row, where a tap has the bar act on this page and so name it. At the top it has the line the window is
+ * resized by.
+ */
 @Composable
-private fun FloatingSite(
+private fun FloatingMiddle(
     edge: EdgeWindowState,
     face: FloatingTabFace,
     onFocus: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = FetchTheme.colors
-    val spacing = FetchTheme.spacing
     val isSide = edge.edge.isSide
+    val name = face.tab.host.ifEmpty { face.tab.title }
     val larger = stringResource(if (isSide) R.string.window_wider else R.string.window_taller)
     val smaller = stringResource(if (isSide) R.string.window_narrower else R.string.window_shorter)
-    Column(
+    Box(
         modifier
             .clickable(interactionSource = null, indication = null, onClick = onFocus)
             .semantics {
+                contentDescription = name
                 customActions =
                     listOf(larger to STEP, smaller to -STEP).map { (name, step) ->
                         CustomAccessibilityAction(name) {
@@ -248,38 +248,23 @@ private fun FloatingSite(
                             true
                         }
                     }
-            }.testTag(FLOATING_SITE_TAG),
-        verticalArrangement = Arrangement.spacedBy(spacing.xs, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            }.testTag(FLOATING_MIDDLE_TAG),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+        if (isSide) return@Box
+        // As wide for a finger as what goes on below the window (EdgeWindow).
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .width(GRIP_REACH)
+                .draggedBy(edge.resizing)
+                .testTag(FLOATING_GRAB_TAG),
+            contentAlignment = Alignment.Center,
         ) {
-            TabIcon(face.tab.copy(isActive = face.hasFocus), face.isPrivate)
-            if (face.isInsecure) {
-                Icon(
-                    FetchIcons.LockOpen,
-                    contentDescription = stringResource(R.string.bar_not_secure),
-                    tint = colors.content,
-                    modifier = Modifier.size(MARK),
-                )
-            }
-            Text(
-                text = face.tab.host.ifEmpty { face.tab.title },
-                style = FetchTheme.typography.label,
-                color = colors.content,
-                maxLines = 1,
-                // The end of a host says whose it is.
-                overflow = TextOverflow.StartEllipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-        }
-        if (!isSide) {
             Box(
                 Modifier
                     .size(GRAB_LENGTH, GRAB_DEPTH)
-                    .background(colors.contentMuted.copy(alpha = GRAB_ALPHA), CircleShape),
+                    .background(FetchTheme.colors.contentMuted, CircleShape),
             )
         }
     }
@@ -318,8 +303,6 @@ private fun Modifier.windowOutline(
 
 private val GRAB_LENGTH = 36.dp
 private val GRAB_DEPTH = 4.dp
-private const val GRAB_ALPHA = 0.5f
-private val MARK = 16.dp
 private const val QUARTER = 90f
 
 /** How much sooner than the row is the status bar's glass its controls, and the outline of the window, have faded. */
@@ -330,7 +313,8 @@ private const val OUTLINE_SOONER = 4f
 private const val STEP = 0.15f
 
 const val FLOATING_ROW_TAG = "floating_row"
-const val FLOATING_SITE_TAG = "floating_site"
+const val FLOATING_MIDDLE_TAG = "floating_middle"
+const val FLOATING_GRAB_TAG = "floating_grab"
 const val FLOATING_CLOSE_TAG = "floating_close"
 const val FLOATING_PARK_TAG = "floating_park"
 const val FLOATING_FLIP_TAG = "floating_flip"

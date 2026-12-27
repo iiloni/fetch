@@ -101,6 +101,7 @@ class ParkedPeekScreenTest {
     }
 
     private val tabs get() = controller.tabs.value
+    private lateinit var repository: FakeSettingsRepository
 
     private fun show(
         geometry: WindowGeometry = PHONE,
@@ -108,7 +109,7 @@ class ParkedPeekScreenTest {
         reducedMotion: Boolean = false,
     ) {
         window = geometry
-        val repository = FakeSettingsRepository(settings)
+        repository = FakeSettingsRepository(settings)
         val shortcuts = FakeShortcutRepository()
         val library = fakeLibrary()
         compose.setContent {
@@ -408,29 +409,48 @@ class ParkedPeekScreenTest {
     }
 
     @Test
-    fun aMiniPillAtItsSideMovesInForIt() {
-        show(settings = BrowserSettings(collapseStrategy = CollapseStrategy.Side, urlPillSide = UrlPillSide.Right))
+    fun aMiniPillAtASideStaysThereWithItOnItsInnerSide() {
+        val atRight = BrowserSettings(collapseStrategy = CollapseStrategy.Side, urlPillSide = UrlPillSide.Right)
+        show(settings = atRight)
         open("One")
         collapse()
         val alone = bounds(BAR_TAG)
         peek()
         tap(PEEK_PARK_TAG)
-        val mini = assertBesideTheMiniPill()
-        assertEquals(alone.width, mini.width, 1f)
-        assertTrue("$mini of $alone", mini.right < alone.right)
-        swipePill(-250f)
-        assertEquals(alone, bounds(BAR_TAG))
+        assertEquals("in its corner", alone, assertBesideTheMiniPill(onRight = false))
+        compose.runOnIdle { repository.current.value = atRight.copy(urlPillSide = UrlPillSide.Left) }
+        compose.waitForIdle()
+        val left = assertBesideTheMiniPill(onRight = true)
+        assertEquals("in the other corner", 411f - alone.right, left.left, 1f)
     }
 
+    /** It stands over the bar's right end, and comes to the mini-pill's left without passing over what is still the bar. */
     @Test
-    fun aMiniPillAcrossFromItStaysPut() {
-        show(settings = BrowserSettings(collapseStrategy = CollapseStrategy.Side, urlPillSide = UrlPillSide.Left))
+    fun itComesDownBesideAMiniPillAtItsSideOnceTheBarIsPast() {
+        show(settings = BrowserSettings(collapseStrategy = CollapseStrategy.Side, urlPillSide = UrlPillSide.Right))
         open("One")
-        collapse()
-        val alone = bounds(BAR_TAG)
         peek()
         tap(PEEK_PARK_TAG)
-        assertEquals(alone, assertBesideTheMiniPill())
+        assertTrue(bounds(PARKED_PILL_TAG).right > 380f)
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread {
+            val session = controller.session.value as FakeEngineSession
+            for (y in listOf(200, 400, 800, 1_200)) session.scrollTo(y)
+        }
+        var before = bounds(PARKED_PILL_TAG)
+        repeat(90) {
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeByFrame()
+            val bar = bounds(BAR_TAG)
+            val pill = bounds(PARKED_PILL_TAG)
+            assertFalse("$pill on $bar in frame $it", pill.overlaps(bar))
+            val step = (pill.center - before.center).getDistance()
+            assertTrue("no jump from $before to $pill in frame $it", step < 60f)
+            before = pill
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertBesideTheMiniPill(onRight = false)
     }
 
     @Test
@@ -446,14 +466,14 @@ class ParkedPeekScreenTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp")
-    fun unfoldedOnTheLeftItIsLeftOfTheMiniPill() {
+    fun unfoldedOnTheLeftItIsRightOfTheMiniPill() {
         show(TABLET, BrowserSettings(collapseStrategy = CollapseStrategy.Side, urlPillSide = UrlPillSide.Left))
         open("One")
         peek()
         tap(PEEK_PARK_TAG)
         assertEquals(bounds(BAR_TAG).left, bounds(PARKED_PILL_TAG).left, 1f)
         collapse()
-        assertBesideTheMiniPill(onRight = false)
+        assertBesideTheMiniPill(onRight = true)
     }
 
     @Test

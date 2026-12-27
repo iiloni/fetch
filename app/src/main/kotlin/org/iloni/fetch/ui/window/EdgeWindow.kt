@@ -59,7 +59,6 @@ import androidx.compose.ui.unit.round
 import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassFade
-import org.iloni.fetch.core.design.fetchGlassThick
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -167,7 +166,7 @@ internal fun EdgeWindow(
 
 /**
  * What resizes the window of [state] from its inner edge, and past its least size parks it. At a side it lies on the
- * window's outline, so it has glass of its own to be seen on.
+ * window's outline, and is as strong as text to be seen there.
  */
 @Composable
 internal fun EdgeWindowGrip(
@@ -199,12 +198,11 @@ internal fun EdgeWindowGrip(
             Box(
                 Modifier
                     // It is on the window's other side at once as that crosses the screen, and shows as it gets there.
-                    .fetchGlassFade { (1f - state.crossingLeft).coerceIn(0f, 1f) }
-                    .fetchGlassThick(FetchTheme.glass, CircleShape)
-                    .size(KNOB_BREADTH, KNOB_LENGTH)
-                    .testTag(WINDOW_KNOB_TAG),
-                contentAlignment = Alignment.Center,
-            ) { Box(Modifier.size(LINE_DEPTH, LINE_LENGTH).background(colors.content, CircleShape)) }
+                    .graphicsLayer { alpha = (1f - state.crossingLeft).coerceIn(0f, 1f) }
+                    .size(LINE_DEPTH, LINE_LENGTH)
+                    .background(colors.content, CircleShape)
+                    .testTag(WINDOW_LINE_TAG),
+            )
         } else {
             Box(
                 Modifier
@@ -362,17 +360,13 @@ private val GRIP_FOOT = 20.dp
 
 /** What the grip at a window's foot has of the page below it, and how much of its breadth. */
 private val GRIP_BELOW = 28.dp
-private val GRIP_REACH = 120.dp
+internal val GRIP_REACH = 96.dp
 private val LINE_LENGTH = 36.dp
 private val LINE_DEPTH = 4.dp
 private const val LINE_ALPHA = 0.5f
 
 /** The share of the window's way out by which the line at its foot has faded. */
 private const val LINE_GONE = 0.2f
-
-/** What the line lies on at a side. */
-private val KNOB_BREADTH = 16.dp
-private val KNOB_LENGTH = 52.dp
 
 /** What one step of assistive technology makes of its size, of the room there is. */
 private const val STEP = 0.15f
@@ -382,4 +376,4 @@ private val SLIDE_AWAY = 48.dp
 private val SLIDE_VELOCITY = 800.dp
 
 const val WINDOW_GRIP_TAG = "window_grip"
-const val WINDOW_KNOB_TAG = "window_knob"
+const val WINDOW_LINE_TAG = "window_line"

@@ -44,8 +44,8 @@ must keep one view from full screen to window to pane, and the window's page is 
 glass cannot be inside it, and the row, ring and handle are drawn above. Both take their place from one `EdgeWindowState`, and both have its
 plan settle it as they are laid out: a place written by one of them would reach the other a frame late, and the two would part.
 
-**The controls are at the window's foot.** There a thumb reaches them on every screen, they are what an upright phone's window is resized by, and a header with a grab
-bar as well would have cost the page another row. Every drag of the window starts on them, never on the page, which has gestures of its own.
+**The controls are at the window's foot.** There a thumb reaches them on every screen, the line an upright phone's window is resized by is on them, and a header with a grab
+bar as well would have cost the page another row. The site's name is not among them: the window with the focus is the one the address bar names. Every drag of the window starts on them, never on the page, which has gestures of its own.
 
 **A page is laid out once for a drag.** While a finger resizes the window its page keeps its size, cut off or followed by its own color, as a pane's does.
 

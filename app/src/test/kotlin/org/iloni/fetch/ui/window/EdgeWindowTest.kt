@@ -433,18 +433,25 @@ class EdgeWindowTest {
         val back = crossTo(ScreenEdge.Left)
         assertTrue("$back", back.first() > 264f && back.count { it in 100f..400f } > 2)
         assertEquals(from, window.bounds())
-        compose.onNodeWithTag(WINDOW_KNOB_TAG, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag(WINDOW_LINE_TAG, useUnmergedTree = true).assertIsDisplayed()
     }
+
+    /** Far fewer than any move takes. The paused clock leaves it to the test to have changes noticed. */
+    private fun frames(count: Int) =
+        repeat(count) {
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeByFrame()
+        }
 
     @Test
     fun aFoldAndReducedMotionHaveItThereAtOnce() {
         show(ScreenEdge.Left, reducedMotion = true)
         compose.mainClock.autoAdvance = false
-        compose.runOnIdle { edge = ScreenEdge.Right }
-        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        edge = ScreenEdge.Right
+        frames(4)
         assertEquals(464f, window.bounds().left, 1f)
-        compose.runOnIdle { edge = ScreenEdge.Top }
-        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        edge = ScreenEdge.Top
+        frames(4)
         assertEquals(80f, window.bounds().left, 1f)
     }
 

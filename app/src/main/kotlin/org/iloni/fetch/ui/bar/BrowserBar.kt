@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -70,6 +71,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAbsoluteAlignment
@@ -100,6 +102,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -131,6 +134,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.flow.first
 import org.iloni.fetch.R
 import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.core.data.settings.BarAction
@@ -146,6 +150,7 @@ import org.iloni.fetch.core.design.animateFractionAsState
 import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.tier.LayoutTier
+import org.iloni.fetch.ui.FaviconPlate
 import org.iloni.fetch.ui.FieldWithKeyboard
 import org.iloni.fetch.ui.HoldTooltipState
 import org.iloni.fetch.ui.KeyboardPrivacy
@@ -153,13 +158,16 @@ import org.iloni.fetch.ui.actions.BrowserAction
 import org.iloni.fetch.ui.actions.isDirectional
 import org.iloni.fetch.ui.holdToName
 import org.iloni.fetch.ui.icons.FetchIcons
+import org.iloni.fetch.ui.rememberFavicon
 import kotlin.math.roundToInt
 
 /** What the bar shows about the page under it. */
 @Immutable
 data class PageChrome(
     val label: AddressLabel = AddressLabel.Empty,
-    /** Shown as a lock (secure) or an open lock; nothing for pages that are not on the web. */
+    /** Whose icon it shows. */
+    val url: String = "",
+    /** Shown as the site's icon (secure) or an open lock; nothing for pages that are not on the web. */
     val security: PageSecurity = PageSecurity.None,
     val isLoading: Boolean = false,
     val progress: Int = 0,
@@ -648,11 +656,12 @@ fun BrowserBar(
         // edge away from the URL pill, over the strip's far end. Each tier keeps its spot while
         // the pill collapses, and the pill flies out to that side instead of shrinking with it.
         val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+        val navUsuallyOnLeft = if (expanded) side == UrlPillSide.Right else isLtr
         val navOnLeft =
             when (navigation.clearOf) {
                 ScreenSide.Left -> false
                 ScreenSide.Right -> true
-                null -> if (expanded) side == UrlPillSide.Right else isLtr
+                null -> navUsuallyOnLeft
             }
         val navSide by animateFractionAsState(if (navOnLeft) -1f else 1f, motion.bar, label = "navSide")
         val navLift by animateDpAsState(barHeight + spacing.pillMargin, motion.bar(), label = "navLift")
@@ -693,21 +702,27 @@ fun BrowserBar(
             )
         }
         // Across from those, on a place of its own that comes down as the bar collapses, to stand beside the mini-pill.
+        // At a side that is the inner one, where the bar has been until now: it comes down once that has shrunk past it.
+        val miniWidth = remember { mutableIntStateOf(0) }
+        val barWidth = remember { mutableIntStateOf(0) }
+        val miniBias = pillPlacement(tier, BarMode.Collapsed, strategy, side, form).bias
+        val slack = with(LocalDensity.current) { spacing.sm.roundToPx() }
+        var isPast by remember { mutableStateOf(placement.mini) }
+        LaunchedEffect(placement.mini, slack) {
+            if (placement.mini) snapshotFlow { barWidth.intValue <= miniWidth.intValue + slack }.first { it }
+            isPast = placement.mini
+        }
+        val isDown = placement.hidden || (placement.mini && (miniBias == 0f || isPast))
         val parkedLift by animateDpAsState(
-            if (placement.mini || placement.hidden) 0.dp else barHeight + spacing.pillMargin,
+            if (isDown) 0.dp else barHeight + spacing.pillMargin,
             motion.pane(),
             label = "parkedLift",
         )
         val parkedBeside = animateFractionAsState(if (placement.mini) 1f else 0f, motion.pane, label = "parkedBeside")
         val takenByParked = if (parked.peek != null) MINI_PILL_HEIGHT + spacing.sm else 0.dp
-        val miniRoom = miniPillRoom(maxWidth, placement.bias, navOnLeft, takenByParked)
-        val miniShift by animateDpAsState(
-            if (placement.mini) miniRoom.shift else 0.dp,
-            motion.bar(),
-            label = "miniShift",
-        )
-        // As wide as it is at rest, also while the full bar still shrinks to it.
-        val miniWidth = remember { mutableIntStateOf(0) }
+        val miniMaxWidth = miniPillMaxWidth(maxWidth, miniBias, takenByParked)
+        val isRightOfMini = if (miniBias == 0f) navUsuallyOnLeft else miniBias < 0f
+        val miniSide by animateFractionAsState(if (isRightOfMini) 1f else 0f, motion.bar, label = "miniSide")
         val floatingBeside =
             listOf(BarAction.Back, BarAction.Forward).count {
                 it !in shownButtons ||
@@ -717,16 +732,17 @@ fun BrowserBar(
             (if (navigation.shown) spacing.touchTarget * floatingBeside + spacing.pillMargin else 0.dp) +
                 if (reopen.tab != null) REOPEN_ROOM else 0.dp
         // The window at a side has the place across from them, so the preview's pill comes over to theirs.
-        val joinsNav = navigation.clearOf != null
+        val joinsNav = navigation.clearOf != null && !placement.hidden
         val parkedRoom = (if (joinsNav) navSpan / 2 else navSpan) - besideParked
         val parkedInward by animateDpAsState(if (joinsNav) besideParked else 0.dp, motion.bar(), label = "parkedInward")
-        val parkedSide by
-            animateFractionAsState(if (navOnLeft != joinsNav) 1f else 0f, motion.bar, label = "parkedSide")
+        val isParkedRight = if (joinsNav) !navOnLeft else navUsuallyOnLeft
+        val parkedSide by animateFractionAsState(if (isParkedRight) 1f else 0f, motion.bar, label = "parkedSide")
         val isBrowsing = mode == BarMode.Browsing || mode == BarMode.Collapsed
         ParkedPill(
             if (isBrowsing && !hidden) parked else parked.hidden(),
             ParkedPlace(
-                onRight = navOnLeft,
+                onRight = isParkedRight,
+                isRightOfMini = isRightOfMini,
                 isMini = mode == BarMode.Collapsed && !alone,
                 iconOnly = parkedRoom < PARKED_NAME_FROM,
                 maxWidth = parkedRoom.coerceIn(spacing.touchTarget, PARKED_MAX),
@@ -742,12 +758,12 @@ fun BrowserBar(
                     val row = constraints.maxWidth
                     layout(row, pill.height) {
                         val mini = miniWidth.intValue
-                        val miniLeft = (row - mini) * (1f + bias) / 2f + miniShift.toPx()
+                        val miniLeft = (row - mini) * (1f + miniBias) / 2f
                         val atEnd = (row - navSpan.toPx()) / 2f
                         val inward = atEnd + parkedInward.toPx()
                         val gap = spacing.sm.toPx()
                         val overBar = lerp(inward, row - inward - pill.width, parkedSide)
-                        val overMini = lerp(miniLeft - gap - pill.width, miniLeft + mini + gap, (1f - navSide) / 2)
+                        val overMini = lerp(miniLeft - gap - pill.width, miniLeft + mini + gap, miniSide)
                         val x = lerp(overBar, overMini, parkedBeside.value)
                         pill.place(x.roundToInt(), 0)
                     }
@@ -757,7 +773,8 @@ fun BrowserBar(
             modifier =
                 Modifier
                     .align(BiasAbsoluteAlignment(bias, 1f))
-                    .absoluteOffset { IntOffset(miniShift.roundToPx(), hideOffset.roundToPx()) }
+                    .absoluteOffset { IntOffset(0, hideOffset.roundToPx()) }
+                    .onSizeChanged { barWidth.intValue = it.width }
                     // Before the drag's translation, so the finger is measured on a still element.
                     // On the card, ahead of the tab strip's list, as in the strip on its own.
                     .pillSwipes(
@@ -979,7 +996,7 @@ fun BrowserBar(
                                 activities,
                                 isPrivate,
                                 Modifier.onSizeChanged { miniWidth.intValue = it.width },
-                                maxWidth = miniRoom.max,
+                                maxWidth = miniMaxWidth,
                             )
                         }
 
@@ -1313,6 +1330,7 @@ private fun BrowsingRow(
                         ActivityButtons(activities, isPrivate, live, tooltips)
                         AddressButton(
                             page,
+                            isPrivate,
                             addresses,
                             actions.onStartEditing,
                             hold = gestures.holdAddress.takeIf { live },
@@ -1482,6 +1500,7 @@ private fun PinnedButton(
 @Composable
 private fun AddressButton(
     page: PageChrome,
+    isPrivate: Boolean,
     addresses: AddressSlide,
     onClick: () -> Unit,
     hold: GestureAction?,
@@ -1518,13 +1537,14 @@ private fun AddressButton(
                 ).testTag(ADDRESS_TAG),
     ) {
         val place = Modifier.padding(horizontal = inset)
-        Address(it, if (anchor != null && it === page) place.carriedApart(anchor) else place)
+        Address(it, isPrivate, if (anchor != null && it === page) place.carriedApart(anchor) else place)
     }
 }
 
 @Composable
 private fun Address(
     page: PageChrome,
+    isPrivate: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
@@ -1533,7 +1553,7 @@ private fun Address(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm),
     ) {
-        PageGlyph(page, Modifier.size(18.dp))
+        PageGlyph(page, isPrivate, ADDRESS_GLYPH)
         val label = page.label
         if (label == AddressLabel.Empty) {
             // Muted text on thin glass is legible over Fetch's own background, the only thing
@@ -1607,7 +1627,7 @@ private fun MiniAddress(
                 Modifier.size(16.dp).semantics { contentDescription = downloading }.testTag(MINI_DOWNLOADS_TAG),
             )
         }
-        PageGlyph(page, Modifier.size(14.dp))
+        PageGlyph(page, isPrivate, MINI_GLYPH)
         val label = page.label
         if (label == AddressLabel.Empty) {
             Text(
@@ -1995,21 +2015,75 @@ internal fun PillIconButton(
     }
 }
 
+/**
+ * What comes before the address: the site's icon, or its host's initial without one. A page over an open connection has the
+ * open lock instead, so that no site can pass its icon off as a sign of safety.
+ */
 @Composable
 private fun PageGlyph(
     page: PageChrome,
-    modifier: Modifier = Modifier,
+    isPrivate: Boolean,
+    size: Dp,
 ) {
-    val (icon, label) =
-        when {
-            page.label is AddressLabel.Search -> FetchIcons.Search to null
-            page.security == PageSecurity.Secure -> FetchIcons.Lock to stringResource(R.string.bar_secure)
-            page.security == PageSecurity.NotSecure -> FetchIcons.LockOpen to stringResource(R.string.bar_not_secure)
-            page.label == AddressLabel.Empty -> FetchIcons.Search to null
-            else -> return
+    val label = page.label
+    val tint = FetchTheme.colors.content
+    when {
+        label is AddressLabel.Search || (label == AddressLabel.Empty && page.security == PageSecurity.None) -> {
+            Icon(FetchIcons.Search, contentDescription = null, tint = tint, modifier = Modifier.size(size))
         }
-    Icon(imageVector = icon, contentDescription = label, tint = FetchTheme.colors.content, modifier = modifier)
+
+        page.security == PageSecurity.Secure -> {
+            SiteGlyph(page, isPrivate, size)
+        }
+
+        page.security == PageSecurity.NotSecure -> {
+            Icon(FetchIcons.LockOpen, stringResource(R.string.bar_not_secure), Modifier.size(size), tint)
+        }
+    }
 }
+
+@Composable
+private fun SiteGlyph(
+    page: PageChrome,
+    isPrivate: Boolean,
+    size: Dp,
+) {
+    val secure = stringResource(R.string.bar_secure)
+    val named = Modifier.clearAndSetSemantics { contentDescription = secure }
+    // Larger than a lock would be: a mark in a circle takes more room.
+    val across = size + GLYPH_PLATE
+    val icon = rememberFavicon(page.url, isPrivate)
+    if (icon != null) {
+        FaviconPlate(icon, across, named, iconSize = size * GLYPH_ICON_SHARE)
+        return
+    }
+    val colors = FetchTheme.colors
+    Box(
+        named
+            .size(
+                across,
+            ).background(colors.glassFallbackTint, CircleShape)
+            .border(1.dp, colors.glassBorder, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        val host = (page.label as? AddressLabel.Host)?.host.orEmpty()
+        val style = FetchTheme.typography.caption
+        val text = with(LocalDensity.current) { (across * INITIAL_SHARE).toSp() }
+        Text(
+            host.firstOrNull { it.isLetterOrDigit() }?.uppercase().orEmpty(),
+            // Its circle does not grow with the text size either.
+            style = style.copy(fontSize = text, lineHeight = text),
+            color = colors.content,
+            maxLines = 1,
+        )
+    }
+}
+
+private val ADDRESS_GLYPH = 18.dp
+private val MINI_GLYPH = 14.dp
+private val GLYPH_PLATE = 2.dp
+private const val GLYPH_ICON_SHARE = 0.75f
+private const val INITIAL_SHARE = 0.6f
 
 /** A hairline of progress along the pill's bottom edge, clipped by its curve. */
 @Composable

@@ -25,7 +25,7 @@ the user's buttons).
   middle of the row), finding or collapsed.
 - The tab count stands on a rounded square (`FetchShapes.pillBadge`), filled in private mode. The mini-pill's press is clipped to
   its shape.
-- `PageChrome` has what the bar says of the page: `EngineSessionState.address` as its label, with no lock while that is still loading, and the page's own
+- `PageChrome` has what the bar says of the page: `EngineSessionState.address` as its label, with no icon (`PageGlyph`) while that is still loading, and the page's own
   name for everything else.
 - Editing and Find in page go in a `FieldWithKeyboard` (`ui/FieldKeyboard.kt`), which gives the field the focus and the keyboard. A tap in the
   field while no keyboard shows first takes back the last request, as Android can drop one and still count it as made.
@@ -135,7 +135,8 @@ the highlights. The engine's side is `PageFinder`.
 ## The parked preview
 
 - `ParkedPill`, from `ParkedChrome`, is across from `NavigationPill`, or beside it with `clearOf`, and `ReopenPill` leaves it room. `ParkedPlace` says whether
-  it is the icon alone. `BrowserBar` places it over the full bar, or beside the mini-pill (`ParkedPlace.beside`), which leaves it `miniPillRoom`.
+  it is the icon alone. `BrowserBar` places it over the full bar, or beside the mini-pill (`ParkedPlace.beside`), on the inner side of one that is at a side. That leaves it room
+  (`miniPillMaxWidth`), and it comes down there only once the bar has shrunk past its place.
 - It is composed for as long as there is a parked preview, shown or not, so that `PeekDock.bounds` always says where the window has to go.
 - `ParkedChrome.hold` and `moreActions` are for what else it may do one day.
 - The toolbar height the engine is told leaves it out: the page under it would be laid out anew each time a preview is parked.
