@@ -13,6 +13,8 @@ import android.view.MotionEvent
 import android.view.TextureView
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeProvider
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import androidx.annotation.OptIn
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
@@ -365,6 +367,13 @@ internal class FetchGeckoView(
         if (!event.isSystem) onUserInput?.invoke()
         return super.onKeyDown(keyCode, event)
     }
+
+    /**
+     * GeckoView can tell of a page's field and have no connection to it, as for a page that comes back with one that had
+     * the focus. The input method would then get every key and could type none: without a connection there is no field.
+     */
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? =
+        super.onCreateInputConnection(outAttrs).also { if (it == null) outAttrs.inputType = EditorInfo.TYPE_NULL }
 
     /** GeckoView's own, listened in on: TalkBack and the like scroll the page without a touch. */
     override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider? {

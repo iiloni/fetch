@@ -17,6 +17,7 @@ pages).
   much shorter ([pages.md](pages.md)). `FetchGeckoView` keeps GeckoView's own listener for it to itself (`addWindowInsetsListener`), has the engine
   scroll to the field in use (`scrollToFocusedField`, in GeckoView's own package), and holds the last frame in place until there is one of the new size (`keepFrameInPlace`).
   `KeyboardRequests` is what the page asks of it, and passes over what it asks only because the app gave it the focus (`holdKeyboard`).
+  Without a connection to a field, `FetchGeckoView` tells Android of none, or the input method would keep the keys.
 - `BrowserEngine.setActivityLauncher` (and `releaseActivityLauncher`) takes the visible activity for the runtime's `ActivityDelegate` (`ActivityForwarder`), which fails at once without one.
 
 ## Addresses and apps

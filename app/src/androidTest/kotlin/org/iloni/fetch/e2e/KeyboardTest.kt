@@ -14,7 +14,6 @@ import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -334,11 +333,11 @@ class KeyboardTest {
         fetch.open(url)
         val tab = activeTab()
         closeKeyboard("/", typeIn("/"))
-        // Out of sight, the field could have the page scroll to it.
-        fetch.dragPage(from = 0.3f, to = 0.7f)
-        fetch.dragPage(from = 0.3f, to = 0.7f)
+        // Out of sight, the field could have the page scroll to it. A slow finger would select text, and take the focus.
+        fetch.wheelPage(-10)
+        fetch.await("the field is out of sight") { find(MAGENTA) == null }
         val scrolled = scrollAtRest()
-        assertNull("the field is out of sight", find(MAGENTA))
+        assertEquals("the field has the focus", "true", layout("/")["focus"])
         fetch.open(tall("/other", "Other"))
         val before = activeTab()
         onMain { browser.selectTab(tab) }
