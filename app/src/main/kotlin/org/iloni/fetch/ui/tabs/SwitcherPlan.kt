@@ -44,6 +44,12 @@ internal fun switcherEntries(
     }
 }
 
+/** Pinned tabs come first among the tabs, and at the grid's end, where the thumb is (ADR 0009). */
+internal fun List<TabCard>.inGridOrder(): List<TabCard> {
+    val (pinned, others) = partition { it.isPinned }
+    return others + pinned
+}
+
 /** What the grid is laid out with, in pixels. */
 internal data class SwitcherMetrics(
     val width: Int,

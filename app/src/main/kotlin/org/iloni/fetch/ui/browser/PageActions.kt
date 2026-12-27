@@ -53,6 +53,10 @@ internal class ActionHooks(
     val onOpenSettings: ((SettingsPage) -> Unit)?,
     /** Opens split view, or ends it. Null where there is no room for it. */
     val onSplitView: (() -> Unit)? = null,
+    /** Floats the page, or has the floating tab's window in or out. Null where there is nothing to float. */
+    val onFloatingWindow: (() -> Unit)? = null,
+    /** Asks for an icon for the page on Android's home screen. Null where the launcher takes none. */
+    val onAddToHomeScreen: (() -> Unit)? = null,
 )
 
 /** Whether the open page is something the user made it, such as bookmarked, and changing that. */
@@ -167,6 +171,8 @@ internal fun pageActions(
     controller: BrowserController,
     hooks: ActionHooks,
     inSplit: Boolean = false,
+    isFloatingOut: Boolean = false,
+    isPrivate: Boolean = false,
 ): Map<BarAction, BrowserAction> {
     val hasPage = hasSession && !page.isBlank
     val onWeb = page.isOnWeb
@@ -204,6 +210,11 @@ internal fun pageActions(
             active = pinned,
             shortLabel = stringResource(if (pinned) R.string.menu_pinned_short else R.string.menu_pin_short),
         ),
+        hooks.onAddToHomeScreen?.let { add ->
+            // An icon there would tell of private browsing.
+            action(BarAction.HomeScreen, onClick = add, enabled = onWeb && !isPrivate)
+                .copy(shortLabel = stringResource(R.string.menu_home_screen_short))
+        },
         action(BarAction.Home, onClick = controller::goHome, enabled = hasPage),
         action(BarAction.NewTab, onClick = { hooks.onNewTab(false) }),
         action(BarAction.NewPrivateTab, onClick = { hooks.onNewTab(true) }),
@@ -253,10 +264,15 @@ internal fun pageActions(
             shortLabel = stringResource(if (inSplit) R.string.split_exit_short else R.string.split_menu),
         ),
         action(
+            BarAction.FloatingWindow,
+            onClick = { hooks.onFloatingWindow?.invoke() },
+            enabled = hooks.onFloatingWindow != null,
+        ).copy(active = isFloatingOut, shortLabel = stringResource(R.string.floating_window_short)),
+        action(
             BarAction.SiteSettings,
             onClick = { hooks.onOpenSheet(LibrarySheet.Site) },
             enabled = hasPage && desktopSite.origin != null,
-        ),
+        ).copy(tightLabel = stringResource(R.string.menu_site_settings_tight)),
         hooks.onOpenSettings?.let { open -> action(BarAction.Settings, onClick = { open(SettingsPage.First) }) },
     ).associateBy { it.id }
 }
@@ -322,7 +338,7 @@ internal fun menuActions(
 }
 
 /**
- * The middle of the menu: the page's switches, split view with the two kinds of settings, then the places to go. The menu stands
+ * The middle of the menu: the page's switches, what opens beside the page with the two kinds of settings, then the places to go. The menu stands
  * on the bar, so a group's place depends only on what is below it: what comes and goes is above what stays. An
  * action is here whether or not it has a button on the bar, which changes with the window and with what goes on
  * beside the page, so nothing moves for that. Only Back and Forward are not: they float beside the bar whenever
@@ -341,6 +357,8 @@ internal fun menuGroups(
             MenuItem(
                 label = action.label,
                 shortLabel = action.shortLabel ?: action.label,
+                // The row has room for the whole name but beside a tool's icon.
+                tightLabel = action.tightLabel?.takeIf { tools.isNotEmpty() } ?: action.shortLabel ?: action.label,
                 icon = action.icon,
                 onClick = menu.closing(action.onClick),
                 enabled = action.enabled,
@@ -355,7 +373,10 @@ internal fun menuGroups(
         MenuGroup(MenuBlock.Switches(items(BarAction.DesktopSite, BarAction.DarkPage)))
             .takeIf { hasPageActions(actions) },
         MenuGroup(
-            MenuBlock.Icons(items(BarAction.SplitView, BarAction.SiteSettings) + tools + items(BarAction.Settings)),
+            MenuBlock.Icons(
+                items(BarAction.SplitView, BarAction.FloatingWindow, BarAction.SiteSettings) + tools +
+                    items(BarAction.Settings),
+            ),
         ),
         MenuGroup(MenuBlock.Tiles(items(BarAction.Bookmarks, BarAction.History, BarAction.Downloads))),
     )
@@ -412,7 +433,14 @@ private fun hasPageActions(actions: Map<BarAction, BrowserAction>): Boolean =
     PAGE_ACTIONS.any { actions[it]?.enabled == true }
 
 private val MENU_ICONS =
-    listOf(BarAction.Reload, BarAction.Share, BarAction.Bookmark, BarAction.PinPage, BarAction.FindInPage)
+    listOf(
+        BarAction.Reload,
+        BarAction.Share,
+        BarAction.Bookmark,
+        BarAction.PinPage,
+        BarAction.HomeScreen,
+        BarAction.FindInPage,
+    )
 
 private val PAGE_ACTIONS =
     MENU_ICONS + listOf(BarAction.DesktopSite, BarAction.DarkPage, BarAction.SiteSettings)
@@ -439,10 +467,12 @@ private val MENU_TAGS =
         BarAction.History to MENU_HISTORY_TAG,
         BarAction.Downloads to MENU_DOWNLOADS_TAG,
         BarAction.PinPage to MENU_PIN_PAGE_TAG,
+        BarAction.HomeScreen to MENU_HOME_SCREEN_TAG,
         BarAction.FindInPage to MENU_FIND_TAG,
         BarAction.DesktopSite to MENU_DESKTOP_TAG,
         BarAction.DarkPage to MENU_DARK_PAGE_TAG,
         BarAction.SplitView to MENU_SPLIT_TAG,
+        BarAction.FloatingWindow to MENU_FLOATING_TAG,
         BarAction.SiteSettings to MENU_SITE_TAG,
         BarAction.Settings to MENU_SETTINGS_TAG,
     )

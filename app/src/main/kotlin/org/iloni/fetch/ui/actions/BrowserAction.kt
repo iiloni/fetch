@@ -28,6 +28,8 @@ data class BrowserAction(
     val detail: String? = null,
     /** Its [label] in a word or two, for where there is room for no more; null where the label is as short. */
     val shortLabel: String? = null,
+    /** Shorter still, for a full row of the menu's icons on a narrow screen. */
+    val tightLabel: String? = null,
     /** What is worth saying of a switch in as few words, where [detail] is too long; null while it is just off. */
     val state: String? = null,
 )
@@ -45,6 +47,7 @@ val BarAction.title: Int
             BarAction.Share -> R.string.menu_share
             BarAction.Bookmark -> R.string.action_bookmark
             BarAction.PinPage -> R.string.action_pin_page
+            BarAction.HomeScreen -> R.string.action_home_screen
             BarAction.Home -> R.string.action_home
             BarAction.NewTab -> R.string.menu_new_tab
             BarAction.NewPrivateTab -> R.string.menu_new_private_tab
@@ -56,6 +59,7 @@ val BarAction.title: Int
             BarAction.DesktopSite -> R.string.menu_desktop
             BarAction.DarkPage -> R.string.menu_dark_page
             BarAction.SplitView -> R.string.split_menu
+            BarAction.FloatingWindow -> R.string.floating_window
             BarAction.SiteSettings -> R.string.menu_site_settings
             BarAction.Settings -> R.string.menu_settings
         }
@@ -96,6 +100,7 @@ val BarAction.icon: ImageVector
             BarAction.Share -> FetchIcons.Share
             BarAction.Bookmark -> FetchIcons.Star
             BarAction.PinPage -> FetchIcons.Pin
+            BarAction.HomeScreen -> FetchIcons.HomeScreen
             BarAction.Home -> FetchIcons.Home
             BarAction.NewTab -> FetchIcons.Plus
             BarAction.NewPrivateTab -> FetchIcons.Private
@@ -107,6 +112,7 @@ val BarAction.icon: ImageVector
             BarAction.DesktopSite -> FetchIcons.Desktop
             BarAction.DarkPage -> FetchIcons.Moon
             BarAction.SplitView -> FetchIcons.SplitView
+            BarAction.FloatingWindow -> FetchIcons.FloatingWindow
             BarAction.SiteSettings -> FetchIcons.Site
             BarAction.Settings -> FetchIcons.Settings
         }

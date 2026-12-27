@@ -159,6 +159,7 @@ fun SettingsHost(
             onPreviewExpansion = { expansion -> writer.write { setPreviewExpansion(expansion) } },
             onDeveloperMode = { enabled -> writer.write { setDeveloperMode(enabled) } },
             onDevConsole = { enabled -> writer.write { setDevConsoleEnabled(enabled) } },
+            onPinnedTabsAsIcons = { enabled -> writer.write { setPinnedTabsAsIcons(enabled) } },
         )
 
     val motion = FetchTheme.motion

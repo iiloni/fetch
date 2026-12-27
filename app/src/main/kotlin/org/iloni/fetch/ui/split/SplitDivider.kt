@@ -85,13 +85,15 @@ internal data class SplitActions(
     val onSwap: () -> Unit,
     /** Leaves the split view with the pane on that side on screen. The other tab stays open. */
     val onKeep: (SplitSlot) -> Unit,
+    /** The focused pane into a window over the other one. */
+    val onFloat: () -> Unit,
 )
 
 /**
  * The handle between the panes, slim enough to stand clear of both. Dragged, it resizes them, ticking
  * as a pane is about to close and where the middle holds it; past that, letting go leaves the other
- * pane alone on screen. Tapped, it grows into a glass pill along the divider with two buttons, swap the
- * panes and end the split view, whose names show while one is held. Assistive technology moves it as a
+ * pane alone on screen. Tapped, it grows into a glass pill along the divider with three buttons, swap the
+ * panes, float the focused one and end the split view, whose names show while one is held. Assistive technology moves it as a
  * slider, and has the same actions on it. Between panes one above the other all of it lies down.
  */
 @Composable
@@ -150,8 +152,17 @@ private enum class SplitOption(
     @param:StringRes private val across: Int,
     @param:StringRes private val down: Int,
     val tag: String,
+    /** Drawn for panes side by side: turned, they are one above the other. */
+    val turns: Boolean = true,
 ) {
     Swap(FetchIcons.Swap, R.string.split_swap, R.string.split_swap_down, SPLIT_SWAP_TAG),
+    Float(
+        FetchIcons.FloatingWindow,
+        R.string.floating_window,
+        R.string.floating_window,
+        SPLIT_FLOAT_TAG,
+        turns = false,
+    ),
     Exit(FetchIcons.SplitExit, R.string.split_exit, R.string.split_exit, SPLIT_EXIT_TAG),
     ;
 
@@ -192,6 +203,7 @@ private fun SplitPill(
                     onDone()
                     when (option) {
                         SplitOption.Swap -> actions.onSwap()
+                        SplitOption.Float -> actions.onFloat()
                         SplitOption.Exit -> actions.onKeep(focused)
                     }
                 },
@@ -259,8 +271,7 @@ private fun SplitButton(
             imageVector = option.icon,
             contentDescription = null,
             tint = FetchTheme.colors.content,
-            // Drawn for panes side by side: turned, they are one above the other.
-            modifier = Modifier.size(22.dp).rotate(if (axis == SplitAxis.Across) 0f else 90f),
+            modifier = Modifier.size(22.dp).rotate(if (axis == SplitAxis.Down && option.turns) 90f else 0f),
         )
     }
 }
@@ -409,6 +420,7 @@ private fun Grip(
             (view.ratio * 100).roundToInt(),
         )
     val swap = stringResource(SplitOption.Swap.label(axis))
+    val float = stringResource(SplitOption.Float.label(axis))
     val exit = stringResource(SplitOption.Exit.label(axis))
     Box(
         Modifier
@@ -446,6 +458,10 @@ private fun Grip(
                     listOf(
                         CustomAccessibilityAction(swap) {
                             latest.onSwap()
+                            true
+                        },
+                        CustomAccessibilityAction(float) {
+                            latest.onFloat()
                             true
                         },
                         CustomAccessibilityAction(exit) {
@@ -523,5 +539,6 @@ const val SPLIT_DIVIDER_TAG = "split_divider"
 const val SPLIT_MENU_TAG = "split_menu"
 const val SPLIT_MENU_SCRIM_TAG = "split_menu_scrim"
 const val SPLIT_SWAP_TAG = "split_swap"
+const val SPLIT_FLOAT_TAG = "split_float"
 const val SPLIT_EXIT_TAG = "split_exit"
 const val SPLIT_TOOLTIP_TAG = "split_tooltip"

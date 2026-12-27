@@ -22,7 +22,9 @@ status bar and bottom edge).
 - Tabs picked in quick succession never wait for each other's fades.
 - These cut instead, under the cover: the tab switcher, a change between regular and private, picture-in-picture and a `SurfaceView`.
 - A new tab's page brings itself in over the last one (`NewTabEntrance`, see [tabs.md](tabs.md)).
-- The status bar goes with the page in sight.
+- The status bar goes with the page in sight. An expanding preview brings its own ([links.md](links.md)).
+- A floating tab's page is a layer too, over the others (`PageStack.floating`, [floating-tabs.md](floating-tabs.md)). A page that comes from its window or goes
+  there keeps its layer, and with it its surface.
 
 ## Sliding between tabs
 
@@ -55,9 +57,21 @@ Every page on screen makes room for the keyboard by itself, whichever view got t
 - `keyboardOver` is a page's own share, by how far above the window's foot the page ends. Whoever shows a page lays its `EngineSurface`
   out that much shorter (`Modifier.shorterBy`) and passes the same number as `keyboard`.
 - `PageStage` does so for each page on it, both of two panes side by side too, while a page has the focus or Find in page is open. One
-  above the other, only for the pane with the focus ([split-view.md](split-view.md)). The keyboard for the address only
+  above the other, only for the pane with the focus ([split-view.md](split-view.md)). For a floating tab with the focus, only for its page (`FloatingTabWindow.coveredBy`). The keyboard for the address only
   covers the page. `PeekWindow` does it for a link preview, whose window ends above the keyboard.
 - `ToolbarGeometry` leaves the system's navigation bar out of what covers the page meanwhile, as that is behind the keyboard.
+
+## The keyboard's keys
+
+The page that the bar shows has the focus, and with it a hardware keyboard's keys, however it came up.
+
+- `PageStage` puts `Modifier.takesKeys` (`PageKeys.kt`) on the `EngineSurface` of the page the bar is for, a floating tab's while its window has the focus. It asks for the focus once, as the page becomes the one that
+  takes the keys, so the user can still move it to the bar.
+- `BrowserScreen` says when nothing else has a use for them (`takesKeys`). **Whatever new takes the focus in the same window goes in there**; a dialog has
+  a window of its own.
+- `releaseKeyboard` lets go of the focus for nothing in particular, after which the page takes it again (`focusReleases`).
+- A field that has the focus in the page brings up no keyboard with it: `EngineSession.holdKeyboard`, until the user does something to the page.
+- It waits for a keyboard on the screen to go, and leaves the focus alone with TalkBack.
 
 ## Pulling down
 

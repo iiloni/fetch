@@ -136,8 +136,10 @@ goes on to park it, and it comes back at the size from before. A fold only chang
 (fullscreen, the switcher, typing an address) sets it **aside**: it goes with its handle, is open all the while, and
 comes back by itself. Parked at the top, the status bar has the window's glass all across, and its handle
 hangs below that, one piece with it (`ParkShelf`). The handle first had the bar's own place, which cost the clock and icons, and put it where Android takes the first pull for its shade.
-Then its glass alone went on up under the bar, which left the icons half on the page's color and half on the glass. The strip comes down as the window's top goes up over the bar, so the icons have the window's
-glass under them all the while, and suit the theme from halfway on. **Revisit trigger:** a second such window; then decide who has the edge when both want it.
+Then its glass alone went on up under the bar, which left the icons half on the page's color and half on the glass. The strip came down as the window's top went up over the bar, the
+first few pixels of its way, which looked like a background that is suddenly there, and faded in over the whole of that way it still came from nowhere. Now it is the window's own foot, which
+widens and stays behind over the bar as the rest goes on, and the icons suit the theme once it covers half of the bar. Floating tabs brought the second such
+window, and [0008](0008-floating-tabs-and-edge-windows.md) decides who has the edge.
 
 **Desktop and mobile sites follow the tier.** Expanded requests desktop sites and Compact
 mobile ones, unless a per-site override (stored in Room) says otherwise. A tier change
@@ -184,7 +186,7 @@ background tab. Split view first belonged to the Expanded tier and ended with a 
 glance at the cover screen.
 
 The tab under the bar is `stageTabId`, which what arranges the pages reads. What acts on a page reads
-`activeTabId`. They are always the same tab so far, and part once a tab can float over the others.
+`activeTabId`. They part while a floating tab has the focus ([0008](0008-floating-tabs-and-edge-windows.md)).
 
 **A page is laid out for where it rests, and only its picture moves.** A web page takes several
 frames to lay itself out at a new width, so resizing its view on every frame of a drag would stutter

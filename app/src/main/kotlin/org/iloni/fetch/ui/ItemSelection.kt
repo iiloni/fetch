@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +29,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.icons.FetchIcons
 
@@ -166,10 +168,13 @@ internal fun BulkAction(
             color = tint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            // Six of them side by side are narrow on a small phone.
+            autoSize = TextAutoSize.StepBased(SMALLEST_LABEL, FetchTheme.typography.caption.fontSize, 0.5.sp),
         )
     }
 }
 
 private val MARK_SIZE = 24.dp
 private val BULK_ICON_SIZE = 22.dp
+private val SMALLEST_LABEL = 9.sp
 private const val DISABLED_ALPHA = 0.38f

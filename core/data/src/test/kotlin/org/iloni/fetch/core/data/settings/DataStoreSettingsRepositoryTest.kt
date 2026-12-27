@@ -41,6 +41,7 @@ class DataStoreSettingsRepositoryTest {
             assertEquals(LinkPreviewMode.Off, settings.linkPreviews)
             assertFalse(settings.developerMode)
             assertFalse(settings.devConsoleEnabled)
+            assertTrue(settings.pinnedTabsAsIcons)
             // The bar as it was before it could be changed.
             assertEquals(ExpandedBarStyle.OneRow, settings.expandedBarStyle)
             assertEquals(CompactBarStyle.OneRow, settings.compactBarStyle)
@@ -609,6 +610,14 @@ class DataStoreSettingsRepositoryTest {
             repository.setExpandOnlyOnTap(false)
             assertFalse(repository.settings.first().expandOnlyOnTap)
             assertEquals(CollapseStrategy.Side, repository.settings.first().collapseStrategy)
+        }
+
+    @Test
+    fun pinnedTabsKeepTheirTitlesIfTheUserSaysSo() =
+        runTest {
+            val repository = DataStoreSettingsRepository(store())
+            repository.setPinnedTabsAsIcons(false)
+            assertFalse(repository.settings.first().pinnedTabsAsIcons)
         }
 
     @Test

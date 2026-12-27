@@ -9,6 +9,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.iloni.fetch.core.data.bookmarks.RoomBookmarkRepository
 import org.iloni.fetch.core.data.shortcuts.RoomShortcutRepository
+import org.iloni.fetch.core.data.tabs.RoomSavedTabRepository
+import org.iloni.fetch.core.data.tabs.SavedTab
+import org.iloni.fetch.core.data.tabs.SavedTabGroup
+import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -202,6 +206,63 @@ class FetchMigrationsTest {
             db.query("PRAGMA foreign_key_check").use { assertEquals(0, it.count) }
         }
     }
+
+    @Test
+    fun version6To7KeepsSavedTabsAndGroupsWithNoTabPinned() =
+        runTest {
+            helper.createDatabase(DB_NAME, 6).use { db ->
+                db.execSQL(
+                    "INSERT INTO tab_groups (id, name, color, is_collapsed, updated_at) " +
+                        "VALUES ('g', 'Work', 'Teal', 1, 500)",
+                )
+                db.execSQL(
+                    "INSERT INTO saved_tabs (id, url, title, position, is_active, session_state_json, " +
+                        "thumbnail_path, updated_at, group_id) VALUES " +
+                        "('c', 'https://c.example/', 'It''s C', 2, 0, NULL, NULL, 3000, NULL), " +
+                        "('a', 'https://a.example/', 'A', 0, 0, NULL, '/cache/a', 1000, 'g'), " +
+                        "('b', 'https://b.example/?q=1', '', 1, 1, '{\"history\":[\"日本語\"]}', '/cache/b', 2000, 'g')",
+                )
+            }
+
+            // Validates every table, column, default and index against 7.json.
+            helper.runMigrationsAndValidate(DB_NAME, 7, true, FetchMigrations.MIGRATION_6_7).use { db ->
+                db.query("SELECT COUNT(*) FROM saved_tabs WHERE is_pinned = 0").use { cursor ->
+                    cursor.moveToFirst()
+                    assertEquals(3, cursor.getInt(0))
+                }
+            }
+
+            val database = openWithEveryMigration()
+            try {
+                val tabs = RoomSavedTabRepository(database.savedTabs())
+                val a = SavedTab("a", "https://a.example/", "A", 0, false, null, "/cache/a", 1000, "g")
+                val b =
+                    SavedTab(
+                        id = "b",
+                        url = "https://b.example/?q=1",
+                        title = "",
+                        position = 1,
+                        isActive = true,
+                        sessionStateJson = "{\"history\":[\"日本語\"]}",
+                        thumbnailPath = "/cache/b",
+                        updatedAtEpochMs = 2000,
+                        groupId = "g",
+                    )
+                val c = SavedTab("c", "https://c.example/", "It's C", 2, false, null, null, 3000)
+                assertEquals(listOf(a, b, c), tabs.restore())
+                val group = SavedTabGroup("g", "Work", TabGroupColor.Teal, isCollapsed = true, updatedAtEpochMs = 500)
+                assertEquals(listOf(group), tabs.restoreGroups())
+
+                // What was migrated can be pinned like any other.
+                tabs.replaceAll(listOf(c.copy(isPinned = true), a, b), listOf(group))
+                assertEquals(
+                    listOf("c" to true, "a" to false, "b" to false),
+                    tabs.restore().map { it.id to it.isPinned },
+                )
+            } finally {
+                database.close()
+            }
+        }
 
     @Test
     fun bookmarksFromVersion2SurviveEveryLaterMigration() =

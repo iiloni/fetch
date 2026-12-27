@@ -273,6 +273,14 @@ object FetchIcons {
         }
     }
 
+    /** A window over the upper part of another: a floating window. */
+    val FloatingWindow: ImageVector by lazy {
+        icon("FloatingWindow") {
+            roundedRect(3f, 4f, 21f, 20f, radius = 2.5f)
+            roundedRect(7f, 7.75f, 17f, 13f, radius = 1.25f)
+        }
+    }
+
     /** Two panes, one of them crossed out: out of split view. */
     val SplitExit: ImageVector by lazy {
         icon("SplitExit") {
@@ -646,6 +654,52 @@ object FetchIcons {
 
     /** The same pin, filled: pinned. */
     val PinFilled: ImageVector by lazy { icon("PinFilled", filled = true, stroked = true) { pin() } }
+
+    /** A pin on a tab: keeps it. Framed, to be told from [Pin], which puts a page on the new tab page. */
+    val PinTab: ImageVector by lazy {
+        icon("PinTab") {
+            moveTo(7.5f, 3.5f)
+            lineTo(16.5f, 3.5f)
+            arcToRelative(4f, 4f, 0f, false, true, 4f, 4f)
+            lineTo(20.5f, 16.5f)
+            arcToRelative(4f, 4f, 0f, false, true, -4f, 4f)
+            lineTo(7.5f, 20.5f)
+            arcToRelative(4f, 4f, 0f, false, true, -4f, -4f)
+            lineTo(3.5f, 7.5f)
+            arcToRelative(4f, 4f, 0f, false, true, 4f, -4f)
+            close()
+            moveTo(9.5f, 7.5f)
+            lineTo(14.5f, 7.5f)
+            moveTo(10.5f, 7.5f)
+            lineTo(10.5f, 11f)
+            lineTo(8.5f, 13.5f)
+            lineTo(15.5f, 13.5f)
+            lineTo(13.5f, 11f)
+            lineTo(13.5f, 7.5f)
+            moveTo(12f, 13.5f)
+            lineTo(12f, 16.5f)
+        }
+    }
+
+    /** A pin struck out: the tab is no longer kept. */
+    val UnpinTab: ImageVector by lazy {
+        icon("UnpinTab") {
+            pin()
+            moveTo(4.5f, 4.5f)
+            lineTo(19.5f, 19.5f)
+        }
+    }
+
+    /** A phone with a plus on it: an icon for the page on the home screen. */
+    val HomeScreen: ImageVector by lazy {
+        icon("HomeScreen") {
+            roundedRect(6f, 2.5f, 18f, 21.5f, radius = 2.5f)
+            moveTo(12f, 9f)
+            lineTo(12f, 15f)
+            moveTo(9f, 12f)
+            lineTo(15f, 12f)
+        }
+    }
 
     private fun PathBuilder.pin() {
         moveTo(8f, 4f)

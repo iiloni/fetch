@@ -23,6 +23,7 @@ internal data class SavedTabEntity(
     @ColumnInfo(name = "thumbnail_path") val thumbnailPath: String?,
     @ColumnInfo(name = "updated_at") val updatedAtEpochMs: Long,
     @ColumnInfo(name = "group_id") val groupId: String?,
+    @ColumnInfo(name = "is_pinned", defaultValue = "0") val isPinned: Boolean,
 )
 
 @Entity(tableName = "tab_groups")
@@ -128,10 +129,32 @@ internal class RoomSavedTabRepository(
     override suspend fun clear() = dao.deleteAll()
 
     private fun SavedTabEntity.toTab() =
-        SavedTab(id, url, title, position, isActive, sessionStateJson, thumbnailPath, updatedAtEpochMs, groupId)
+        SavedTab(
+            id = id,
+            url = url,
+            title = title,
+            position = position,
+            isActive = isActive,
+            sessionStateJson = sessionStateJson,
+            thumbnailPath = thumbnailPath,
+            updatedAtEpochMs = updatedAtEpochMs,
+            groupId = groupId,
+            isPinned = isPinned,
+        )
 
     private fun SavedTab.toEntity() =
-        SavedTabEntity(id, url, title, position, isActive, sessionStateJson, thumbnailPath, updatedAtEpochMs, groupId)
+        SavedTabEntity(
+            id = id,
+            url = url,
+            title = title,
+            position = position,
+            isActive = isActive,
+            sessionStateJson = sessionStateJson,
+            thumbnailPath = thumbnailPath,
+            updatedAtEpochMs = updatedAtEpochMs,
+            groupId = groupId,
+            isPinned = isPinned,
+        )
 
     private fun TabGroupEntity.toGroup() =
         SavedTabGroup(id, name, TabGroupColor.of(color), isCollapsed, updatedAtEpochMs)

@@ -146,6 +146,13 @@ class ManifestTest(unittest.TestCase):
         self.assertIn("android.intent.action.VIEW", self.filters(activity)[0][0])
 
         aliases = {alias.get(f"{ANDROID}name"): alias for alias in self.application.findall("activity-alias")}
+        # Pages' icons on the home screen hold this name. Exported, any app could pass for one of them.
+        shortcut = aliases.pop(".PageShortcut")
+        self.assertEqual(shortcut.get(f"{ANDROID}exported"), "false")
+        self.assertEqual(shortcut.get(f"{ANDROID}targetActivity"), ".MainActivity")
+        self.assertIsNone(shortcut.get(f"{ANDROID}enabled"))
+        self.assertEqual(self.filters(shortcut), [])
+
         self.assertEqual(list(aliases), [".StableIcon", ".PreviewIcon", ".DevIcon"])
         for channel, suffix in SUFFIXES.items():
             alias = aliases[f".{channel.capitalize()}Icon"]

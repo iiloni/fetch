@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -27,6 +30,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -43,6 +47,7 @@ import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
 import org.iloni.fetch.core.data.downloads.DownloadRecord
 import org.iloni.fetch.core.data.downloads.DownloadStatus
 import org.iloni.fetch.core.data.history.HistoryEntry
+import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.extensions.AdBlockerProblem
 import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
@@ -63,12 +68,14 @@ import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** The overflow menu's v1 items (spec: The bar, Bookmarks and History) and what it mounts. */
 @RunWith(AndroidJUnit4::class)
@@ -100,7 +107,9 @@ class OverflowMenuScreenTest {
         withHooks: Boolean = false,
         window: WindowGeometry = PHONE,
         fontScale: Float = 1f,
+        hasConsole: Boolean = false,
     ) {
+        val settings = BrowserSettings(developerMode = hasConsole, devConsoleEnabled = hasConsole)
         compose.setContent {
             val density = LocalDensity.current
             val scaled = Density(density.density, fontScale)
@@ -108,7 +117,7 @@ class OverflowMenuScreenTest {
                 CompositionLocalProvider(LocalDensity provides scaled) {
                     BrowserScreen(
                         controller = controller,
-                        settings = FakeSettingsRepository(),
+                        settings = FakeSettingsRepository(settings),
                         window = window,
                         shortcuts = FakeShortcutRepository(),
                         library = library,
@@ -371,9 +380,16 @@ class OverflowMenuScreenTest {
         show(withHooks = true)
         load("https://example.com/")
         openMenu()
-        assertSideBySide(MENU_RELOAD_TAG, MENU_SHARE_TAG, MENU_BOOKMARK_TAG, MENU_PIN_PAGE_TAG, MENU_FIND_TAG)
+        assertSideBySide(
+            MENU_RELOAD_TAG,
+            MENU_SHARE_TAG,
+            MENU_BOOKMARK_TAG,
+            MENU_PIN_PAGE_TAG,
+            MENU_HOME_SCREEN_TAG,
+            MENU_FIND_TAG,
+        )
         assertSideBySide(MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
-        assertSideBySide(MENU_SPLIT_TAG, MENU_SITE_TAG, MENU_SETTINGS_TAG)
+        assertSideBySide(MENU_SPLIT_TAG, MENU_FLOATING_TAG, MENU_SITE_TAG, MENU_SETTINGS_TAG)
         assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
         assertSideBySide(*TAB_TAGS)
         val down =
@@ -485,7 +501,14 @@ class OverflowMenuScreenTest {
         show(withHooks = true, window = WindowGeometry(widthDp = 320f, heightDp = 640f))
         load("https://example.com/")
         openMenu()
-        assertSideBySide(MENU_RELOAD_TAG, MENU_SHARE_TAG, MENU_BOOKMARK_TAG, MENU_PIN_PAGE_TAG, MENU_FIND_TAG)
+        assertSideBySide(
+            MENU_RELOAD_TAG,
+            MENU_SHARE_TAG,
+            MENU_BOOKMARK_TAG,
+            MENU_PIN_PAGE_TAG,
+            MENU_HOME_SCREEN_TAG,
+            MENU_FIND_TAG,
+        )
         assertSideBySide(MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
         assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
         assertSideBySide(*TAB_TAGS)
@@ -519,12 +542,94 @@ class OverflowMenuScreenTest {
         openMenu()
         for (tag in PAGE_TAGS) compose.onNodeWithTag(tag).assertIsDisplayed()
         assertSideBySide(MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
-        assertSideBySide(MENU_SPLIT_TAG, MENU_SITE_TAG, MENU_SETTINGS_TAG)
+        assertSideBySide(MENU_SPLIT_TAG, MENU_FLOATING_TAG, MENU_SITE_TAG, MENU_SETTINGS_TAG)
         assertTrue(bounds(MENU_DARK_PAGE_TAG).right <= bounds(MENU_SPLIT_TAG).left)
         assertTrue(bounds(MENU_SITE_TAG).top < bounds(MENU_DARK_PAGE_TAG).bottom)
         assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
         assertSideBySide(*TAB_TAGS)
         assertTrue("none of it scrolled off", bounds(MENU_DESKTOP_TAG).top >= bounds(MENU_RELOAD_TAG).bottom)
+    }
+
+    /** Each name under an icon is there in full, and clear of the next one. */
+    private fun assertNamesFit(
+        window: WindowGeometry,
+        vararg names: String,
+    ) {
+        show(withHooks = true, window = window, hasConsole = names.any { it.endsWith("onsole") })
+        load("https://example.com/")
+        openMenu()
+        val icons = hasAnyAncestor(hasTestTag(MENU_TAG))
+        val placed =
+            names.map { name ->
+                val nodes = compose.onAllNodes(icons and hasText(name), useUnmergedTree = true)
+                val node = nodes.fetchSemanticsNodes().last()
+                val results = mutableListOf<TextLayoutResult>()
+                node.config[SemanticsActions.GetTextLayoutResult].action!!(results)
+                val laidOut = results.single()
+                assertFalse("$name is cut off", laidOut.isLineEllipsized(0) || laidOut.lineCount > 1)
+                node.boundsInRoot
+            }
+        placed.zipWithNext { a, b -> assertTrue("$a $b", a.right < b.left) }
+        assertSideBySide(MENU_SPLIT_TAG, MENU_FLOATING_TAG, MENU_SITE_TAG, MENU_SETTINGS_TAG)
+        // Read out in full, however short.
+        compose.onNodeWithTag(MENU_SITE_TAG).assert(hasText("Site settings") or hasContentDescription("Site settings"))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun withTheConsoleEveryNameFitsOnAPhone() =
+        assertNamesFit(PHONE, "Split view", "Float", "Site settings", "Dev console", "Settings")
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun withoutItTheyFitToo() = assertNamesFit(PHONE, "Split view", "Float", "Site settings", "Settings")
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun onANarrowerPhoneTheyAreShorterBesideTheConsole() =
+        assertNamesFit(WindowGeometry(360f, 780f), "Split view", "Float", "Site", "Console", "Settings")
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun onTheNarrowestPhoneTheyFitAsWell() =
+        assertNamesFit(WindowGeometry(320f, 640f), "Split view", "Float", "Site", "Console", "Settings")
+
+    @Test
+    @Config(qualifiers = "w914dp-h363dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun onItsSideTheyFitBesideTheSwitches() =
+        assertNamesFit(
+            WindowGeometry(914f, 363f),
+            "Desktop site",
+            "Dark page",
+            "Split view",
+            "Float",
+            "Site settings",
+            "Settings",
+        )
+
+    @Test
+    @Config(qualifiers = "w914dp-h363dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun onItsSideTheyFitBesideTheConsoleToo() =
+        assertNamesFit(
+            WindowGeometry(914f, 363f),
+            "Desktop site",
+            "Dark page",
+            "Split view",
+            "Float",
+            "Site",
+            "Console",
+            "Settings",
+        )
+
+    @Test
+    fun whatIsLeftOverIsSharedEvenly() {
+        assertEquals("all as wide as each other", listOf(50, 50), shareWidth(100, listOf(30, 50)))
+        assertEquals(listOf(70, 30), shareWidth(100, listOf(60, 20)))
+        assertEquals("too little for all", listOf(75, 25), shareWidth(100, listOf(150, 50)))
     }
 
     @Test

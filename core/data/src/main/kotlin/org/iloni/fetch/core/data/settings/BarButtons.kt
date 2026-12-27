@@ -21,6 +21,9 @@ enum class BarAction(
     /** The open page among the new tab page's shortcuts, or no longer. */
     PinPage("pin_page"),
 
+    /** An icon for the open page on Android's home screen. */
+    HomeScreen("home_screen"),
+
     /** The new tab page, in the same tab. */
     Home("home"),
     NewTab("new_tab"),
@@ -37,6 +40,9 @@ enum class BarAction(
 
     /** Opens split view, or ends it. */
     SplitView("split_view"),
+
+    /** Has the page stand in a window over the others, and that window in and out. */
+    FloatingWindow("floating_window"),
     SiteSettings("site_settings"),
     Settings("settings"),
     ;

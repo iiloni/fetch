@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -100,6 +101,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -129,14 +131,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
 import org.iloni.fetch.R
+import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchRadii
 import org.iloni.fetch.core.design.FetchShapes
 import org.iloni.fetch.core.design.FetchSpacing
@@ -145,6 +150,7 @@ import org.iloni.fetch.core.design.animateFractionAsState
 import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.tier.LayoutTier
+import org.iloni.fetch.ui.FaviconPlate
 import org.iloni.fetch.ui.FieldWithKeyboard
 import org.iloni.fetch.ui.HoldTooltipState
 import org.iloni.fetch.ui.KeyboardPrivacy
@@ -152,13 +158,17 @@ import org.iloni.fetch.ui.actions.BrowserAction
 import org.iloni.fetch.ui.actions.isDirectional
 import org.iloni.fetch.ui.holdToName
 import org.iloni.fetch.ui.icons.FetchIcons
+import org.iloni.fetch.ui.rememberFavicon
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** What the bar shows about the page under it. */
 @Immutable
 data class PageChrome(
     val label: AddressLabel = AddressLabel.Empty,
-    /** Shown as a lock (secure) or an open lock; nothing for pages that are not on the web. */
+    /** Whose icon it shows. */
+    val url: String = "",
+    /** Shown as the site's icon (secure) or an open lock; nothing for pages that are not on the web. */
     val security: PageSecurity = PageSecurity.None,
     val isLoading: Boolean = false,
     val progress: Int = 0,
@@ -183,6 +193,7 @@ data class FindChrome(
  * Back and Forward on their own pill above the bar: [shown] when the screen has
  * nothing else over the bar, and each enabled while there is somewhere to go that way.
  * The tab switcher is not such a thing: [behindSwitcher], the bar lends it the pill ([BarAnchor.lent]).
+ * A window at the side [clearOf], where the page goes on around it, has the pill at the other one meanwhile.
  */
 @Immutable
 data class NavigationChrome(
@@ -190,6 +201,7 @@ data class NavigationChrome(
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
     val behindSwitcher: Boolean = false,
+    val clearOf: ScreenSide? = null,
 )
 
 /** Callbacks from the bar; the screen decides what each does. */
@@ -206,9 +218,13 @@ data class BarActions(
     val onCloseTab: (String) -> Unit = {},
     /** The strip's control on either tab of a split view: both stay open, each on its own again. */
     val onExitSplit: () -> Unit = {},
+    /** Has a tab's page stand in a window at that side; null where there is no room for one. */
+    val onFloatTab: ((tabId: String, side: ScreenSide) -> Unit)? = null,
     /** A tap on a tab group's label in the strip, and holding it. */
     val onToggleGroup: (groupId: String) -> Unit = {},
     val onEditGroup: (groupId: String) -> Unit = {},
+    /** Pins a tab from the strip, or unpins it. */
+    val onPinTab: (tabId: String, pin: Boolean) -> Unit = { _, _ -> },
     val onMenu: () -> Unit = {},
     val onFindQueryChange: (TextFieldValue) -> Unit = {},
     val onFindNext: () -> Unit = {},
@@ -387,7 +403,8 @@ internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
  * ([addressStandIn]).
  *
  * [reopen] offers a closed tab beside the Back / Forward pill, or in its place where there is none, and [parked] is
- * a preview put aside, across from both. That one stays as the bar collapses.
+ * a preview put aside, across from both. That one stays as the bar collapses, and so does the pill of a [window] at the
+ * top of the screen, at the end of the row, which leaves the preview's only its icon.
  */
 @Composable
 fun BrowserBar(
@@ -417,6 +434,7 @@ fun BrowserBar(
     standIn: AddressStandIn? = null,
     reopen: ReopenChrome = ReopenChrome(),
     parked: ParkedChrome = ParkedChrome(),
+    window: WindowChrome? = null,
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
@@ -507,8 +525,10 @@ fun BrowserBar(
                 onSelect = actions.onSelectTab,
                 onClose = actions.onCloseTab,
                 onExitSplit = actions.onExitSplit,
+                onFloat = actions.onFloatTab,
                 onToggleGroup = actions.onToggleGroup,
                 onEditGroup = actions.onEditGroup,
+                onPin = actions.onPinTab,
                 onNewTab = actions.onNewTab,
                 onSwipeUp = gestures.up?.onPerform,
                 onSwipeUpHold = gestures.upHold?.onPerform,
@@ -641,7 +661,14 @@ fun BrowserBar(
         // Back and Forward: in Compact over the browsing pill's start, in Expanded at the screen
         // edge away from the URL pill, over the strip's far end. Each tier keeps its spot while
         // the pill collapses, and the pill flies out to that side instead of shrinking with it.
-        val navOnLeft = if (expanded) side == UrlPillSide.Right else LocalLayoutDirection.current == LayoutDirection.Ltr
+        val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+        val navUsuallyOnLeft = if (expanded) side == UrlPillSide.Right else isLtr
+        val navOnLeft =
+            when (navigation.clearOf) {
+                ScreenSide.Left -> false
+                ScreenSide.Right -> true
+                null -> navUsuallyOnLeft
+            }
         val navSide by animateFractionAsState(if (navOnLeft) -1f else 1f, motion.bar, label = "navSide")
         val navLift by animateDpAsState(barHeight + spacing.pillMargin, motion.bar(), label = "navLift")
         val navSpan = morphAcrossTiers(if (expanded) maxWidth else compactWidth, tier, motion.bar())
@@ -661,12 +688,16 @@ fun BrowserBar(
             val navigates = floating > 0 && navigation.shown && inPlace
             val navWidth = if (navigates) spacing.touchTarget * floating + spacing.pillMargin else 0.dp
             val besideNav by animateDpAsState(navWidth, motion.bar(), label = "besideNav")
+            val reopenRoom =
+                navSpan - navWidth - (if (parked.peek != null) PARKED_MIN + spacing.sm else 0.dp) -
+                    if (window != null) windowPillWidth(isMini = false, iconOnly = false) + spacing.sm else 0.dp
             ReopenPill(
                 if (inPlace) reopen else reopen.copy(tab = null),
                 Modifier
                     .align(BiasAbsoluteAlignment(navSide, 1f))
                     .absoluteOffset { IntOffset((-navSide * besideNav.toPx()).roundToInt(), 0) }
-                    .widthIn(max = navSpan - navWidth - if (parked.peek != null) PARKED_MIN + spacing.sm else 0.dp),
+                    .widthIn(max = reopenRoom),
+                iconOnly = window != null && reopenRoom < REOPEN_NAME_FROM,
             )
             NavigationPill(
                 visible = navigates,
@@ -680,22 +711,37 @@ fun BrowserBar(
                 behindSwitcher = navigation.behindSwitcher,
             )
         }
-        // Across from those, on a place of its own that comes down as the bar collapses, to stand beside the mini-pill.
-        val parkedLift by animateDpAsState(
-            if (placement.mini || placement.hidden) 0.dp else barHeight + spacing.pillMargin,
-            motion.pane(),
-            label = "parkedLift",
-        )
-        val parkedBeside = animateFractionAsState(if (placement.mini) 1f else 0f, motion.pane, label = "parkedBeside")
-        val takenByParked = if (parked.peek != null) MINI_PILL_HEIGHT + spacing.sm else 0.dp
-        val miniRoom = miniPillRoom(maxWidth, placement.bias, navOnLeft, takenByParked)
-        val miniShift by animateDpAsState(
-            if (placement.mini) miniRoom.shift else 0.dp,
-            motion.bar(),
-            label = "miniShift",
-        )
-        // As wide as it is at rest, also while the full bar still shrinks to it.
+        // Across from those, on a place of its own that comes down as the bar collapses, to stand beside the mini-pill: at
+        // the inner side of one that is at a side.
         val miniWidth = remember { mutableIntStateOf(0) }
+        val barWidth = remember { mutableIntStateOf(0) }
+        val miniBias = pillPlacement(tier, BarMode.Collapsed, strategy, side, form).bias
+        val isRightOfMini = if (miniBias == 0f) navUsuallyOnLeft else miniBias < 0f
+
+        // Down with the bar and up again in one curve, which on its own stays clear of the bar's edge. A bar that hides
+        // takes the pill along.
+        val parkedDown =
+            animateFloatAsState(
+                if (placement.mini) 1f else 0f,
+                if (placement.mini) motion.land() else motion.quick(FetchMotion.FRACTION_THRESHOLD),
+                FetchMotion.FRACTION_THRESHOLD,
+                label = "parkedDown",
+            )
+        val parkedBeside = animateFractionAsState(if (placement.mini) 1f else 0f, motion.bar, label = "parkedBeside")
+        val parkedHidden = animateFractionAsState(if (placement.hidden) 1f else 0f, motion.pane, label = "parkedHidden")
+        // As wide as it was over the bar, which is where it sets off from, however soon its name is gone.
+        val parkedWidth = remember(parked.peek?.session) { intArrayOf(0) }
+        val takenByParked = if (parked.peek != null) MINI_PILL_HEIGHT + spacing.sm else 0.dp
+        val takenByWindow = windowPillWidth(isMini = true, iconOnly = false) + spacing.sm
+        val isWindowIconOnly = !miniPillLeaves(maxWidth, miniBias, takenByParked + takenByWindow)
+        val besideMini =
+            when {
+                window == null -> 0.dp
+                isWindowIconOnly -> windowPillWidth(isMini = true, iconOnly = true) + spacing.sm
+                else -> takenByWindow
+            }
+        val miniMaxWidth = miniPillMaxWidth(maxWidth, miniBias, takenByParked + besideMini)
+        val miniSide by animateFractionAsState(if (isRightOfMini) 1f else 0f, motion.bar, label = "miniSide")
         val floatingBeside =
             listOf(BarAction.Back, BarAction.Forward).count {
                 it !in shownButtons ||
@@ -704,44 +750,126 @@ fun BrowserBar(
         val besideParked =
             (if (navigation.shown) spacing.touchTarget * floatingBeside + spacing.pillMargin else 0.dp) +
                 if (reopen.tab != null) REOPEN_ROOM else 0.dp
-        val parkedRoom = navSpan - besideParked
+        // The window at a side has the place across from them, so the preview's pill comes over to theirs.
+        val joinsNav = navigation.clearOf != null && !placement.hidden
+        // A window at the top has its pill at the end of the row, and never one at a side as well.
+        val windowRoom = windowPillWidth(isMini = false, iconOnly = false) + spacing.sm
+        val parkedRoom =
+            (if (joinsNav) navSpan / 2 else navSpan) - besideParked - if (window != null) windowRoom else 0.dp
+        val parkedInward by animateDpAsState(
+            when {
+                joinsNav -> besideParked
+                window != null -> windowRoom
+                else -> 0.dp
+            },
+            motion.bar(),
+            label = "parkedInward",
+        )
+        val isParkedRight = if (joinsNav) !navOnLeft else navUsuallyOnLeft
+        val parkedSide by animateFractionAsState(if (isParkedRight) 1f else 0f, motion.bar, label = "parkedSide")
         val isBrowsing = mode == BarMode.Browsing || mode == BarMode.Collapsed
-        ParkedPill(
-            if (isBrowsing && !hidden) parked else parked.hidden(),
-            ParkedPlace(
-                onRight = navOnLeft,
-                isMini = mode == BarMode.Collapsed && !alone,
-                iconOnly = parkedRoom < PARKED_NAME_FROM,
-                maxWidth = parkedRoom.coerceIn(spacing.touchTarget, PARKED_MAX),
-                beside = parkedBeside,
-            ),
-            Modifier
+        // From left to right the two are in the same order over the bar and beside the mini-pill, so they never cross.
+        val isParkedNearer = isRightOfMini == isParkedRight
+        val parkedFromMini by animateDpAsState(
+            if (isParkedNearer) 0.dp else besideMini,
+            motion.bar(),
+            label = "parkedFromMini",
+        )
+        val windowFromMini by animateDpAsState(
+            if (isParkedNearer) takenByParked else 0.dp,
+            motion.bar(),
+            label = "windowFromMini",
+        )
+
+        // Has a pill [inward] from the end of the row over the full bar, and [fromMini] further out than right beside the mini-pill.
+        fun Modifier.overTheBar(
+            widthOverBar: IntArray,
+            touchBesideMini: Dp,
+            inward: () -> Dp,
+            fromMini: () -> Dp,
+        ): Modifier =
+            this
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(bottom = parkedLift.coerceAtLeast(0.dp))
                 .graphicsLayer { translationY = if (expanded) 0f else minOf(swipes.offsetY, 0f) }
                 .layout { measurable, constraints ->
                     val pill = measurable.measure(constraints.copy(minWidth = 0))
                     val row = constraints.maxWidth
-                    layout(row, pill.height) {
-                        val mini = miniWidth.intValue
-                        val miniLeft = (row - mini) * (1f + bias) / 2f + miniShift.toPx()
-                        val atEnd = (row - navSpan.toPx()) / 2f
-                        val x =
-                            if (navOnLeft) {
-                                lerp(row - atEnd - pill.width, miniLeft + mini + spacing.sm.toPx(), parkedBeside.value)
-                            } else {
-                                lerp(atEnd, miniLeft - spacing.sm.toPx() - pill.width, parkedBeside.value)
-                            }
-                        pill.place(x.roundToInt(), 0)
-                    }
-                },
+                    val beside = parkedBeside.value.coerceIn(0f, 1f)
+                    val down = parkedDown.value.coerceIn(0f, 1f)
+                    if (down == 0f || widthOverBar[0] == 0) widthOverBar[0] = pill.width
+                    val width =
+                        if (placement.mini) {
+                            widthOverBar[0].toFloat()
+                        } else {
+                            // On its way up it has to end where it is as wide as it is.
+                            lerp(pill.width.toFloat(), widthOverBar[0].toFloat(), (down * 5f).coerceAtMost(1f))
+                        }
+                    val mini = miniWidth.intValue
+                    val miniLeft = (row - mini) * (1f + miniBias) / 2f
+                    val end = (row - navSpan.toPx()) / 2f + inward().toPx()
+                    val gap = (spacing.sm + fromMini()).toPx()
+                    val overBar = lerp(end, row - end - width, parkedSide)
+                    val overMini = lerp(miniLeft - gap - touchBesideMini.toPx(), miniLeft + mini + gap, miniSide)
+                    // Straight there, if that is the way the bar's edge goes. If not, it has to be out of its way first.
+                    val follows = (overMini > overBar) != isRightOfMini
+                    val x = lerp(overBar, overMini, if (follows) down else beside)
+
+                    // Whatever interrupts it, it is never lower than it takes to be round the end of the bar.
+                    val barLeft = (row - barWidth.intValue) * (1f + bias) / 2f
+                    val barEnd = lerp(barHeight, MINI_PILL_HEIGHT, beside).toPx() / 2f
+                    val pillEnd = lerp(spacing.touchTarget, MINI_PILL_HEIGHT, down).toPx() / 2f
+                    val between =
+                        if (isRightOfMini) {
+                            x + pillEnd - (barLeft + barWidth.intValue - barEnd)
+                        } else {
+                            barLeft + barEnd - (x + pill.width - pillEnd)
+                        }
+                    val clear = roundTheEnd(between, barEnd + pillEnd) + barEnd - pillEnd
+                    // A mini-pill that has another name now has not moved.
+                    val held = if (beside == 1f) 0f else clear.coerceAtLeast(0f)
+                    val resting = (barHeight + spacing.pillMargin).toPx() * (1f - down)
+                    val lift = maxOf(resting, held) * (1f - parkedHidden.value.coerceIn(0f, 1f))
+                    layout(row, pill.height + lift.roundToInt()) { pill.place(x.roundToInt(), 0) }
+                }
+
+        ParkedPill(
+            if (isBrowsing && !hidden) parked else parked.hidden(),
+            ParkedPlace(
+                onRight = isParkedRight,
+                isRightOfMini = isRightOfMini,
+                isMini = mode == BarMode.Collapsed && !alone,
+                iconOnly = window != null || parkedRoom < PARKED_NAME_FROM,
+                maxWidth = parkedRoom.coerceIn(spacing.touchTarget, PARKED_MAX),
+                beside = parkedDown,
+            ),
+            Modifier.overTheBar(parkedWidth, spacing.touchTarget, { parkedInward }, { parkedFromMini }),
+        )
+        val windowWidth = remember { intArrayOf(0) }
+        val windowPlace =
+            WindowPlace(
+                isMini = mode == BarMode.Collapsed && !alone,
+                iconOnly = isWindowIconOnly,
+                glassAtRight = !isRightOfMini,
+            )
+        WindowPill(
+            window?.let { if (isBrowsing && !hidden) it else it.copy(shown = false) },
+            windowPlace,
+            // Not over a preview's pill that is still on its way out of the place, or back into it.
+            room = { if (parked.peek == null) 1f else (parkedInward / windowRoom * 2f - 1f).coerceIn(0f, 1f) },
+            Modifier.overTheBar(
+                windowWidth,
+                maxOf(windowPillWidth(isMini = true, isWindowIconOnly), spacing.touchTarget),
+                { 0.dp },
+                { windowFromMini },
+            ),
         )
         Box(
             modifier =
                 Modifier
                     .align(BiasAbsoluteAlignment(bias, 1f))
-                    .absoluteOffset { IntOffset(miniShift.roundToPx(), hideOffset.roundToPx()) }
+                    .absoluteOffset { IntOffset(0, hideOffset.roundToPx()) }
+                    .onSizeChanged { barWidth.intValue = it.width }
                     // Before the drag's translation, so the finger is measured on a still element.
                     // On the card, ahead of the tab strip's list, as in the strip on its own.
                     .pillSwipes(
@@ -963,7 +1091,7 @@ fun BrowserBar(
                                 activities,
                                 isPrivate,
                                 Modifier.onSizeChanged { miniWidth.intValue = it.width },
-                                maxWidth = miniRoom.max,
+                                maxWidth = miniMaxWidth,
                             )
                         }
 
@@ -1297,6 +1425,7 @@ private fun BrowsingRow(
                         ActivityButtons(activities, isPrivate, live, tooltips)
                         AddressButton(
                             page,
+                            isPrivate,
                             addresses,
                             actions.onStartEditing,
                             hold = gestures.holdAddress.takeIf { live },
@@ -1466,6 +1595,7 @@ private fun PinnedButton(
 @Composable
 private fun AddressButton(
     page: PageChrome,
+    isPrivate: Boolean,
     addresses: AddressSlide,
     onClick: () -> Unit,
     hold: GestureAction?,
@@ -1502,13 +1632,14 @@ private fun AddressButton(
                 ).testTag(ADDRESS_TAG),
     ) {
         val place = Modifier.padding(horizontal = inset)
-        Address(it, if (anchor != null && it === page) place.carriedApart(anchor) else place)
+        Address(it, isPrivate, if (anchor != null && it === page) place.carriedApart(anchor) else place)
     }
 }
 
 @Composable
 private fun Address(
     page: PageChrome,
+    isPrivate: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
@@ -1517,7 +1648,7 @@ private fun Address(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm),
     ) {
-        PageGlyph(page, Modifier.size(18.dp))
+        PageGlyph(page, isPrivate, ADDRESS_GLYPH)
         val label = page.label
         if (label == AddressLabel.Empty) {
             // Muted text on thin glass is legible over Fetch's own background, the only thing
@@ -1591,7 +1722,7 @@ private fun MiniAddress(
                 Modifier.size(16.dp).semantics { contentDescription = downloading }.testTag(MINI_DOWNLOADS_TAG),
             )
         }
-        PageGlyph(page, Modifier.size(14.dp))
+        PageGlyph(page, isPrivate, MINI_GLYPH)
         val label = page.label
         if (label == AddressLabel.Empty) {
             Text(
@@ -1979,21 +2110,93 @@ internal fun PillIconButton(
     }
 }
 
+/**
+ * What comes before the address: the site's icon, or its host's initial without one. A page over an open connection has the
+ * open lock instead, so that no site can pass its icon off as a sign of safety.
+ */
 @Composable
 private fun PageGlyph(
     page: PageChrome,
-    modifier: Modifier = Modifier,
+    isPrivate: Boolean,
+    size: Dp,
 ) {
-    val (icon, label) =
-        when {
-            page.label is AddressLabel.Search -> FetchIcons.Search to null
-            page.security == PageSecurity.Secure -> FetchIcons.Lock to stringResource(R.string.bar_secure)
-            page.security == PageSecurity.NotSecure -> FetchIcons.LockOpen to stringResource(R.string.bar_not_secure)
-            page.label == AddressLabel.Empty -> FetchIcons.Search to null
-            else -> return
+    val label = page.label
+    val tint = FetchTheme.colors.content
+    when {
+        label is AddressLabel.Search || (label == AddressLabel.Empty && page.security == PageSecurity.None) -> {
+            Icon(FetchIcons.Search, contentDescription = null, tint = tint, modifier = Modifier.size(size))
         }
-    Icon(imageVector = icon, contentDescription = label, tint = FetchTheme.colors.content, modifier = modifier)
+
+        page.security == PageSecurity.Secure -> {
+            SiteGlyph(page, isPrivate, size)
+        }
+
+        page.security == PageSecurity.NotSecure -> {
+            Icon(FetchIcons.LockOpen, stringResource(R.string.bar_not_secure), Modifier.size(size), tint)
+        }
+    }
 }
+
+@Composable
+private fun SiteGlyph(
+    page: PageChrome,
+    isPrivate: Boolean,
+    size: Dp,
+) {
+    val secure = stringResource(R.string.bar_secure)
+    // Larger than a lock would be: a mark in a circle takes more room.
+    val across = size + GLYPH_PLATE
+    val icon = rememberFavicon(page.url, isPrivate)
+    if (icon != null) {
+        FaviconPlate(
+            icon,
+            across,
+            Modifier.semantics { contentDescription = secure },
+            iconSize =
+                size * GLYPH_ICON_SHARE,
+        )
+        return
+    }
+    val colors = FetchTheme.colors
+    Box(
+        Modifier
+            // The letter is no word to read out.
+            .clearAndSetSemantics { contentDescription = secure }
+            .size(
+                across,
+            ).background(colors.glassFallbackTint, CircleShape)
+            .border(1.dp, colors.glassBorder, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        val host = (page.label as? AddressLabel.Host)?.host.orEmpty()
+        val style = FetchTheme.typography.caption
+        val text = with(LocalDensity.current) { (across * INITIAL_SHARE).toSp() }
+        Text(
+            host.firstOrNull { it.isLetterOrDigit() }?.uppercase().orEmpty(),
+            // Its circle does not grow with the text size either.
+            style = style.copy(fontSize = text, lineHeight = text),
+            color = colors.content,
+            maxLines = 1,
+        )
+    }
+}
+
+/** How far above one another the middles of two round ends have to be to touch, [across] apart and [reach] in all. */
+private fun roundTheEnd(
+    across: Float,
+    reach: Float,
+): Float =
+    when {
+        across <= 0f -> reach
+        across >= reach -> 0f
+        else -> sqrt(reach * reach - across * across)
+    }
+
+private val ADDRESS_GLYPH = 18.dp
+private val MINI_GLYPH = 14.dp
+private val GLYPH_PLATE = 2.dp
+private const val GLYPH_ICON_SHARE = 0.75f
+private const val INITIAL_SHARE = 0.6f
 
 /** A hairline of progress along the pill's bottom edge, clipped by its curve. */
 @Composable

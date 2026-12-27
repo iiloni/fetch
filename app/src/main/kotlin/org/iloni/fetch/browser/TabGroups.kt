@@ -40,7 +40,7 @@ internal fun BrowserTabsState.withTabs(
 }
 
 /** Whether [ids] are all private tabs, or all regular ones; null when there are none or they are mixed. */
-private fun BrowserTabsState.isPrivateSetOf(ids: Set<String>): Boolean? {
+internal fun BrowserTabsState.isPrivateSetOf(ids: Set<String>): Boolean? {
     if (ids.isEmpty()) return null
     val normal = normalTabs.count { it.id in ids }
     val private = privateTabs.count { it.id in ids }
@@ -53,7 +53,8 @@ private fun BrowserTabsState.isPrivateSetOf(ids: Set<String>): Boolean? {
 
 /**
  * The tabs with [ids] gathered into the new [group], where the first of them stands, or right after
- * the group that one was taken from if some of it stays on either side. Null when nothing changes.
+ * the group that one was taken from if some of it stays on either side. Pinned ones no longer are, and stand after those
+ * that still are. Null when nothing changes.
  */
 internal fun BrowserTabsState.grouping(
     ids: Set<String>,
@@ -62,13 +63,17 @@ internal fun BrowserTabsState.grouping(
     val isPrivate = isPrivateSetOf(ids) ?: return null
     val list = tabsOf(isPrivate)
     val (moved, others) = list.partition { it.id in ids }
-    var position = list.indexOfFirst { it.id in ids }
+    var position = maxOf(list.indexOfFirst { it.id in ids }, others.pinnedCount)
     while (position in 1 until others.size && others[position].isGroupedWith(others[position - 1])) position++
-    val tabs = others.take(position) + moved.map { it.copy(groupId = group.id) } + others.drop(position)
+    val tabs =
+        others.take(position) + moved.map { it.copy(groupId = group.id, isPinned = false) } + others.drop(position)
     return withTabs(isPrivate, tabs, groupsOf(isPrivate) + group)
 }
 
-/** The tabs with [ids] at the end of the group [groupId], which stays where it is. Null when nothing changes. */
+/**
+ * The tabs with [ids] at the end of the group [groupId], which stays where it is, and no longer pinned. Null when
+ * nothing changes.
+ */
 internal fun BrowserTabsState.addingToGroup(
     ids: Set<String>,
     groupId: String,
@@ -78,7 +83,8 @@ internal fun BrowserTabsState.addingToGroup(
     val (moved, others) = tabsOf(isPrivate).partition { it.id in ids && it.groupId != groupId }
     if (moved.isEmpty()) return null
     val end = others.indexOfLast { it.groupId == groupId } + 1
-    return withTabs(isPrivate, others.take(end) + moved.map { it.copy(groupId = groupId) } + others.drop(end))
+    val joining = moved.map { it.copy(groupId = groupId, isPinned = false) }
+    return withTabs(isPrivate, others.take(end) + joining + others.drop(end))
 }
 
 /**
@@ -113,12 +119,15 @@ internal fun BrowserTabsState.changingGroup(
 }
 
 /**
- * The tabs as read back from disk, whatever became of them there: in no group that is not among
- * [groups], and each group's side by side, where its first one stands.
+ * The tabs as read back from disk, whatever became of them there: the pinned ones first and in no group, the others in
+ * none that is not among [groups], and each group's side by side, where its first one stands.
  */
 internal fun List<TabModel>.tidied(groups: List<TabGroup>): List<TabModel> {
     val known = groups.mapTo(mutableSetOf()) { it.id }
-    val tabs = map { if (it.groupId == null || it.groupId in known) it else it.copy(groupId = null) }
+    val (pinned, others) =
+        map { if (it.groupId == null || (it.groupId in known && !it.isPinned)) it else it.copy(groupId = null) }
+            .partition { it.isPinned }
+    val tabs = pinned + others
     val members = tabs.groupBy { it.groupId }
     val placed = mutableSetOf<String>()
     return tabs.flatMap { tab ->
@@ -129,11 +138,14 @@ internal fun List<TabModel>.tidied(groups: List<TabGroup>): List<TabModel> {
     }
 }
 
-/** Where a tab opened from [parentId] goes: after it and the tabs it already opened beside it, in its group. */
+/**
+ * Where a tab opened from [parentId] goes: after it and the tabs it already opened beside it, in its group. One
+ * opened from a pinned tab is not pinned itself, so that is after all of those that are.
+ */
 internal fun List<TabModel>.positionAfterChildrenOf(parentId: String): Int? {
     val parent = indexOfFirst { it.id == parentId }
     if (parent < 0) return null
-    var position = parent + 1
+    var position = maxOf(parent + 1, pinnedCount)
     // One since moved into another group, or out of this one, no longer stands with its opener.
     while (position < size && this[position].parentId == parentId && this[position].groupId == this[parent].groupId) {
         position++

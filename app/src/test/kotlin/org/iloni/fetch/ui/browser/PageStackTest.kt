@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.iloni.fetch.browser.SplitPair
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.junit.Assert.assertEquals
@@ -24,11 +26,26 @@ class PageStackTest {
     private var content by mutableStateOf(page("a"))
     private var cut by mutableStateOf(false)
     private var arriving by mutableStateOf(false)
+    private var beside by mutableStateOf<SplitBeside?>(null)
+    private var floating by mutableStateOf<FloatingContent?>(null)
+
+    /** The window is there for as long as it is on its way out. */
+    private var windowInSight by mutableStateOf(true)
 
     private fun show(reducedMotion: Boolean = false) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            FetchTheme(reducedMotion = reducedMotion) { stack = rememberPageStack(content, cut, arriving) }
+            FetchTheme(reducedMotion = reducedMotion) {
+                stack =
+                    rememberPageStack(
+                        content,
+                        cut,
+                        arriving,
+                        beside = beside,
+                        floating = floating,
+                        floatingInSight = windowInSight,
+                    )
+            }
         }
         frames(2)
     }
@@ -336,6 +353,65 @@ class PageStackTest {
     }
 
     private fun settle() = compose.mainClock.advanceTimeBy(500)
+
+    /** One layer, and with it one view: the engine's surface goes along, so nothing of it is drawn anew. */
+    @Test
+    fun aPageKeepsItsLayerIntoAWindowAPaneAndBack() {
+        val moving = page("a").copy(session = FakeBrowserEngine().createSession(isPrivate = false))
+        content = moving
+        show()
+        ready("a")
+        val layer = layer("a")
+
+        change {
+            content = page("b")
+            floating = FloatingContent(moving, isOut = true)
+        }
+        frames(1)
+        assertSame("into the window", layer, stack.floating)
+        assertEquals("the stage is the next page's", listOf("b"), onScreen())
+        ready("b")
+        settle()
+
+        change {
+            beside = SplitBeside(moving, activeSide = SplitSlot.First, ratio = SplitPair.EVEN)
+            floating = null
+        }
+        frames(1)
+        assertEquals(null, stack.floating)
+        assertSame("into the other pane", layer, layer("a"))
+        settle()
+
+        change {
+            beside = null
+            floating = FloatingContent(moving, isOut = true)
+        }
+        frames(1)
+        assertSame("back into the window", layer, stack.floating)
+
+        change {
+            content = moving
+            floating = null
+        }
+        frames(1)
+        assertSame("and to the stage", layer, stack.current)
+        settle()
+        assertEquals(listOf("a"), onScreen())
+    }
+
+    @Test
+    fun aParkedWindowShowsNoPage() {
+        show()
+        change { floating = FloatingContent(page("b"), isOut = true) }
+        frames(1)
+        assertEquals("b", stack.floating?.content?.tabId)
+        change { floating = FloatingContent(page("b"), isOut = false) }
+        frames(1)
+        assertEquals("on its way out", "b", stack.floating?.content?.tabId)
+        change { windowInSight = false }
+        frames(1)
+        assertEquals(null, stack.floating)
+    }
 
     private fun frames(count: Int) = repeat(count) { compose.mainClock.advanceTimeByFrame() }
 

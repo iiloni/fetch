@@ -50,14 +50,16 @@ class ParkedPreviewTest {
 
     @Test
     fun itComesBackLiveScrolledAndFilledIn() {
+        // No button to tap: it would get the focus, and the engine scrolls a page by as much again as it is scrolled if it
+        // looks for the field a keyboard is for and finds something fixed there, as wide as the page (FET-193).
         preview(
             body =
-                "<input aria-label='Word'><button onclick=\"fetch('/state', { method: 'POST', body: " +
-                    "document.querySelector('input').value + '&' + Math.round(scrollY) })\"></button>",
+                "<input aria-label='Word'><div onclick=\"fetch('/state', { method: 'POST', body: " +
+                    "document.querySelector('input').value + '&' + Math.round(scrollY) })\"></div>",
             style =
-                "body { height: 9000px } input, button { position: fixed; left: 0; width: 100%; border: 0; " +
+                "body { height: 9000px } input, div { position: fixed; left: 0; width: 100%; border: 0; " +
                     "outline: 0; background: transparent; appearance: none } " +
-                    "input { top: 0; height: 40% } button { top: 50%; height: 40% }",
+                    "input { top: 0; height: 40% } div { top: 50%; height: 40% }",
         )
         val first = fetch.session
         val session = checkNotNull(browser.peek.value).session
@@ -69,6 +71,12 @@ class ParkedPreviewTest {
         fetch.await("the page has scrolled") {
             fetch.dragPage(from = 0.7f, to = 0.5f)
             session.scroll.value.scrollY > 0
+        }
+        // A tap on a page that still glides only stops it.
+        fetch.await("the page has come to rest") {
+            val before = session.scroll.value.scrollY
+            SystemClock.sleep(REST_MS)
+            session.scroll.value.scrollY == before
         }
         val at = state("first").also { assertTrue("scrolled and filled in: $it", it.startsWith("k&")) }
         assertTrue(at.substringAfter('&').toInt() > 0)
@@ -130,11 +138,12 @@ class ParkedPreviewTest {
         fetch.dragPage(from = 0.4f, to = 0.5f)
         fetch.staysTrue("it scrolls up instead", 1_000) { browser.peek.value != null }
 
-        // Down at its top.
-        fetch.await("the page is at its top") {
+        // Down at its top, once it has rested there: a pull right after a scroll counts as part of it.
+        fetch.await("the page is at rest at its top") {
             if (scroll() > 0) fetch.dragPage(from = 0.3f, to = 0.6f, steps = 10)
+            val before = scroll()
             SystemClock.sleep(REST_MS)
-            scroll() <= 0
+            before <= 0 && scroll() <= 0
         }
         if (browser.peek.value != null) fetch.dragPage(from = 0.3f, to = 0.6f)
         awaitParked()

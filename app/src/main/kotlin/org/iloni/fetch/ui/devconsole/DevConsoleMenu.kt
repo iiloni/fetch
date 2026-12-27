@@ -21,6 +21,7 @@ internal fun devConsoleMenuItem(
         enabled = hasPage || state.isOpen,
         tag = MENU_DEV_CONSOLE_TAG,
         active = state.isOpen,
+        tightLabel = stringResource(R.string.devconsole_tab_console),
     )
 
 const val MENU_DEV_CONSOLE_TAG = "menu_dev_console"

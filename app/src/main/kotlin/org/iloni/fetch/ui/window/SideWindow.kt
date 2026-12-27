@@ -4,6 +4,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
@@ -17,6 +18,20 @@ internal fun sideWindowSize(room: DpSize): DpSize =
     DpSize(
         width = (room.width * WIDTH_SHARE).coerceIn(MIN_WIDTH, MAX_WIDTH).coerceAtMost(room.width),
         height = room.height,
+    )
+
+/**
+ * The sizes of a window at a side with [clear] room, which its inner edge resizes. It is no narrower than
+ * [firstLeast] when it first opens.
+ */
+internal fun resizableSideSizes(
+    clear: DpSize,
+    firstLeast: Dp = MIN_WIDTH,
+): EdgeWindowSizes =
+    EdgeWindowSizes(
+        least = RESIZED_LEAST,
+        first = (clear.width * WIDTH_SHARE).coerceIn(firstLeast, MAX_WIDTH).coerceAtMost(clear.width),
+        most = minOf(clear.width * RESIZED_MOST_SHARE, RESIZED_MOST, clear.width - RESIZED_LEAST),
     )
 
 /** Gives what follows the size of a side window in the room there is, or, if it [wraps] its content, at most that height. */
@@ -49,3 +64,6 @@ internal fun sideWindowSide(
 private const val WIDTH_SHARE = 0.46f
 private val MIN_WIDTH = 360.dp
 private val MAX_WIDTH = 420.dp
+private val RESIZED_LEAST = 320.dp
+private const val RESIZED_MOST_SHARE = 0.6f
+private val RESIZED_MOST = 640.dp

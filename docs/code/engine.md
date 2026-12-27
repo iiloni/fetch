@@ -16,6 +16,8 @@ pages).
 - **The keyboard.** `EngineSurface(keyboard = …)` tells its page how much of its own height the keyboard has, and whoever shows the page makes the surface that
   much shorter ([pages.md](pages.md)). `FetchGeckoView` keeps GeckoView's own listener for it to itself (`addWindowInsetsListener`), has the engine
   scroll to the field in use (`scrollToFocusedField`, in GeckoView's own package), and holds the last frame in place until there is one of the new size (`keepFrameInPlace`).
+  `KeyboardRequests` is what the page asks of it, and passes over what it asks only because the app gave it the focus (`holdKeyboard`).
+  Without a connection to a field, `FetchGeckoView` tells Android of none, or the input method would keep the keys.
 - `BrowserEngine.setActivityLauncher` (and `releaseActivityLauncher`) takes the visible activity for the runtime's `ActivityDelegate` (`ActivityForwarder`), which fails at once without one.
 
 ## Addresses and apps
@@ -46,7 +48,8 @@ pages).
   showing too: the viewport at its next resize, the user agent at once. It gives the page its own back when a load comes to nothing. `HistoryEntry.document`
   tells Back and Forward to another page from those within one (`pushState`), which load nothing.
 - Sessions save and restore their engine state. `flushState` brings it up to date first. `FirstPageGate` keeps the blank document Gecko opens with from
-  passing for the page asked for.
+  passing for the page asked for, and a restored new tab page's history, which Gecko never reports. `EarlySteps` holds Back and Forward until a
+  restored page is there, for a second at most, as Gecko can lose them before.
 - `hasPainted` says whether a session has painted, and `surfacePainted` whether the surface showing it has its page yet. `SurfacePaintGate` tells by the `TextureView`'s
   frames, passing over the engine's flat blank ones.
 - `TextureSurface` takes the engine's surface away while the window is hidden and gives it back when shown, as a `SurfaceView`'s. It keeps GeckoView

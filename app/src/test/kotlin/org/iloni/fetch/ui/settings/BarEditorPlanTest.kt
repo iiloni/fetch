@@ -81,7 +81,9 @@ class BarEditorPlanTest {
         assertEquals(BarAction.entries.filter { it !in bar }, plan.inTray.keys.toList())
         assertEquals(95f, plan.trayCellWidth, 0f)
         assertEquals(Offset(47.5f, 56f + 80f + 24f), plan.inTray.values.first())
-        assertEquals(56f + 80f + 4 * 90f, plan.height, 0f)
+        // Four abreast, the last row as full as it comes.
+        val rows = (plan.inTray.size + 3) / 4
+        assertEquals(56f + 80f + rows * 90f, plan.height, 0f)
     }
 
     @Test

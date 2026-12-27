@@ -37,6 +37,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.update
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.core.data.bookmarks.Bookmark
 import org.iloni.fetch.core.data.bookmarks.BookmarkFolder
@@ -321,6 +322,37 @@ class FoldContinuityScreenTest {
         assertTrue("at its least width: $left", left.width >= 260f)
         fold()
         assertEquals(0.25f, tabs.split!!.ratio)
+    }
+
+    @Test
+    fun aFloatingTabGoesFromTheTopToItsSideAndBack() {
+        show()
+        load(url = "https://one.example/")
+        compose.runOnIdle { controller.openTab("https://two.example/") }
+        val session = engine.session
+        compose.runOnIdle {
+            session.finishLoading(title = "Two")
+            controller.floatTab(tabs.activeTabId!!, ScreenSide.Right)
+        }
+        compose.waitForIdle()
+        val surfaces = surfaceIds()
+        assertEquals(2, surfaces.size)
+        val atTheTop = bounds(FLOATING_PAGE_TAG)
+        assertTrue("$atTheTop", atTheTop.top < 40.dp && atTheTop.right - atTheTop.left > 400.dp)
+
+        unfold()
+        assertTrue("at its side: ${bounds(FLOATING_PAGE_TAG)}", bounds(FLOATING_PAGE_TAG).left > 330.dp)
+        assertEquals(surfaces, surfaceIds())
+        compose.runOnIdle { controller.parkFloating() }
+        compose.waitForIdle()
+        compose.onNodeWithTag(PARK_HANDLE_TAG).assertIsDisplayed()
+
+        fold()
+        compose.onNodeWithTag(PARK_HANDLE_TAG).assertIsDisplayed()
+        assertEquals("parked it stays parked", true, tabs.floating?.isParked)
+        assertEquals(ScreenSide.Right, tabs.floating?.side)
+        assertEquals(1, session.loadedUrls.size)
+        assertEquals(0, session.reloads)
     }
 
     private fun assertPanesAre(axis: SplitAxis) {
