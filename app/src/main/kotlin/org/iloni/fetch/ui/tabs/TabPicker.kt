@@ -1,5 +1,6 @@
 package org.iloni.fetch.ui.tabs
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -25,12 +26,37 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import org.iloni.fetch.R
+import org.iloni.fetch.browser.ScreenSide
+import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.consumeTaps
 
+/** Where the tab goes that is chosen for the page on screen. */
+enum class TabPickPlace {
+    /** Into the other pane of a split view, beside the page. */
+    Pane,
+
+    /** Over the whole screen, behind the page, which floats in its window from then on. */
+    Behind,
+}
+
+@get:StringRes
+internal val TabPickPlace.title: Int
+    get() = if (this == TabPickPlace.Pane) R.string.split_pick_title else R.string.floating_pick_title
+
+/** What choosing a card does, for assistive technology. */
+@get:StringRes
+internal val TabPickPlace.choice: Int
+    get() = if (this == TabPickPlace.Pane) R.string.split_pick_tab else R.string.floating_pick_tab
+
+@get:StringRes
+internal val TabPickPlace.cancel: Int
+    get() = if (this == TabPickPlace.Pane) R.string.split_pick_cancel else R.string.floating_pick_cancel
+
 /**
- * Choosing the tab that goes beside the page on screen (spec: Split view). The page goes to its half, and the
- * [TabSwitcherHost] shows the other tabs' cards around it, as if they had been lying under it.
+ * Choosing the tab that goes beside the page on screen (spec: Split view), or behind it as it is to float (spec: Floating
+ * tabs). The page goes to its half, or to where its window will be, and the [TabSwitcherHost] shows the other tabs' cards
+ * around it, as if they had been lying under it.
  *
  * Nothing of this is among the tabs until one is chosen, so whatever else becomes of the page simply ends it
  * ([drop]). How far the page has made room ([madeRoom]) goes by the switcher's own way in and out, so the two are one
@@ -49,6 +75,21 @@ class TabPicker internal constructor() {
 
     /** The tab on screen, whose page is in its half, or on its way there or back. */
     internal var pageTabId: String? by mutableStateOf(null)
+        private set
+
+    /** Where the tab goes. Stays as it was once that is over. */
+    var place by mutableStateOf(TabPickPlace.Pane)
+        private set
+
+    /** The side of the screen that the page goes to where it doesn't go to the top. */
+    var side by mutableStateOf(ScreenSide.Left)
+        private set
+
+    /** The pane the page goes to; the tab that is chosen has the other one. A phone turned upright meanwhile has it above. */
+    val slot: SplitSlot get() = if (side == ScreenSide.Right && !isAbove) SplitSlot.Second else SplitSlot.First
+
+    /** The user is not asked: it is the tab shown last, as soon as the page is let go of. */
+    internal var takesLast by mutableStateOf(false)
         private set
 
     /** There is still a tab to choose. */
@@ -72,13 +113,16 @@ class TabPicker internal constructor() {
     /** With reduced motion the page is in its half, or fills the screen, and nothing in between. */
     internal var isAtOnce by mutableStateOf(false)
 
-    /** Where the page shows when it has made this much room, in the switcher's pixels. */
-    internal var pageAt: (madeRoom: Float) -> RoundRect = { RoundRect.Zero }
+    /** Where the page shows on its way to a side when it has made this much room for a tab in a place, in the switcher's pixels. */
+    internal var pageFor: (place: TabPickPlace, side: ScreenSide, madeRoom: Float) -> RoundRect =
+        { _, _, _ -> RoundRect.Zero }
 
-    /** Whether its half is the upper one, rather than the left one. */
+    internal fun pageAt(madeRoom: Float): RoundRect = pageFor(place, side, madeRoom)
+
+    /** Whether the page goes to the top, rather than to a [side]. */
     internal var isAbove by mutableStateOf(true)
 
-    /** How much of its way to its half the page has gone. Read it while laying out or drawing. */
+    /** How much of its way there the page has gone. Read it while laying out or drawing. */
     val madeRoom: Float
         get() =
             when {
@@ -87,8 +131,16 @@ class TabPicker internal constructor() {
                 else -> fraction().coerceIn(0f, 1f)
             }
 
-    fun begin(tabId: String) {
+    fun begin(
+        tabId: String,
+        place: TabPickPlace = TabPickPlace.Pane,
+        takesLast: Boolean = false,
+        side: ScreenSide = ScreenSide.Left,
+    ) {
         pageTabId = tabId
+        this.place = place
+        this.side = side
+        this.takesLast = takesLast
         choice = null
         isPicking = true
     }
@@ -126,19 +178,21 @@ internal fun rememberTabPicker(): TabPicker {
     return picker
 }
 
-/** What the [TabSwitcher] shows while a tab is chosen to go beside [page], whose own card is not among them. */
+/** What the [TabSwitcher] shows while a tab is chosen to go beside or behind [page], whose own card is not among them. */
 @Immutable
 data class TabPick(
     val page: TabCard,
     /** The tab the grid opens on: one that stands next to the page's. */
     val near: String?,
+    val place: TabPickPlace = TabPickPlace.Pane,
 )
 
-/** What the page takes of the grid, in pixels: down from its top, or in from its left. */
+/** What the page takes of the grid, in pixels: down from its top, or in from its left or right. */
 @Immutable
 internal data class PageRoom(
     val top: Int = 0,
     val left: Int = 0,
+    val right: Int = 0,
 )
 
 /** Leaves the page out of what is drawn over it, wherever it is by now. */
@@ -186,10 +240,13 @@ internal fun rememberPickFaces(picks: Boolean): PickFaces {
 
 /** What to do, on the glass of the dock's toggle. */
 @Composable
-internal fun PickTitle(modifier: Modifier = Modifier) {
+internal fun PickTitle(
+    place: TabPickPlace,
+    modifier: Modifier = Modifier,
+) {
     Box(modifier.consumeTaps(), contentAlignment = Alignment.Center) {
         Text(
-            text = stringResource(R.string.split_pick_title),
+            text = stringResource(place.title),
             style = FetchTheme.typography.label,
             color = FetchTheme.colors.content,
             textAlign = TextAlign.Center,

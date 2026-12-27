@@ -148,6 +148,12 @@ class KeyboardTest {
         val floating = activeTab()
         fetch.tap(fetch.described(R.string.bar_menu))
         fetch.tap(fetch.labelled(R.string.floating_window_short))
+        fetch.awaitShown(fetch.labelled(R.string.floating_pick_title))
+        fetch.tap(fetch.labelled("Other"))
+        fetch.await("it floats") {
+            browser.tabs.value.floating
+                ?.tabId == floating
+        }
         val park = fetch.described(R.string.floating_park)
         fetch.awaitShown(park)
         // Its row is named after the site, with the line that resizes it in the middle.

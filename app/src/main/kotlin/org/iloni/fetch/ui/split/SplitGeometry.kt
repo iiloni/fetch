@@ -7,19 +7,29 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.browser.SplitSlot
 import kotlin.math.abs
 
+/** A place of its own in the page area, in pixels, with corners of its own: that of a window, and no pane's. */
+@Immutable
+internal data class PageStand(
+    val bounds: Rect,
+    val corner: Float,
+)
+
 /**
  * Where a page stands along the page area's axis: between [start] and [end], as shares of its width or
- * height, and how much of a [card] it is, from 0 for a page that fills the screen to 1 for a pane.
+ * height, and how much of a [card] it is, from 0 for a page that fills the screen to 1 for a pane. One on its way to be
+ * a window has a [stand] instead.
  */
 @Immutable
 internal data class PanePose(
     val start: Float,
     val end: Float,
     val card: Float,
+    val stand: PageStand? = null,
 ) {
     companion object {
         val Full = PanePose(0f, 1f, 0f)
@@ -102,6 +112,7 @@ internal data class PaneArea(
 
     /** Where a page in [pose] is. In [PanePose.Full], all of the area clear of the system's bars. */
     fun bounds(pose: PanePose): Rect {
+        if (pose.stand != null) return pose.stand.bounds
         val card = pose.card
         val top = mix(insetTop, paneTop, card)
         val bottom = height - margin * card
@@ -195,10 +206,13 @@ internal fun PaneArea.frame(
         scale = scale,
         pivot = pivot,
         shift = if (hangs) to.topCenter - from.topCenter else to.center - from.center,
-        clip = RoundRect(shown, CornerRadius(corner * pose.card.coerceIn(0f, 1f) / scale)),
+        clip = RoundRect(shown, CornerRadius(cornerOf(pose) / scale)),
         strain = if (hangs) 0f else (abs(wider - 1f) / FULL_STRAIN).coerceIn(0f, 1f),
     )
 }
+
+/** The corners of a page in [pose], on the screen. */
+internal fun PaneArea.cornerOf(pose: PanePose): Float = (pose.stand?.corner ?: corner) * pose.card.coerceIn(0f, 1f)
 
 private const val MIN_SCALE = 0.05f
 
@@ -267,6 +281,30 @@ internal fun splitArms(
     amount: Float,
     armed: Boolean,
 ): Boolean = amount >= if (armed) DISARM_AT else ARM_AT
+
+/**
+ * The side of the page [area] whose middle a tab held at [finger] is over, for it to float there rather than to go into
+ * split view: within [depth] pixels of the edge, or of what the system has of it. The one that has it already, [armed],
+ * lets go [slack] pixels further out.
+ */
+internal fun floatApproach(
+    finger: Offset,
+    area: PaneArea,
+    armed: ScreenSide?,
+    depth: Float,
+    slack: Float,
+): ScreenSide? {
+    val fromMiddle = abs(finger.y - area.height / 2)
+    return ScreenSide.entries.firstOrNull { side ->
+        val more = if (side == armed) slack else 0f
+        val fromEdge =
+            if (side == ScreenSide.Left) finger.x - area.insetLeft else area.width - area.insetRight - finger.x
+        fromEdge <= depth + more && fromMiddle <= area.height * FLOAT_BAND / 2 + more
+    }
+}
+
+/** How much of the height, about the middle, is for a tab to float at the edge there. */
+private const val FLOAT_BAND = 0.44f
 
 /** How far from the middle a side's zone begins, and where it is reached in full. */
 private const val ZONE_FROM = 0.06f

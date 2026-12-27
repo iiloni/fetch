@@ -46,15 +46,19 @@ page alone and for two, is in [tabs.md](tabs.md).
   other faces on two of its pieces (`PickFaces`), and a hole where the page is (`aroundPage`). One fraction runs the cards, the dock's glass and the page (`madeRoom`), under Back too.
 - `SplitView.drawnBack` takes the page to its half by that fraction, and `drawnBackBy` says where it is. One above the other it is only cut off. Side by side, or in a
   `SurfaceView`, `PageStack.show` lays it out for the pane (`side`) from the start.
-- The tab chosen flies from its card into the second pane as a `FlownPage`. The pane under it does not wait to be revealed (`SplitBeside.isCarried`).
+- The tab chosen flies from its card into the other pane (`TabPicker.slot` is the page's) as a `FlownPage`. The pane under it does not wait to be revealed (`SplitBeside.isCarried`).
 - A new tab grows out of the bar's button into the pane (`NewTabEntrance`).
+- `TabPicker.place` says what is chosen: `Pane`, or `Behind` for the tab a page is to float over ([floating-tabs.md](floating-tabs.md)). It has the texts, and `pageFor` where the page
+  stands. `SplitView.stand` then takes the place of the pane's, and the tab chosen fills the screen under the page.
 
 The drag into the upper half is in [tabs.md](tabs.md).
 
 ## Dragging a tab out of the strip
 
-- `TabDrag` works over `Modifier.tabLifting` (`ui/bar`). The held chip rises into a card (`TabDragLayer`), the page leans away from the side
-  it nears (`SplitLean`), and `SplitDropZone` shows where it lands.
+- `TabDrag` works over `Modifier.tabLifting` (`ui/bar`). The held chip rises into a card (`TabDragLayer`), and `SplitDropZone` shows where it lands: an outline while the finger is only
+  `passing` over a side, for which nothing moves, and glass once it has rested there (`REST_MS`), when the side is `armed` and the page leans away from it (`SplitLean`). Let go, both count.
+- **The middle of an edge** is a window's: `floatApproach` (pure) says so before the panes are asked, and `FloatZone` (`FloatTarget`, which the drag to all tabs draws too) grows from its slim tab into the
+  window's outline (`TabDrag.windowAt`). Dropped, `BrowserController.dropInWindow` floats the tab, and the card flies on into it. The floating tab's own window crosses by itself.
 - **Let go there**, the chip is back at once. The card, under the bar from then on, folds down to its picture and fades over
   the drawn page.
 - **Let go elsewhere**, the card is the chip again by the time it is back: it draws the chip's own `ChipFace` and `ChipEndGlyph`, and

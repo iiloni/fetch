@@ -65,10 +65,15 @@ internal class SplitView {
     var lean by mutableStateOf<SplitLean?>(null)
 
     /**
-     * How far the page on screen has drawn back to the first pane, from 0 to 1, while the tab to go beside it is still
+     * How far the page on screen has drawn back to its pane ([drawnBackTo]), from 0 to 1, while the tab to go beside it is still
      * to be chosen. Null when none is. It is where this has it, as under a finger.
      */
     var drawnBack by mutableStateOf<(() -> Float)?>(null)
+
+    var drawnBackTo by mutableStateOf(SplitSlot.First)
+
+    /** Where it draws back to rather than to a pane: the place of the window it is to float in. */
+    var stand by mutableStateOf<(() -> PageStand?)?>(null)
 
     /** Whether pages are where a finger, or whatever else has them, says. */
     val isLed: Boolean get() = isDividing || drawnBack != null
@@ -133,7 +138,11 @@ internal class SplitView {
     fun restOf(
         side: SplitSlot?,
         isActive: Boolean,
-    ): PanePose? = if (side == null || (isMaximized && isActive)) null else paneOf(side, ratio)
+    ): PanePose? {
+        if (side == null || (isMaximized && isActive)) return null
+        val stand = if (drawnBack != null) stand?.invoke() else null
+        return if (stand != null) drawingBack(1f, stand, drawnBackTo) else paneOf(side, ratio)
+    }
 
     /** Where the page on [side] goes, or without one the page that fills the screen. */
     fun targetOf(
@@ -148,8 +157,8 @@ internal class SplitView {
                 PanePose.Full
             }
 
-            drawnBack != null && side != SplitSlot.Second && !isClosing -> {
-                drawingBack(drawnBack())
+            drawnBack != null && side != drawnBackTo.opposite && !isClosing -> {
+                drawingBack(drawnBack(), stand?.invoke(), drawnBackTo)
             }
 
             side == null -> {
@@ -173,15 +182,30 @@ internal class SplitView {
         }
     }
 
-    private fun drawingBack(amount: Float): PanePose =
-        lerp(PanePose.Full, paneOf(SplitSlot.First, ratio), amount)
-            .copy(card = (amount * CARD_LEAD).coerceIn(0f, 1f))
+    private fun drawingBack(
+        amount: Float,
+        stand: PageStand?,
+        to: SplitSlot,
+    ): PanePose {
+        val card = (amount * CARD_LEAD).coerceIn(0f, 1f)
+        if (stand == null) return lerp(PanePose.Full, paneOf(to, ratio), amount).copy(card = card)
+        if (amount <= 0f) return PanePose.Full
+        val bounds = lerp(area.bounds(PanePose.Full), stand.bounds, amount)
+        return PanePose.Full.copy(card = card, stand = stand.copy(bounds = bounds))
+    }
 
-    /** Where the page on screen shows, drawn back by [amount]: with what it has of the system's bars, until it is a card. */
-    fun drawnBackBy(amount: Float): RoundRect {
-        val pose = drawingBack(amount)
+    /**
+     * Where the page on screen shows, drawn back by [amount] to the pane [to] or to a [stand]: with what it has of the
+     * system's bars, until it is a card.
+     */
+    fun drawnBackBy(
+        amount: Float,
+        stand: PageStand? = null,
+        to: SplitSlot = SplitSlot.First,
+    ): RoundRect {
+        val pose = drawingBack(amount, stand, to)
         val whole = Rect(0f, 0f, area.width, area.height)
-        return RoundRect(lerp(whole, area.bounds(pose), pose.card), CornerRadius(area.corner * pose.card))
+        return RoundRect(lerp(whole, area.bounds(pose), pose.card), CornerRadius(area.cornerOf(pose)))
     }
 
     private companion object {

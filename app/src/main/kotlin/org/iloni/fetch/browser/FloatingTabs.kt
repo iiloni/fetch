@@ -54,14 +54,16 @@ internal fun BrowserTabsState.canFloat(tabId: String): Boolean =
     hasRoomToFloat && find(tabId)?.isBlank == false && !isFloating(tabId)
 
 /**
- * [tabId] in a window over its set's stage, with the focus, and that set on screen. The one that floated before is
- * an ordinary tab again. If it was on the stage, the tab beside it in split view stays there alone, or else
- * [behind] comes up. Null if it can't float ([canFloat]), or would with nothing under it.
+ * [tabId] in a window over its set's stage, with the focus unless the stage is to have it (not [hasFocus]), and that set
+ * on screen. The one that floated before is an ordinary tab again, and can be the one [behind]. If [tabId] was on the
+ * stage, the tab beside it in split view stays there alone, or else [behind] comes up. Null if it can't float
+ * ([canFloat]), or would with nothing under it.
  */
 internal fun BrowserTabsState.floatingWith(
     tabId: String,
     side: ScreenSide,
     behind: String?,
+    hasFocus: Boolean = true,
 ): BrowserTabsState? {
     val tab = find(tabId)?.takeIf { canFloat(tabId) } ?: return null
     val list = tabsOf(tab.isPrivate)
@@ -73,12 +75,18 @@ internal fun BrowserTabsState.floatingWith(
     return (if (pair != null) withSplit(tab.isPrivate, null) else this)
         .withFloating(tab.isPrivate, null)
         .showing(list.first { it.id == stage })
-        .withFloating(tab.isPrivate, FloatingTab(tabId, side, hasFocus = true))
+        .withFloating(tab.isPrivate, FloatingTab(tabId, side, hasFocus = hasFocus))
 }
 
 /** The window put away at its edge, and the focus back on the stage. */
 internal fun BrowserTabsState.parkingFloating(): BrowserTabsState =
     withFloating(isPrivate, floating?.copy(isParked = true, hasFocus = false))
+
+/** Whether floating [tabId] leaves the stage of its set empty, for a tab to come up there: it is alone on it. */
+internal fun BrowserTabsState.leavesStage(tabId: String): Boolean {
+    val tab = find(tabId) ?: return false
+    return tabId == stageOf(tab.isPrivate) && splitOf(tab.isPrivate)?.contains(tabId) != true
+}
 
 /** The window on the other side of the screen. */
 internal fun BrowserTabsState.flippingFloating(): BrowserTabsState =

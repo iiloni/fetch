@@ -51,6 +51,15 @@ enum class PreviewExpansion {
     val other: PreviewExpansion get() = if (this == NewTab) CurrentTab else NewTab
 }
 
+/** What a page that was alone on a phone's screen floats over (spec: Floating tabs). */
+enum class FloatedPageChoice {
+    /** The tab the user picks among the others. */
+    ChooseTab,
+
+    /** The tab shown last before it. */
+    LastTab,
+}
+
 data class BrowserSettings(
     val collapseStrategy: CollapseStrategy = CollapseStrategy.Center,
     val urlPillSide: UrlPillSide = UrlPillSide.Right,
@@ -79,6 +88,8 @@ data class BrowserSettings(
     val siteTint: Boolean = false,
     val linkPreviews: LinkPreviewMode = LinkPreviewMode.Off,
     val previewExpansion: PreviewExpansion = PreviewExpansion.NewTab,
+    /** Counts only on a phone's screen: a large one always shows the tab before. */
+    val floatedPage: FloatedPageChoice = FloatedPageChoice.ChooseTab,
     /** Whether Fetch's tools for developers can be used. Each has a switch of its own, which this leaves as it is. */
     val developerMode: Boolean = false,
     /** The dev console's own switch, which counts only in [developerMode]: ask [isDevConsoleOn]. */
@@ -128,6 +139,8 @@ interface SettingsRepository {
 
     suspend fun setPreviewExpansion(expansion: PreviewExpansion)
 
+    suspend fun setFloatedPage(choice: FloatedPageChoice)
+
     suspend fun setDeveloperMode(enabled: Boolean)
 
     suspend fun setDevConsoleEnabled(enabled: Boolean)
@@ -172,6 +185,7 @@ internal class DataStoreSettingsRepository(
                     siteTint = prefs[SITE_TINT] ?: defaults.siteTint,
                     linkPreviews = prefs[LINK_PREVIEWS].toEnum(defaults.linkPreviews),
                     previewExpansion = prefs[PREVIEW_EXPANSION].toEnum(defaults.previewExpansion),
+                    floatedPage = prefs[FLOATED_PAGE].toEnum(defaults.floatedPage),
                     developerMode = prefs[DEVELOPER_MODE] ?: defaults.developerMode,
                     devConsoleEnabled = prefs[DEV_CONSOLE] ?: defaults.devConsoleEnabled,
                     expandedBarStyle = prefs[EXPANDED_BAR_STYLE].toEnum(defaults.expandedBarStyle),
@@ -235,6 +249,10 @@ internal class DataStoreSettingsRepository(
 
     override suspend fun setPreviewExpansion(expansion: PreviewExpansion) {
         store.edit { it[PREVIEW_EXPANSION] = expansion.name }
+    }
+
+    override suspend fun setFloatedPage(choice: FloatedPageChoice) {
+        store.edit { it[FLOATED_PAGE] = choice.name }
     }
 
     override suspend fun setDeveloperMode(enabled: Boolean) {
@@ -311,6 +329,7 @@ internal class DataStoreSettingsRepository(
         val SITE_TINT = booleanPreferencesKey("site_tint")
         val LINK_PREVIEWS = stringPreferencesKey("link_previews")
         val PREVIEW_EXPANSION = stringPreferencesKey("preview_expansion")
+        val FLOATED_PAGE = stringPreferencesKey("floated_page")
         val DEVELOPER_MODE = booleanPreferencesKey("developer_mode")
         val DEV_CONSOLE = booleanPreferencesKey("dev_console")
         val EXPANDED_BAR_STYLE = stringPreferencesKey("expanded_bar_style")

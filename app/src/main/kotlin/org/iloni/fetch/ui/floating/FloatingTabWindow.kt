@@ -29,6 +29,7 @@ import org.iloni.fetch.tier.LayoutTierPolicy
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.BackPreview
 import org.iloni.fetch.ui.rememberBackPreview
+import org.iloni.fetch.ui.split.PageStand
 import org.iloni.fetch.ui.split.PaneArea
 import org.iloni.fetch.ui.split.PanePose
 import org.iloni.fetch.ui.split.SplitAxis
@@ -67,9 +68,23 @@ internal class FloatingTabWindow(
     var isCarried by mutableStateOf(false)
         internal set
 
+    /** Its page was brought to where it is over the row ([pageAt]), rather than to all of the window's place. */
+    internal var comesOverRow by mutableStateOf(false)
+
     /** How much of its foot the row takes, in pixels. */
     var rowHeight by mutableFloatStateOf(0f)
         internal set
+
+    /** How round its corners are, in pixels. */
+    var corner by mutableFloatStateOf(0f)
+        internal set
+
+    /** Where it would stand at [edge] of the page [area], for a page on its way into it. */
+    fun standAt(
+        edge: ScreenEdge,
+        area: PaneArea,
+    ): PageStand =
+        PageStand(plan.restAt(edge, IntSize(area.width.roundToInt(), area.height.roundToInt()), keyboard = 0), corner)
 
     /** What a [keyboard] that high, in pixels, takes of the page's foot. */
     fun coveredBy(keyboard: Int): Int =
@@ -118,8 +133,9 @@ internal class FloatingTabWindow(
 /**
  * The window of [floating], the floating tab of the set showing, or of none while that is null. It gives way to
  * something else for a moment while [aside], and [ducks] as if parked, with its handle in sight, for the keyboard of
- * the page under it. A page that had a pane of the [split] view on screen stays in sight as it becomes the window's, and
- * for as long as the tab is [carried] in by something else the window waits for that ([FloatingTabWindow.isCarried]).
+ * the page under it. A page that had a pane of the [split] view on screen stays in sight as it becomes the window's, as
+ * does one that is where the window opens already ([inPlace]). For as long as the tab is [carried] in by something else
+ * the window waits for that ([FloatingTabWindow.isCarried]).
  * [onPark] is told as the user parks it or brings it out.
  */
 @Composable
@@ -134,6 +150,7 @@ internal fun rememberFloatingTabWindow(
     hasRoom: Boolean,
     maximized: Boolean,
     showsRow: Boolean,
+    inPlace: Boolean,
     onPark: (Boolean) -> Unit,
     carried: String? = null,
 ): FloatingTabWindow {
@@ -153,10 +170,20 @@ internal fun rememberFloatingTabWindow(
             back = back,
         )
     val before = remember { ShownBefore() }
+    val state = remember(edge) { FloatingTabWindow(edge, back) }
     if (floating != null && !isCarried) {
-        val wasInSight =
-            if (floating.tabId == before.floating) before.isCarried else before.split?.contains(floating.tabId) == true
-        if (wasInSight) edge.opensInPlace = !parked && !aside && !maximized
+        val wasCarried = floating.tabId == before.floating && before.isCarried
+        val wasPane = floating.tabId != before.floating && before.split?.contains(floating.tabId) == true
+        if (wasCarried || wasPane) {
+            edge.opensInPlace = !parked && !aside && !maximized
+            state.comesOverRow = wasCarried
+        }
+    }
+    if (inPlace && floating != null && !parked && !aside && !maximized) {
+        if (!edge.presence.currentState && !edge.presence.targetState) {
+            edge.opensInPlace = true
+            state.comesOverRow = false
+        }
     }
     SideEffect {
         before.floating = floating?.tabId
@@ -164,11 +191,16 @@ internal fun rememberFloatingTabWindow(
         before.isCarried = isCarried
     }
     val tier = LayoutTierPolicy.tier(window)
-    val state = remember(edge) { FloatingTabWindow(edge, back) }
     // Not once it is applied: whether its page is one to use is asked for the same frame.
     state.isCarried = isCarried
     state.plan = rememberEdgeWindowPlan(edge, floatingSizing(tier), barRoom, overKeyboard)
     val row = with(LocalDensity.current) { if (showsRow) FLOATING_ROW.toPx() else 0f }
+    val corner =
+        with(LocalDensity.current) {
+            FetchTheme.shapes.radii.dockedSheet
+                .toPx()
+        }
+    if (state.corner != corner) state.corner = corner
     SideEffect {
         state.isMaximized = maximized
         state.rowHeight = row

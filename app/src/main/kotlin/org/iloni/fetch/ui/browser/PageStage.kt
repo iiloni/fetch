@@ -184,7 +184,7 @@ internal fun PageStage(
                 var ground by remember { mutableStateOf<Color?>(null) }
                 val outgrows =
                     if (isFloating) {
-                        window?.edge?.isResizing == true
+                        window?.edge?.run { isResizing || opensInPlace } == true
                     } else {
                         // Under an open window too: its page may go beside this one at any time.
                         isLive && split.room.axis == SplitAxis.Down &&
@@ -268,7 +268,10 @@ internal fun PageStage(
                             edge = edge.takeIf { side == null && layer === stack.shown },
                         ) {
                             // Under Fetch's own page this one is blank, and not what the finger takes.
-                            val isTaken = isLive && !isFloating && !content.showsNewTabPage
+                            // One let go of over the window's place is still on its way there, as it was then.
+                            val isTaken =
+                                !content.showsNewTabPage &&
+                                    if (isFloating) pull?.page(content.tabId) != null else isLive
                             val pageBottom = split.restOf(side, isActive)?.let { split.area.bounds(it).bottom }
                             val below = pageBottom?.let { (split.area.height - it).roundToInt() } ?: 0
                             // The upper pane stays as it is under the lower one, which the keyboard is for.

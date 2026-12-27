@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -23,7 +24,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.core.design.FetchMotion
+import org.iloni.fetch.ui.split.FLOAT_DEPTH
+import org.iloni.fetch.ui.split.FLOAT_SLACK
+import org.iloni.fetch.ui.split.floatApproach
+import kotlin.math.abs
 import kotlin.math.exp
 
 /**
@@ -37,7 +43,8 @@ import kotlin.math.exp
  *
  * On a phone held upright the upper half of the screen is a [target] of its own, which the finger, not the page,
  * reaches: let go there, the page [lands][Phase.Landing] in that half, for another tab to be chosen beside it. Only a
- * finger slower than a flick is taken for that, so a flick is the switcher however far it goes.
+ * finger slower than a flick is taken for that, so a flick is the switcher however far it goes. A large screen has its targets at
+ * the [sides] instead, from about as far up: a pane at either, and in the middle of each edge a window.
  */
 @Stable
 class SwitcherPull internal constructor(
@@ -71,8 +78,35 @@ class SwitcherPull internal constructor(
     internal var target by mutableStateOf<DropTarget?>(null)
         private set
 
+    /** The last target, for what is on its way out, or for the page that landed there. */
+    internal var lastTarget by mutableStateOf(DropTarget.Split)
+        private set
+
     /** The height of the screen whose upper half is a target, in the switcher's pixels; 0 where there is none. */
     internal var splitHeight by mutableFloatStateOf(0f)
+
+    /** The width of the screen that has another target further up, in the middle, for the page to float at; 0 without. */
+    internal var floatWidth by mutableFloatStateOf(0f)
+
+    /** The targets of a large screen or a phone on its side, which are at the sides; null where there are none. */
+    internal var sides by mutableStateOf<SideTargets?>(null)
+
+    /**
+     * How little the cards sink for the target: toward the room they will have, 0, or not at all, 1, for one at a side or
+     * with none of them to be chosen.
+     */
+    internal val cardsStay: Float
+        get() =
+            if (sides != null) {
+                1f
+            } else if (floatsOverLast) {
+                floatAim.value
+            } else {
+                0f
+            }
+
+    /** Whether a page let go of there has the tab shown last come up behind it, with none to be chosen. */
+    internal var floatsOverLast by mutableStateOf(false)
 
     /** When the finger last moved over a target, too fast to be taken for it; null while it is not. */
     internal var passedAt by mutableStateOf<Long?>(null)
@@ -80,6 +114,9 @@ class SwitcherPull internal constructor(
 
     /** How much of the held page's way to the size it has over a target it has gone. */
     internal val aim = Animatable(0f, FetchMotion.FRACTION_THRESHOLD)
+
+    /** Which of the two it is, from the upper half, 0, to where it floats, 1. */
+    internal val floatAim = Animatable(0f, FetchMotion.FRACTION_THRESHOLD)
 
     /** The switcher is laid out and goes where the finger does. Until then nothing of it shows. */
     internal var isLeading by mutableStateOf(false)
@@ -139,12 +176,32 @@ class SwitcherPull internal constructor(
     /** How near the finger is to the target, from 0 where nothing shows of it yet to 1 once it is over it. */
     internal val nearness: Float
         get() {
-            if (phase != Phase.Held || splitHeight <= 0f) return 0f
+            if (phase != Phase.Held) return 0f
+            sides?.let {
+                return ((SIDE_NEAR - fingerAt().y / it.area.height) / (SIDE_NEAR - SIDE_AT)).coerceIn(0f, 1f)
+            }
+            if (splitHeight <= 0f) return 0f
             return ((SPLIT_NEAR - fingerShare()) / (SPLIT_NEAR - SPLIT_AT)).coerceIn(0f, 1f)
         }
 
     /** How far down the screen the finger is, as a share of its height. */
-    private fun fingerShare(): Float = (grab.y - way) / splitHeight
+    private fun fingerShare(): Float = fingerAt().y / splitHeight
+
+    private fun fingerAt(): Offset = Offset(grab.x + across, grab.y - way)
+
+    /** How wide the page is in hand over a target. */
+    internal val aimedWidth: Float get() =
+        with(density) {
+            (
+                if (sides !=
+                    null
+                ) {
+                    AIMED_WIDTH_LARGE
+                } else {
+                    AIMED_WIDTH
+                }
+            ).toPx()
+        }
 
     val isHeld: Boolean get() = phase == Phase.Held
 
@@ -161,7 +218,7 @@ class SwitcherPull internal constructor(
     val pageAway: Float get() = fraction ?: goingBack?.value ?: 0f
 
     /** [tabId]'s live page as it was last drawn, for the hero to show. */
-    internal fun page(tabId: String?): GraphicsLayer? = pages[tabId]?.takeUnless { it.isReleased }
+    internal fun page(tabId: String?): GraphicsLayer? = pages[tabId]?.takeUnless { it.isReleased || showsStills }
 
     internal fun recorded(
         tabId: String?,
@@ -170,10 +227,34 @@ class SwitcherPull internal constructor(
         pages[tabId] = page
     }
 
+    /** What the pages held over a target at a side looked like: a recording changes with the page in it as that is laid out anew. */
+    private val stills = HashMap<String?, ImageBitmap>()
+
+    /** Copies what the live pages show, for their heroes once they [freeze] over a target at a side. */
+    internal suspend fun takeStills() {
+        for ((tabId, page) in pages.toMap()) {
+            if (!page.isReleased && page.size.width > 0) stills[tabId] = page.toImageBitmap()
+        }
+    }
+
+    /** What to show of [tabId]'s page that is laid out anew at a side by now. Without one it is the tab's picture. */
+    internal fun still(tabId: String?): ImageBitmap? = stills[tabId].takeIf { showsStills }
+
+    /** State, for the heroes to change over on the very frame that the page is laid out anew. */
+    private var showsStills by mutableStateOf(false)
+
+    /** The page goes to another place, laid out for that, and its hero goes on with what it showed until now. */
+    internal fun freeze() {
+        recordsPage = false
+        showsStills = lastTarget.side != null
+    }
+
     /** No hero shows a live page any more. */
     internal fun stopRecording() {
         recordsPage = false
         pages.clear()
+        stills.clear()
+        showsStills = false
     }
 
     private fun fractionAt(way: Float): Float = 1f - exp(-way.coerceAtLeast(0f) / reach)
@@ -201,6 +282,7 @@ class SwitcherPull internal constructor(
             grab = from
             isDropped = false
             recordsPage = canRecord
+            showsStills = false
             firstMove = timeMillis
             firstWay = at.y
             phase = Phase.Held
@@ -223,17 +305,54 @@ class SwitcherPull internal constructor(
 
     /** Takes the finger for the target it is over, unless it only [passes][passedAt], or lets go of that again. */
     private fun reachForTarget() {
-        val isOver = splitHeight > 0f && fingerShare() < if (target != null) SPLIT_LEFT_AT else SPLIT_AT
-        val passes = isOver && target == null && speed() >= flick
+        val over = targetUnderFinger()
+        val passes = over != null && target == null && speed() >= flick
         passedAt = lastMove.takeIf { passes }
-        target = DropTarget.Split.takeIf { isOver && !passes }
+        aimAt(over.takeUnless { passes })
+    }
+
+    private fun targetUnderFinger(): DropTarget? {
+        sides?.let { return sideUnderFinger(it) }
+        if (splitHeight <= 0f) return null
+        val share = fingerShare()
+        val hasFloat = target == DropTarget.Float
+        val aside = if (floatWidth > 0f) abs(fingerAt().x / floatWidth - HALF) else 1f
+        val floats =
+            share < (if (hasFloat) FLOAT_LEFT_AT else FLOAT_AT) &&
+                aside < (if (hasFloat) FLOAT_LEFT_ASIDE else FLOAT_ASIDE)
+        return when {
+            floats -> DropTarget.Float
+            share < (if (target != null) SPLIT_LEFT_AT else SPLIT_AT) -> DropTarget.Split
+            else -> null
+        }
+    }
+
+    private fun sideUnderFinger(sides: SideTargets): DropTarget? {
+        val at = fingerAt()
+        val now = target
+        val area = sides.area
+        if (area.width <= 0f || at.y >= area.height * (if (now != null) SIDE_LEFT_AT else SIDE_AT)) return null
+        if (sides.floats) {
+            val (depth, slack) = with(density) { FLOAT_DEPTH.toPx() to FLOAT_SLACK.toPx() }
+            floatApproach(at, area, now?.takeIf { it.floats }?.side, depth, slack)
+                ?.let { return DropTarget.of(TabPickPlace.Behind, it) }
+        }
+        if (!sides.splits) return null
+        val fromMiddle = at.x / area.width - HALF
+        val split = DropTarget.of(TabPickPlace.Pane, if (fromMiddle < 0f) ScreenSide.Left else ScreenSide.Right)
+        return split.takeIf { abs(fromMiddle) >= if (now == it) SIDE_LEFT_ASIDE else SIDE_ASIDE }
+    }
+
+    private fun aimAt(target: DropTarget?) {
+        this.target = target
+        if (target != null) lastTarget = target
     }
 
     /** The finger has stopped over a target that it was too fast for. */
     internal fun rest() {
         if (phase != Phase.Held || passedAt == null) return
         passedAt = null
-        target = DropTarget.Split
+        aimAt(targetUnderFinger())
     }
 
     /**
@@ -409,8 +528,29 @@ class SwitcherPull internal constructor(
         private const val SPLIT_LEFT_AT = 0.54f
         private const val SPLIT_NEAR = 0.62f
 
+        /**
+         * And over the middle of the top above this share, and no further from the middle than the other, of the screen's
+         * width; no longer beyond the next of each. Within a thumb's reach, as the page hangs above the finger.
+         */
+        private const val FLOAT_AT = 0.32f
+        private const val FLOAT_LEFT_AT = 0.36f
+        private const val FLOAT_ASIDE = 0.28f
+        private const val FLOAT_LEFT_ASIDE = 0.34f
+        private const val HALF = 0.5f
+
+        /**
+         * On a large screen the finger is over a side above this share of the height, and this far from the middle, as a
+         * share of the width: where a tab dragged out of the strip is, too. The targets begin to show from the last.
+         */
+        private const val SIDE_AT = 0.58f
+        private const val SIDE_LEFT_AT = 0.62f
+        private const val SIDE_NEAR = 0.7f
+        private const val SIDE_ASIDE = 0.2f
+        private const val SIDE_LEFT_ASIDE = 0.17f
+
         /** How wide the page is in hand over a target: small enough to see where it would go. */
         val AIMED_WIDTH = 132.dp
+        val AIMED_WIDTH_LARGE = 220.dp
 
         /** On its way back at this share of a flick's speed, the page goes back from wherever it is. */
         private const val TURN_BACK = 0.3f

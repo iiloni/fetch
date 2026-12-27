@@ -213,13 +213,23 @@ internal class EdgeWindowState(
         first: Float,
         most: Float,
     ): Rect {
-        val length = if (edge.isSide) clear.width else clear.height
-        val largest = most.coerceIn(minOf(least, length), length)
-        val reach = (chosen[edge.isSide]?.let { it * length } ?: first).coerceIn(minOf(least, largest), largest)
+        val reach = reachIn(edge.isSide, if (edge.isSide) clear.width else clear.height, least, first, most)
         return edgeWindowRest(edge, room, reach, breadth)
     }
 
-    private fun chosenReach(): Float = (chosen[edge.isSide]?.let { it * length } ?: first).coerceIn(least, most)
+    private fun chosenReach(): Float = reachIn(edge.isSide, length, least, first, most)
+
+    /** How far a window at a side or not reaches in [length] of room: as far as the user has made it, or the [first] time. */
+    private fun reachIn(
+        isSide: Boolean,
+        length: Float,
+        least: Float,
+        first: Float,
+        most: Float,
+    ): Float {
+        val largest = most.coerceIn(minOf(least, length), length)
+        return (chosen[isSide]?.let { it * length } ?: first).coerceIn(minOf(least, largest), largest)
+    }
 
     /**
      * How large to lay out what is in it, in [room]: what takes long to lay out, as a page does, keeps its size

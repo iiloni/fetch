@@ -30,6 +30,7 @@ import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.CompactBarStyle
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
+import org.iloni.fetch.core.data.settings.FloatedPageChoice
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.data.settings.PreviewExpansion
 import org.iloni.fetch.core.data.settings.SearchEngine
@@ -118,6 +119,10 @@ class FakeSettingsRepository(
 
     override suspend fun setPreviewExpansion(expansion: PreviewExpansion) {
         current.update { it.copy(previewExpansion = expansion) }
+    }
+
+    override suspend fun setFloatedPage(choice: FloatedPageChoice) {
+        current.update { it.copy(floatedPage = choice) }
     }
 
     override suspend fun setDeveloperMode(enabled: Boolean) {

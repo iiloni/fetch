@@ -826,11 +826,46 @@ class BrowserController(
             selectTab(id)
             return true
         }
+        val tab = state.find(id) ?: return false
+        return float(id, state.floatingOf(tab.isPrivate)?.side ?: side)
+    }
+
+    private fun float(
+        id: String,
+        side: ScreenSide,
+    ): Boolean {
+        val state = mutableTabs.value
         val tab = state.find(id)?.takeIf { state.canFloat(id) } ?: return false
-        val isOnStage = id == state.stageOf(tab.isPrivate)
-        val behind = if (isOnStage) tabBehind(id, tab.isPrivate) else null
-        val from = state.floatingOf(tab.isPrivate)?.side ?: side
-        return show(mutableTabs.value.floatingWith(id, from, behind) ?: return false)
+        val behind = if (id == state.stageOf(tab.isPrivate)) tabBehind(id, tab.isPrivate) else null
+        return show(mutableTabs.value.floatingWith(id, side, behind) ?: return false)
+    }
+
+    /**
+     * Has the tab with [id], alone on the stage, float at [side] over [over], the tab chosen to come up there: that has
+     * the focus, as any tab that is chosen. It may be the one that floated until now. False when nothing changes.
+     */
+    fun floatOver(
+        id: String,
+        over: String,
+        side: ScreenSide,
+    ): Boolean {
+        val state = mutableTabs.value
+        if (!state.leavesStage(id)) return false
+        return show(state.floatingWith(id, side, behind = over, hasFocus = false) ?: return false)
+    }
+
+    /**
+     * Has the tab with [id] float at [side], wherever the one it takes the place of stood, with the focus: where a finger
+     * let go of it. One that floats already goes over there, its window out. False when it can't float.
+     */
+    fun dropInWindow(
+        id: String,
+        side: ScreenSide,
+    ): Boolean {
+        val floating = mutableTabs.value.floating?.takeIf { it.tabId == id } ?: return float(id, side)
+        if (floating.side != side) flipFloating()
+        selectTab(id)
+        return true
     }
 
     /** Puts the floating tab's window away at its edge. Its page is one in the background from now on. */

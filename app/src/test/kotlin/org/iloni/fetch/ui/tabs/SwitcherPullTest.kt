@@ -2,6 +2,7 @@ package org.iloni.fetch.ui.tabs
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Density
+import org.iloni.fetch.ui.split.PaneArea
 import org.iloni.fetch.ui.tabs.SwitcherPull.Phase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -230,5 +231,133 @@ class SwitcherPullTest {
         assertEquals(0f, pull.nearness, 0f)
         assertTrue(letGo(after = 100))
         assertEquals(Phase.Opening, pull.phase)
+    }
+
+    // And its top, to float at
+
+    private fun offerFloat() {
+        offerSplit()
+        pull.floatWidth = 411f
+    }
+
+    private fun moveAcross(
+        to: Float,
+        up: Float,
+    ) {
+        now += 100
+        pull.lift(Offset(to, -up), from = Offset(200f, 860f), timeMillis = now, downMillis = 1_000L)
+    }
+
+    @Test
+    fun furtherUpInTheMiddleItIsToFloat() {
+        offerFloat()
+        lift(from = 0f, to = 500f, millis = 1_000)
+        assertEquals("still the half", DropTarget.Split, pull.target)
+        lift(from = 500f, to = 575f, millis = 300)
+        assertEquals(DropTarget.Float, pull.target)
+        assertFalse(letGo(after = 100))
+        assertEquals(Phase.Landing, pull.phase)
+        assertNull(pull.target)
+        assertEquals("where it lands", DropTarget.Float, pull.lastTarget)
+    }
+
+    @Test
+    fun aLittleFurtherDownItStillFloatsAndThenItIsTheHalfAgain() {
+        offerFloat()
+        lift(from = 0f, to = 575f, millis = 1_000)
+        lift(from = 575f, to = 540f, millis = 300)
+        assertEquals("a little slack", DropTarget.Float, pull.target)
+        lift(from = 540f, to = 525f, millis = 200)
+        assertEquals(DropTarget.Split, pull.target)
+        lift(from = 525f, to = 540f, millis = 200)
+        assertEquals("and to take it again", DropTarget.Split, pull.target)
+    }
+
+    @Test
+    fun towardTheSidesOfTheTopItIsTheHalf() {
+        offerFloat()
+        lift(from = 0f, to = 600f, millis = 1_000)
+        assertEquals(DropTarget.Float, pull.target)
+        moveAcross(to = 135f, up = 600f)
+        assertEquals("a little slack", DropTarget.Float, pull.target)
+        moveAcross(to = 150f, up = 600f)
+        assertEquals(DropTarget.Split, pull.target)
+        moveAcross(to = 135f, up = 600f)
+        assertEquals(DropTarget.Split, pull.target)
+        moveAcross(to = 110f, up = 600f)
+        assertEquals(DropTarget.Float, pull.target)
+    }
+
+    @Test
+    fun aFlickToTheTopIsTheSwitcherToo() {
+        offerFloat()
+        lift(from = 0f, to = 700f, millis = 200)
+        assertNull(pull.target)
+        pull.rest()
+        assertEquals("once it stops", DropTarget.Float, pull.target)
+    }
+
+    @Test
+    fun aPageThatCannotFloatHasTheHalfAlone() {
+        offerSplit()
+        lift(from = 0f, to = 650f, millis = 1_000)
+        assertEquals(DropTarget.Split, pull.target)
+    }
+
+    // The sides of a large screen
+
+    private fun offerSides(floats: Boolean = true) {
+        pull.sides = SideTargets(PaneArea(1000f, 800f), splits = true, floats = floats)
+    }
+
+    private fun carryTo(
+        x: Float,
+        y: Float,
+    ) {
+        now += 1_000
+        pull.lift(Offset(x - 500f, y - 760f), from = Offset(500f, 760f), timeMillis = now, downMillis = 1_000L)
+        pull.rest()
+    }
+
+    @Test
+    fun aLargeScreenHasTargetsAtItsSidesFurtherUp() {
+        offerSides()
+        carryTo(500f, 700f)
+        carryTo(100f, 600f)
+        assertNull("too low", pull.target)
+        assertEquals(0f, pull.nearness, 0f)
+        carryTo(100f, 150f)
+        assertEquals(DropTarget.SplitLeft, pull.target)
+        assertEquals(1f, pull.nearness, 0f)
+        carryTo(900f, 150f)
+        assertEquals(DropTarget.SplitRight, pull.target)
+        carryTo(960f, 400f)
+        assertEquals(DropTarget.FloatRight, pull.target)
+        carryTo(40f, 400f)
+        assertEquals(DropTarget.FloatLeft, pull.target)
+        carryTo(500f, 400f)
+        assertNull("the middle is the switcher's", pull.target)
+    }
+
+    @Test
+    fun aSideLetsGoALittleFurtherIn() {
+        offerSides()
+        carryTo(500f, 700f)
+        carryTo(310f, 150f)
+        assertNull(pull.target)
+        carryTo(290f, 150f)
+        assertEquals(DropTarget.SplitLeft, pull.target)
+        carryTo(320f, 150f)
+        assertEquals(DropTarget.SplitLeft, pull.target)
+        carryTo(340f, 150f)
+        assertNull(pull.target)
+    }
+
+    @Test
+    fun withoutAWindowTheEdgeIsThePanes() {
+        offerSides(floats = false)
+        carryTo(500f, 700f)
+        carryTo(40f, 400f)
+        assertEquals(DropTarget.SplitLeft, pull.target)
     }
 }
