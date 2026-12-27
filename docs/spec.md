@@ -224,7 +224,7 @@ A regular tab that the user closes outside the tab switcher, with the strip's cl
 be taken back: a small glass pill beside Back and Forward shows the site's icon and **Reopen tab** for five seconds,
 rising out of the bar and sinking back into it by itself **(default)**. With reduced motion it only fades.
 
-- **It comes back as it was**: its page with its history, scroll position and form contents, its place, its group, its split
+- **It comes back as it was**: its page with its history, scroll position and form contents, its place, its group, pinned if it was, its split
   view where there is room for one, and on screen if it was. Usually the page was never gone and does not load
   again. One with media or a call, or closed while memory is short, comes back from its saved state and loads
   anew, as a suspended tab does **(default)**.
@@ -282,7 +282,7 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
   Expanded tier's tab strip. A flick opens it at once (see *Choices*).
 - **Hold the tab count** for a new tab in the mode showing.
 - **Hold a tab in the Expanded tier's strip and drag it out** to put it beside the open page (see
-  *Split view*).
+  *Split view*). Let go where it was held, a small menu over it has **Pin tab** and **Close tab** **(default)**.
 - **Hold a link or an image** for its menu (see *Links and peek previews* and *Images*).
 - **Pull down at the top of a page** refreshes it. **Holding** the pull past that point for a
   moment turns it into a **hard refresh**, which bypasses the cache: a ring around the indicator
@@ -571,11 +571,11 @@ page to go back in, such as the new tab page. With reduced motion they fade in p
   under them, and only then on glass. Holding any of the switcher's icon buttons shows its name.
 - **Close all** is a red icon alone at the top right, for the set showing. Regular tabs can be brought back
   from the undo bar for a few seconds, all at once and as they were, and one by one from the menu after that; closing several private tabs asks
-  first, as they never come back **(default)**.
+  first, as they never come back **(default)**. It leaves pinned tabs open (see *Pinned tabs*).
 - **Selecting tabs** starts by holding a card or a group's header, or with the button at the top left. Dragging
   on from the hold selects every tab up to the finger, in the tabs' order, the grid scrolling by itself near its
   ends; taps then choose more or fewer. The dock turns into a bar that offers Select all or Deselect, Group (a new
-  group, an existing one, or out of theirs), Bookmark (web pages not bookmarked yet), Split view and Close. **Split view** takes
+  group, an existing one, or out of theirs), Pin or, with only pinned ones chosen, Unpin, Bookmark (web pages not bookmarked yet), Split and Close. **Split** opens a split view and takes
   exactly two tabs, in the order they were chosen or, for those of one drag, in the tabs' order. It is dimmed otherwise, and where two pages do
   not fit **(default)**. The switcher closes into the two panes, which take the place of the pair the set had; no tab moves and groups stay
   as they are. Back ends the selection before it closes the switcher.
@@ -585,6 +585,34 @@ page to go back in, such as the new tab page. With reduced motion they fade in p
   phones and tablets alike, with its tabs in as many columns as the grid has. Its header folds its tabs away; the tab on screen stays in sight. The header's button changes the name and
   color, or ungroups the tabs, which stay open. A link opened from a grouped tab joins its group
   **(default)**, and a group ends with its last tab. Private groups are never saved.
+
+### Pinned tabs
+
+A tab can be pinned, to keep it at hand and open ([ADR 0009](decisions/0009-pinned-tabs.md)). That is one thing: there
+is no separate way to lock a tab. It is told apart from the menu's *Pin page*, which puts a page on the new tab page, by its
+name, **Pin tab**, and an icon of its own.
+
+- **Where to pin**: hold a tab in the switcher, and more with it if wanted, then Pin; or hold it in the tab strip and let go.
+  The same places unpin it, and so does the pin on its card in the switcher. Assistive technology has it among the tab's own actions. It is
+  not in the menu.
+- **In the tab switcher** all tabs are one grid, with the pinned ones at the bottom, right after the others. Their cards are like the others', but
+  a pin has the close button's place, and a tap on it unpins the tab. A swipe closes the card as ever, and so does Close once it is selected.
+- **In the tab strip** they are at the left, before all others, and only their site's icon shows, without a close control.
+  *Pinned tabs as icons* in Settings › Toolbar, on at first, gives them their titles back, after a small pin. They scroll along with the
+  others, so that many of them leave a narrow strip its room **(default)**. In split view the icon has Exit split view beside it.
+- **They come first** wherever tabs have an order, such as a swipe on the pill. One newly pinned goes after the others that are, and one
+  unpinned before all that are not, or after those from the switcher, where that is next to the pinned ones and the card stays under the
+  finger **(default)**. Tabs cannot be reordered by hand, so there is no dragging one across the border.
+- **They stay open** when many tabs close at once. Close all keeps them, and the undo bar says how many; with nothing else open it only
+  says that they stay. Closing selected tabs with pinned ones among them asks first, naming how many, and can keep those. Closing one by
+  a swipe, its menu or a gesture is as with any tab, and so is bringing it back. A window that its page would close stays too
+  **(default)**.
+- **In no group**: pinning takes a tab out of its group, and grouping a pinned tab unpins it **(default)**.
+- **A link opened from one** opens beside the others as an ordinary tab, before all that are not pinned, and Back from
+  there returns to it. A tab pinned after a link opened it is the user's own: Back from its first page no longer closes it **(default)**.
+- They can be a part of a split view, and are suspended as any tab is. They are saved, and pinned again after a restart.
+- **Private tabs** can be pinned as well, for as long as private browsing lasts: Close all and Close private tabs close them too, the first
+  asking as ever, and nothing of them is saved **(default)**.
 
 ### New tab page
 
@@ -623,7 +651,7 @@ strip or the tab switcher, shows the one that is there instead of adding another
   view, it stays where it is.
 - Only a page nothing was done with counts: not one with an address on its way, or with a page to go back or forward
   to. A tab whose first page failed keeps that address, so it is not one either.
-- One in a tab group, or in a split view that is out of sight, stays there, and a new tab opens outside. Of several, the
+- One in a tab group, pinned, or in a split view that is out of sight, stays there, and a new tab opens outside. Of several, the
   last is shown, and none is closed.
 - A tab closed in the switcher that Undo can still bring back is never the one shown.
 - Links, links from other apps and split view open tabs of their own as ever.
@@ -752,6 +780,7 @@ from Jetpack WindowManager's `FoldingFeature`
 - **Tab groups** show in the strip as a label in the group's color before its tabs, all on one tint
   of it, a single rounded shape that grows and shrinks with them. A tap on the label folds the group, all but the tabs on screen; holding it opens the group's name and
   color.
+- **Pinned tabs** stand first in the strip, as icons alone (see *Pinned tabs*).
 - **Split view** puts two tabs side by side (below), and on a phone one above the other.
 - **Switching tabs never flashes.** The last page stays until the new one is drawn, then a brief
   crossfade brings it in; with reduced motion it is replaced at once **(default)**.
@@ -1015,6 +1044,7 @@ Only what v1 needs, beside the engine's privacy and site settings:
 
 - **Scroll collapse**: `Center`, `Side` or `Hide`, and **Expand only on tap** (off).
 - **URL pill side** in the Expanded tier: `Right` or `Left`.
+- **Pinned tabs as icons**: on **(default)** or off, only where the device has the Expanded tier's tab strip (see *Pinned tabs*).
 - **Gestures**: what a sideways swipe, a swipe up, one that is held, a swipe down, holding the tab count, the menu button or the small bar, holding or
   double-tapping the address, and pulling down the page do (see *Gestures*). Swiping sideways is for the
   small bar alone on a device without the phone's bar, and muted there while Scroll collapse is `Hide`; a foldable's row says that it is

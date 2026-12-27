@@ -65,6 +65,8 @@ internal fun SwitcherTopBar(
     selectedCount: Int,
     hasTabs: Boolean,
     isPrivate: Boolean,
+    /** Close all leaves some tabs open, as they are pinned. */
+    keepsPinned: Boolean,
     cover: SwitcherCover,
     tooltips: HoldTooltipState,
     onSelect: () -> Unit,
@@ -112,7 +114,14 @@ internal fun SwitcherTopBar(
             OnGlassWhenCovered({ glassed.value }) {
                 PillIconButton(
                     icon = FetchIcons.CloseAll,
-                    label = stringResource(if (isPrivate) R.string.tabs_close_all_private else R.string.tabs_close_all),
+                    label =
+                        stringResource(
+                            when {
+                                isPrivate -> R.string.tabs_close_all_private
+                                keepsPinned -> R.string.tabs_close_all_but_pinned
+                                else -> R.string.tabs_close_all
+                            },
+                        ),
                     onClick = onCloseAll,
                     modifier = Modifier.testTag(TAB_CLOSE_ALL_TAG),
                     shape = shape,
@@ -221,6 +230,19 @@ internal fun BulkBar(
             enabled = ids.isNotEmpty(),
             modifier = Modifier.weight(1f).testTag(TAB_BULK_GROUP_TAG),
         )
+        // Unpins only where there is nothing to pin.
+        val unpins = chosen.isNotEmpty() && chosen.all { it.isPinned }
+        BulkAction(
+            icon = if (unpins) FetchIcons.UnpinTab else FetchIcons.PinTab,
+            label = stringResource(if (unpins) R.string.tabs_bulk_unpin else R.string.tabs_bulk_pin),
+            description =
+                stringResource(
+                    if (unpins) R.string.tabs_bulk_unpin_description else R.string.tabs_bulk_pin_description,
+                ),
+            onClick = { actions.onPin(ids, !unpins) },
+            enabled = ids.isNotEmpty(),
+            modifier = Modifier.weight(1f).testTag(TAB_BULK_PIN_TAG),
+        )
         BulkAction(
             icon = FetchIcons.Star,
             label = stringResource(R.string.tabs_bulk_bookmark),
@@ -262,6 +284,7 @@ const val TAB_SELECTED_COUNT_TAG = "tab_selected_count"
 const val TAB_BULK_BAR_TAG = "tab_bulk_bar"
 const val TAB_SELECT_ALL_TAG = "tab_select_all"
 const val TAB_BULK_GROUP_TAG = "tab_bulk_group"
+const val TAB_BULK_PIN_TAG = "tab_bulk_pin"
 const val TAB_BULK_BOOKMARK_TAG = "tab_bulk_bookmark"
 const val TAB_BULK_SPLIT_TAG = "tab_bulk_split"
 const val TAB_BULK_CLOSE_TAG = "tab_bulk_close"

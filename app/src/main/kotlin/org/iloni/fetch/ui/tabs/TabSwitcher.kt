@@ -74,14 +74,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
@@ -131,6 +134,8 @@ data class TabCard(
     val url: String = "",
     /** The group it is in, if any. */
     val groupId: String? = null,
+    /** Whether the user pinned it. Its card has a pin in the close button's place, and stands at the grid's end. */
+    val isPinned: Boolean = false,
 )
 
 /** Pictures of tabs, read as the switcher shows them. */
@@ -155,7 +160,7 @@ data class TabSwitcherActions(
     val onNewTab: () -> Unit,
     /** Shows the private set (true) or the regular one, without leaving the switcher. */
     val onShowPrivate: (Boolean) -> Unit,
-    /** Closes every tab of the set showing. */
+    /** Closes every tab of the set showing, but for pinned regular ones. */
     val onCloseAll: () -> Unit,
     val onUndo: () -> Unit,
     val onDismiss: () -> Unit,
@@ -164,6 +169,8 @@ data class TabSwitcherActions(
     val onBookmarkSelected: (List<String>) -> Unit = {},
     /** Shows two tabs in split view; null where there is no room for it. */
     val onSplitSelected: ((first: String, second: String) -> Unit)? = null,
+    /** Pins tabs, or has pinned ones be ordinary ones again. */
+    val onPin: (tabIds: List<String>, pin: Boolean) -> Unit = { _, _ -> },
     /** Folds a group away, or unfolds it. */
     val onToggleGroup: (groupId: String) -> Unit = {},
     val onEditGroup: (groupId: String) -> Unit = {},
@@ -197,6 +204,8 @@ fun TabSwitcher(
     pictures: TabPictures? = null,
     /** The regular tabs just closed that can still be brought back. */
     undoTabs: List<TabCard> = emptyList(),
+    /** How many pinned tabs stayed as Close all closed those. */
+    undoKept: Int = 0,
     liveBlur: Boolean = true,
     transition: TabSwitcherTransition? = null,
     /** On its way out: the undo bar and the cards then hold their places as it goes. */
@@ -372,10 +381,11 @@ fun TabSwitcher(
             // Before the dock, so the bar slides out from behind it and back.
             if (undo.isPresent) {
                 // Keeps what it said on the bar while it leaves.
-                val last = remember { arrayOf(undoTabs) }
-                if (undoTabs.isNotEmpty()) last[0] = undoTabs
+                val last = remember { arrayOf(undoTabs to undoKept) }
+                if (undoTabs.isNotEmpty()) last[0] = undoTabs to undoKept
                 UndoBar(
-                    closed = last[0],
+                    closed = last[0].first,
+                    kept = last[0].second,
                     onUndo = actions.onUndo,
                     modifier =
                         Modifier
@@ -394,6 +404,7 @@ fun TabSwitcher(
                 selectedCount = shown.count { it.id in selection },
                 hasTabs = shown.isNotEmpty() && pick == null,
                 isPrivate = showingPrivate,
+                keepsPinned = !showingPrivate && shown.any { it.isPinned },
                 cover = if (showingPrivate) privateCover else regularCover,
                 tooltips = tooltips,
                 onSelect = { if (!leaving) selection.start() },
@@ -556,9 +567,14 @@ internal fun TabCardView(
     onClose: ((String) -> Unit)?,
     transition: TabSwitcherTransition?,
     modifier: Modifier = Modifier,
+    /** A pinned card's button unpins it. To pin one is offered to assistive technology alone; others hold the card, which selects it. */
+    onPin: ((List<String>, Boolean) -> Unit)? = null,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
+    val pinnedLabel = stringResource(R.string.tab_pinned_state)
+    // What the card's button does not do.
+    val otherAction = stringResource(if (card.isPinned) R.string.menu_close_tab else R.string.tab_pin)
     val motion = FetchTheme.motion
     val haptics = FetchTheme.haptics
     val shape = FetchTheme.shapes.card
@@ -637,6 +653,16 @@ internal fun TabCardView(
                     } else if (onClose != null) {
                         this.selected = card.isActive
                     }
+                    if (card.isPinned) stateDescription = pinnedLabel
+                    if (onPin != null && onClose != null && selected == null) {
+                        customActions =
+                            listOf(
+                                CustomAccessibilityAction(otherAction) {
+                                    if (card.isPinned) onClose(card.id) else onPin(listOf(card.id), true)
+                                    true
+                                },
+                            )
+                    }
                 }.testTag(TAB_CARD_TAG),
     ) {
         Row(
@@ -655,6 +681,21 @@ internal fun TabCardView(
             if (selected != null) {
                 Box(Modifier.size(spacing.touchTarget), contentAlignment = Alignment.Center) {
                     SelectionMark(selected = selected, isPrivate = isPrivate)
+                }
+            } else if (card.isPinned) {
+                // Where the card is only there to be chosen, it merely says so.
+                if (onPin == null) {
+                    Box(Modifier.size(spacing.touchTarget), contentAlignment = Alignment.Center) {
+                        Icon(FetchIcons.PinFilled, contentDescription = null, tint = colors.contentMuted)
+                    }
+                } else {
+                    PillIconButton(
+                        icon = FetchIcons.PinFilled,
+                        label = stringResource(R.string.tab_unpin_named, title),
+                        onClick = { onPin(listOf(card.id), false) },
+                        modifier = Modifier.testTag(TAB_CARD_PIN_TAG),
+                        tooltips = tooltips,
+                    )
                 }
             } else if (onClose != null) {
                 PillIconButton(
@@ -859,10 +900,14 @@ internal fun EmptyState(
     }
 }
 
-/** What was just [closed], a single tab by its site's icon and title, and the way to take that back. */
+/**
+ * What was just [closed], a single tab by its site's icon and title, and the way to take that back. Pinned tabs that
+ * Close all [kept] are told of too.
+ */
 @Composable
 private fun UndoBar(
     closed: List<TabCard>,
+    kept: Int,
     onUndo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -879,12 +924,14 @@ private fun UndoBar(
                 .testTag(TAB_UNDO_TAG),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val single = closed.singleOrNull()
+        val single = closed.singleOrNull().takeIf { kept == 0 }
         if (single != null) SiteIcon(single, isPrivate = false, HEADER_ICON_SIZE, Modifier.padding(end = spacing.sm))
         Text(
             text =
                 if (single != null) {
                     stringResource(R.string.tabs_closed, single.title.ifEmpty { stringResource(R.string.tab_untitled) })
+                } else if (kept > 0) {
+                    pluralStringResource(R.plurals.tabs_closed_count_kept, closed.size, closed.size, kept)
                 } else {
                     pluralStringResource(R.plurals.tabs_closed_count, closed.size, closed.size)
                 },
@@ -1185,6 +1232,7 @@ const val TAB_SWITCHER_TAG = "tab_switcher"
 const val TAB_GRID_TAG = "tab_grid"
 const val PRIVATE_TAB_GRID_TAG = "tab_grid_private"
 const val TAB_CARD_TAG = "tab_card"
+const val TAB_CARD_PIN_TAG = "tab_card_pin"
 const val TAB_CARD_MONOGRAM_TAG = "tab_card_monogram"
 const val TAB_PICTURE_TAG = "tab_picture"
 const val TAB_DOCK_TAG = "tab_dock"

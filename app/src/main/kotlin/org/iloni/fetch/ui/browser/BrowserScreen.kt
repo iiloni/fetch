@@ -163,6 +163,8 @@ import org.iloni.fetch.ui.bar.ParkedChrome
 import org.iloni.fetch.ui.bar.ReopenChrome
 import org.iloni.fetch.ui.bar.ScrollCollapsePolicy
 import org.iloni.fetch.ui.bar.SelectionActions
+import org.iloni.fetch.ui.bar.StripTabMenu
+import org.iloni.fetch.ui.bar.StripTabMenuState
 import org.iloni.fetch.ui.bar.TabStripGroup
 import org.iloni.fetch.ui.bar.TabStripItem
 import org.iloni.fetch.ui.bar.addressLabel
@@ -721,13 +723,17 @@ fun BrowserScreen(
         tier == LayoutTier.Compact && splitRoom.axis == SplitAxis.Down && splitRoom.fits && split == null &&
             tabs.activeTab != null
     switcherPull.splitHeight = if (offersSplit) splitView.area.height else 0f
+    val stripMenu = remember { StripTabMenuState() }
+    val stripInReach =
+        tier == LayoutTier.Expanded && !switcherOpen && !switcherWasOpen && !pictureInPicture && !tabPicker.isShown &&
+            !barHidden && !covered && mode == BarMode.Browsing
     val tabDrag =
         rememberTabDrag(
             view = splitView,
             target = rememberTabDragTarget(controller),
-            enabled =
-                tier == LayoutTier.Expanded && !cutsPages && !tabPicker.isShown && !barHidden && !covered &&
-                    mode == BarMode.Browsing,
+            enabled = stripInReach && !cutsPages,
+            menu = stripMenu,
+            opensMenu = stripInReach,
         )
     splitView.isStill = cutsPages || !splitRoom.fits || FetchTheme.motion.reducedMotion
     splitView.isMaximized = split != null && (page.isFullScreen || pictureInPicture)
@@ -1059,8 +1065,18 @@ fun BrowserScreen(
             url = tab.url,
             inSplit = split?.contains(tab.id) == true,
             group = stripGroups[tab.groupId],
+            isPinned = tab.isPinned,
+            asIcon = tab.isPinned && browserSettings.pinnedTabsAsIcons,
         )
     val stripTabs = tabs.tabs.map(::stripItem)
+
+    fun pinInStrip(
+        id: String,
+        pin: Boolean,
+    ) {
+        haptics.confirm()
+        if (pin) controller.pinTabs(listOf(id)) else controller.unpinTabs(listOf(id))
+    }
     // A preview's new tab is seen to join the others once the bar is there: until then it has them as they were.
     var newcomer by remember { mutableStateOf<String?>(null) }
     val barTabs =
@@ -1224,6 +1240,12 @@ fun BrowserScreen(
             }
             // Held, over everything; landing, under the bar and the page's blurred end, as its page will be.
             TabDragLayer(tabDrag, splitView, tabs.isPrivate, pictures)
+            StripTabMenu(
+                state = stripMenu,
+                onPin = ::pinInStrip,
+                onClose = { id -> controller.closeTab(id) },
+                isThere = { id -> tabs.find(id) != null },
+            )
             BarEdge(
                 visible =
                     barEdgeVisible(
@@ -1566,6 +1588,7 @@ fun BrowserScreen(
                                 controller.toggleGroup(id)
                             },
                             onEditGroup = { id -> editedGroup = id },
+                            onPinTab = ::pinInStrip,
                             onMenu = {
                                 switcherOpen = false
                                 menuOpen = true
@@ -1684,6 +1707,9 @@ fun BrowserScreen(
                             onGroup = { ids, name, color -> controller.groupTabs(ids, name, color) },
                             onAddToGroup = { ids, id -> controller.addToGroup(ids, id) },
                             onRemoveFromGroup = { ids -> controller.removeFromGroup(ids) },
+                            onPin = { ids, pin ->
+                                if (pin) controller.pinTabs(ids) else controller.unpinTabs(ids, asLast = true)
+                            },
                             onToggleGroup = { id -> controller.toggleGroup(id) },
                             onEditGroup = { id -> editedGroup = id },
                             onSplit =

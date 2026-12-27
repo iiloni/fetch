@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
@@ -72,11 +73,14 @@ internal fun LibraryMenuButton(
     }
 }
 
+/** [items] in a window of their own by what they are for, with their ends in line, or [centered] on it and [gap] away. */
 @Composable
-private fun LibraryMenu(
+internal fun LibraryMenu(
     open: Boolean,
     items: List<MenuItem>,
     onDismiss: () -> Unit,
+    gap: Dp = 0.dp,
+    centered: Boolean = false,
 ) {
     val popover = rememberFetchPopover(open)
     if (!popover.isPresent) return
@@ -87,8 +91,8 @@ private fun LibraryMenu(
                 .toDp()
         }
     val position =
-        remember(density) {
-            with(density) { DropdownPosition(margin = SHADOW_MARGIN.roundToPx(), gap = 0) }
+        remember(density, gap, centered) {
+            with(density) { DropdownPosition(SHADOW_MARGIN.roundToPx(), gap.roundToPx(), centered) }
         }
     Popup(
         popupPositionProvider = position,

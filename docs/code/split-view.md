@@ -59,6 +59,8 @@ The drag into the upper half is in [tabs.md](tabs.md).
   the drawn page.
 - **Let go elsewhere**, the card is the chip again by the time it is back: it draws the chip's own `ChipFace` and `ChipEndGlyph`, and
   goes to where `LiftedChip` says the chip is now.
+- **Let go where it was held**, it also opens the `StripTabMenu` over the chip ([bar.md](bar.md)). Where pages cannot be cut to make room, holding opens
+  only that.
 
 ## State
 

@@ -286,6 +286,18 @@ private fun ToolbarPage(
             physical = true,
         )
     }
+    // Only that bar has the tabs in it.
+    if (hasUnfoldedBar) {
+        SettingsGroup {
+            SettingsSwitchRow(
+                title = stringResource(R.string.settings_pinned_icons),
+                detail = stringResource(R.string.settings_pinned_icons_detail),
+                checked = settings.pinnedTabsAsIcons,
+                onCheckedChange = actions.onPinnedTabsAsIcons,
+                modifier = Modifier.testTag(SETTINGS_PINNED_ICONS_TAG),
+            )
+        }
+    }
 }
 
 @Composable
