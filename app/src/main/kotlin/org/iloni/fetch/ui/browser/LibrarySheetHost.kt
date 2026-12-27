@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -47,6 +48,8 @@ import org.iloni.fetch.ui.BackPreviewSurface
 import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.KeyboardPrivacy
 import org.iloni.fetch.ui.SwipeAway
+import org.iloni.fetch.ui.actions.icon
+import org.iloni.fetch.ui.actions.title
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.downloads.DownloadsSheet
 import org.iloni.fetch.ui.drawSheetBack
@@ -60,12 +63,14 @@ import org.iloni.fetch.ui.sites.ActiveSite
 import org.iloni.fetch.ui.sites.SiteSheet
 import org.iloni.fetch.ui.swipeToDismiss
 import org.iloni.fetch.ui.window.ParkHandle
+import org.iloni.fetch.ui.window.ParkHandleIcon
+import org.iloni.fetch.ui.window.edge
 import org.iloni.fetch.ui.window.inner
 import org.iloni.fetch.ui.window.movedBy
 import org.iloni.fetch.ui.window.outward
 import org.iloni.fetch.ui.window.parkedAway
 import org.iloni.fetch.ui.window.parkingRoom
-import org.iloni.fetch.ui.window.parksSideways
+import org.iloni.fetch.ui.window.parksWhenPushed
 import org.iloni.fetch.ui.window.rememberEdgePark
 import org.iloni.fetch.ui.window.sideWindowSize
 import kotlin.math.roundToInt
@@ -124,7 +129,7 @@ fun LibrarySheetHost(
     val siteGone = sheet == LibrarySheet.Site && site == null
     LaunchedEffect(siteGone) { if (siteGone) dismiss() }
     val swipe = rememberSwipeAway(open = sheet != null, onDismiss = { dismiss() })
-    val park = rememberEdgePark(parked, open = sheet != null, side = side, floats = floats, onPark = onPark)
+    val park = rememberEdgePark(parked, open = sheet != null, edge = side.edge, floats = floats, onPark = onPark)
     // A finger that has it across a fold no longer has the sheet it took.
     LaunchedEffect(floats) { swipe.drop() }
     LaunchedEffect(sheet) {
@@ -191,21 +196,20 @@ fun LibrarySheetHost(
                 val sheetModifier =
                     size
                         .swipeToDismiss(swipe)
-                        .parksSideways(park)
+                        .parksWhenPushed(park)
                         .consumeTaps()
                 // Around the sheet, so the handle rides on its edge.
                 Box(Modifier.movedBy(swipe).movedBy(park)) {
                     shown.sheet?.let {
                         ParkHandle(
-                            action = it.action,
+                            title = stringResource(it.action.title),
                             park = park,
-                            side = side,
                             shown = handleShown && sheet != null,
                             onPull = { onPark(false) },
                             onClose = onDismiss,
                             modifier = Modifier.align(side.inner),
                             swipeModifier = Modifier.swipeToDismiss(swipe),
-                        )
+                        ) { ParkHandleIcon(it.action.icon) }
                     }
                     Box(Modifier.parkedAway(parked && sheet != null).fetchGlassFade { park.alpha }) {
                         KeyboardPrivacy(isPrivate) {

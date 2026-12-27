@@ -1032,6 +1032,27 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun developerModeBringsUpItsPageAndKeepsItsSwitches() {
+        show()
+        page(SettingsPage.About)
+        compose.onNodeWithTag(SETTINGS_DEVELOPER_TAG).assertDoesNotExist()
+        row(SETTINGS_DEVELOPER_MODE_TAG).assertIsOff().performClick()
+        row(SETTINGS_DEVELOPER_TAG).performClick()
+        assertOnPage(SettingsPage.Developer)
+        row(SETTINGS_DEV_CONSOLE_TAG).assertIsOff().performClick()
+        row(SETTINGS_DEV_CONSOLE_TAG).assertIsOn()
+        compose.runOnIdle { assertTrue(settings.current.value.isDevConsoleOn) }
+
+        page(SettingsPage.About)
+        row(SETTINGS_DEVELOPER_MODE_TAG).assertIsOn().performClick()
+        compose.onNodeWithTag(SETTINGS_DEVELOPER_TAG).assertDoesNotExist()
+        compose.runOnIdle {
+            assertFalse(settings.current.value.isDevConsoleOn)
+            assertTrue(settings.current.value.devConsoleEnabled)
+        }
+    }
+
+    @Test
     fun theStableChannelIsNamedToo() {
         compose.setContent {
             FetchTheme {
@@ -1181,7 +1202,7 @@ class SettingsScreenTest {
         tier = LayoutTier.Expanded
         show()
         val listed = listOf(SettingsPage.Toolbar, SettingsPage.Links, SettingsPage.Appearance, SettingsPage.Search)
-        val rest = SettingsPage.entries.filter { it.section != SettingsSection.Browsing }
+        val rest = SettingsPage.entries.filter { it.section != SettingsSection.Browsing && it.parent == null }
         val tops =
             (listed + rest).map {
                 compose

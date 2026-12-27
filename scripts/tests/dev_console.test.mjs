@@ -748,3 +748,26 @@ test("a tab whose process ended is attached to again once it is back", async () 
   const [listener] = background.webRequest.onCompleted.listeners;
   assert.equal(listener.more[0].tabId, 1);
 });
+
+test("a tab that is slow to say it is the one is asked again", async () => {
+  const background = await openBackground();
+  const { update } = background.browser.tabs;
+  background.browser.tabs.update = () => new Promise(() => {});
+  background.app.postMessage({ type: "attach", id: 1 });
+  await pause(1100);
+  assert.deepEqual(background.heard, []);
+  background.browser.tabs.update = update;
+  await pause(400);
+  assert.deepEqual(background.heard, [{ type: "attached", id: 1 }]);
+});
+
+test("a tab is no longer looked for once the app has let go of it", async () => {
+  const background = await openBackground({ mine: null });
+  await background.attach();
+  background.app.postMessage({ type: "detach", id: 1 });
+  await settled();
+  background.state.mine = 2;
+  await pause(400);
+  assert.deepEqual(background.heard, [{ type: "detached", id: 1 }]);
+  assert.deepEqual(background.state.scripts, []);
+});
