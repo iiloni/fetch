@@ -299,20 +299,22 @@ class FetchDriver(
         }
 
     /**
-     * Android's own Back, for whatever is in front but the keyboard ([closeKeyboard]). One that is on its way out
-     * still takes it: a person sees that and presses again, but a test would wait for a step that never comes.
+     * Android's own Back, for whatever is in front but the keyboard ([closeKeyboard]). One on its way out still takes
+     * it, and one can come once more for a field that has just closed, for a moment that no look at the screen tells
+     * of beforehand. As a person does then, this presses again.
      */
-    fun goBack() {
-        await("the keyboard leaves Back to others") { !keyboardTakesBack() }
-        device.pressBack()
-    }
+    fun goBack() =
+        await("a Back that the keyboard does not take") {
+            val before = System.currentTimeMillis()
+            // Returns when the key has been dealt with.
+            device.pressBack()
+            !keyboardTookBack(before)
+        }
 
-    /**
-     * Whether Back is the keyboard's, which only Android knows: the keyboard can be gone from the screen and from the
-     * window's insets and still take it, or come once more for a field that has just closed.
-     */
-    private fun keyboardTakesBack(): Boolean =
-        shell("dumpsys activity top").lineSequence().any { "Top Callback:" in it && ".Ime" in it }
+    /** Whether the keyboard has taken a Back since [since], which only Android's log tells: nothing else hides one so. */
+    private fun keyboardTookBack(since: Long): Boolean =
+        "HIDE_SOFT_INPUT_REQUEST_HIDE_WITH_CONTROL fromUser true" in
+            shell("logcat -t ${since / 1000}.${"%03d".format(since % 1000)} -s ImeTracker:I")
 
     /** Gives the display another size and density, as folding a phone does. */
     fun resizeDisplay(
@@ -626,8 +628,6 @@ class FetchDriver(
 
     /** Closes the keyboard with Back, and waits until it takes no touches meant for the page any more. */
     fun closeKeyboard() {
-        // Before that, it would be a step back for the page.
-        await("the keyboard takes Back") { keyboardTakesBack() }
         device.pressBack()
         await("the keyboard is gone") { !shows(keyboard) }
     }
