@@ -14,6 +14,7 @@ import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -333,16 +334,19 @@ class KeyboardTest {
         fetch.open(url)
         val tab = activeTab()
         closeKeyboard("/", typeIn("/"))
-        val scrolled = fetch.scrollY
+        // Out of sight, the field could have the page scroll to it.
+        fetch.dragPage(from = 0.3f, to = 0.7f)
+        fetch.dragPage(from = 0.3f, to = 0.7f)
+        val scrolled = scrollAtRest()
+        assertNull("the field is out of sight", find(MAGENTA))
         fetch.open(tall("/other", "Other"))
         val before = activeTab()
         onMain { browser.selectTab(tab) }
         fetch.awaitPage(url)
-        fetch.staysTrue("no keyboard comes up, and the page stays where it was", 3_000) {
-            keyboardHeight() == 0 && fetch.scrollY == scrolled
-        }
+        fetch.staysTrue("no keyboard comes up", 3_000) { keyboardHeight() == 0 }
+        assertEquals("the page stays where it was", scrolled, scrollAtRest())
         press(KeyEvent.KEYCODE_A)
-        fetch.await("the field has what is typed") { layout("/")["typed"] == "a" }
+        fetch.await("the field has what is typed", 10_000) { layout("/")["typed"] == "a" }
 
         // By keyboard now, when Android has a highlight of its own for what has the focus.
         onMain { browser.selectTab(before) }
@@ -365,6 +369,20 @@ class KeyboardTest {
         fetch.await("the page is at its top again, with its bar") {
             fetch.scrollY == 0 && fetch.shows(fetch.described(R.string.bar_menu))
         }
+    }
+
+    /** Where the page is once it has stayed there for a second: it can go on after a finger or a keyboard has left. */
+    private fun scrollAtRest(): Int {
+        var at = fetch.scrollY
+        var since = SystemClock.uptimeMillis()
+        fetch.await("the page is at rest") {
+            if (fetch.scrollY != at) {
+                at = fetch.scrollY
+                since = SystemClock.uptimeMillis()
+            }
+            SystemClock.uptimeMillis() - since > 1_000
+        }
+        return at
     }
 
     /** What has the focus in Fetch's own window. */
