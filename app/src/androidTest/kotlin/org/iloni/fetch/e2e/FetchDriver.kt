@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.Choreographer
 import android.view.InputDevice
 import android.view.InputEvent
 import android.view.KeyCharacterMap
@@ -31,6 +32,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.core.net.toUri
 import androidx.core.view.children
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Configurator
@@ -282,10 +285,20 @@ class FetchDriver(
             )
         }
 
-    /** Leaves Fetch for the home screen. */
+    /** Leaves Fetch for the home screen, and waits until Android has stopped it: it still has its surface until then. */
     fun leave() {
         press(KeyEvent.KEYCODE_HOME)
         await("Fetch is out of sight") { !device.hasObject(By.pkg(context.packageName)) }
+        await("Fetch is stopped") { isStopped() }
+    }
+
+    private fun isStopped(): Boolean {
+        var isStopped = false
+        instrumentation.runOnMainSync {
+            val activities = ActivityLifecycleMonitorRegistry.getInstance()
+            isStopped = listOf(Stage.RESUMED, Stage.PAUSED).all { activities.getActivitiesInStage(it).isEmpty() }
+        }
+        return isStopped
     }
 
     /** Opens Fetch from its launcher icon. */
@@ -359,7 +372,7 @@ class FetchDriver(
         check(isSent) { "Android refused $event" }
     }
 
-    /** Drags a finger straight up or down, as [UiDevice.swipe] does. */
+    /** Drags a finger straight up or down, as [UiDevice.swipe] does: one step a frame. */
     private fun swipe(
         x: Float,
         from: Float,
@@ -378,12 +391,21 @@ class FetchDriver(
             event.recycle()
         }
         send(MotionEvent.ACTION_DOWN, from)
-        for (step in 1 until steps) {
-            SystemClock.sleep(SWIPE_STEP_MS)
-            send(MotionEvent.ACTION_MOVE, from + (to - from) * step / steps)
+        try {
+            for (step in 1 until steps) {
+                awaitFrame()
+                send(MotionEvent.ACTION_MOVE, from + (to - from) * step / steps)
+            }
+            awaitFrame()
+        } finally {
+            send(MotionEvent.ACTION_UP, to)
         }
-        SystemClock.sleep(SWIPE_STEP_MS)
-        send(MotionEvent.ACTION_UP, to)
+    }
+
+    private fun awaitFrame() {
+        val frame = CountDownLatch(1)
+        Handler(Looper.getMainLooper()).post { Choreographer.getInstance().postFrameCallback { frame.countDown() } }
+        check(frame.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)) { "Fetch draws no frames" }
     }
 
     fun tap(selector: BySelector) = atRest(selector).let { touch(it.centerX(), it.centerY()) }
@@ -853,9 +875,6 @@ class FetchDriver(
         const val LOOKS_AT_REST = 5
         const val PULL_STEPS = 40
         const val COLOR_TOLERANCE = 12
-
-        /** Between two events of a swipe, as in UI Automator's own. */
-        const val SWIPE_STEP_MS = 5L
 
         val injectInputEvent: Method =
             UiAutomation::class.java.getMethod(
