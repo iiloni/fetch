@@ -174,12 +174,23 @@ fun Modifier.fetchGlass(
 
 /**
  * Thick glass for menus, popovers and sheets holding text over busy content: a 32 dp blur
- * under [FetchColors.glassThickTint], legible for every text role over any page.
+ * under [FetchColors.glassThickTint], legible for every text role over any page. Without [castsShadow] it is part of
+ * something larger that has one, by [fetchGlassShadow].
  */
 fun Modifier.fetchGlassThick(
     glass: FetchGlass,
     shape: Shape,
-): Modifier = glassSurface(glass, shape, thick = true)
+    castsShadow: Boolean = true,
+): Modifier = glassSurface(glass, shape, thick = true, castsShadow)
+
+/** The shadow of [fetchGlassThick] alone, for a surface of that [shape] that only has glass on part of it. */
+fun Modifier.fetchGlassShadow(
+    glass: FetchGlass,
+    shape: Shape,
+): Modifier = softShadow(shape, glass.thickShadow)
+
+private val FetchGlass.thickShadow: SoftShadow
+    get() = SoftShadow(blur = 40.dp, color = colors.glassShadow, spread = (-12).dp, offsetY = 16.dp)
 
 /**
  * Glass in every mode shares the same craft, after Catch's glass: a soft drop shadow, a
@@ -191,11 +202,12 @@ private fun Modifier.glassSurface(
     glass: FetchGlass,
     shape: Shape,
     thick: Boolean,
+    castsShadow: Boolean = true,
 ): Modifier {
     val colors = glass.colors
     val shadow =
         if (thick) {
-            SoftShadow(blur = 40.dp, color = colors.glassShadow, spread = (-12).dp, offsetY = 16.dp)
+            glass.thickShadow
         } else {
             SoftShadow(blur = 30.dp, color = colors.glassShadow, spread = (-10).dp, offsetY = 10.dp)
         }
@@ -220,7 +232,7 @@ private fun Modifier.glassSurface(
         }
     val wash = glass.wash
     return this
-        .softShadow(shape, shadow)
+        .then(if (castsShadow) Modifier.softShadow(shape, shadow) else Modifier)
         .clip(shape)
         .then(fill)
         .then(if (wash != null) Modifier.drawBehind { drawRect(wash.value) } else Modifier)

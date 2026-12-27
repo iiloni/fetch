@@ -1,12 +1,17 @@
 package org.iloni.fetch.ui.window
 
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,8 +23,10 @@ import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.BackPreview
 
@@ -64,6 +71,22 @@ internal class EdgeWindowState(
     /** Whether the status bar's icons lie on its glass rather than on the page. */
     val isUnderStatusBar: Boolean get() = presence.targetState && shelf >= HALF
 
+    /** Its handle: how wide that is, how far from the middle of the edge, and how far a swipe has it. */
+    var handleWidth by mutableIntStateOf(0)
+    var handleShift by mutableFloatStateOf(0f)
+    val swipe = SlideAway()
+
+    /** Whether it is parked for good at the top, in sight, with no finger on its handle. */
+    private val isSettledAtTop: Boolean
+        get() = isParkedAtTop && park.out == 1f && sight == 1f && swipe.by == 0f
+
+    /** Whether the [ParkShelf] of [other], which has the say, is there for its handle too. */
+    fun isOnShelfOf(other: EdgeWindowState?): Boolean =
+        other != null && !hasShelf && other.hasShelf && isSettledAtTop && other.isSettledAtTop
+
+    /** Of two windows with handles at the top, the one whose shelf they both hang from. */
+    var hasShelf by mutableStateOf(false)
+
     /** Whether its handle hangs from the top of the screen, down to [PARK_HANDLE_DEPTH] below the status bar. */
     val isParkedAtTop: Boolean get() = edge == ScreenEdge.Top && park.parked && presence.targetState
 
@@ -77,10 +100,25 @@ internal class EdgeWindowState(
     /** Whether it is on the screen, by how far. */
     val presence = MutableTransitionState(false)
 
+    /** Whether any of it may be on the screen: it is there, or still on its way in or out. */
+    val isThere: Boolean get() = presence.currentState || presence.targetState || !presence.isIdle
+
+    /** How much of it is to be seen while it comes and goes, from 0 to 1, and how far from its place it is then. */
+    val sight: Float get() = sightOf.value
+    val slide: Offset get() = edge.toward(slideOf.value * edge.outward)
+    internal var sightOf: State<Float> = mutableFloatStateOf(0f)
+    internal var slideOf: State<Float> = mutableFloatStateOf(0f)
+
     /** Its room along the way it is parked, while no keyboard takes any of it. */
-    private var length = 0f
+    private var length by mutableFloatStateOf(0f)
     private var least = 0f
     private var most = 0f
+    private var first = 0f
+    private var breadth = 0f
+
+    /** How far it reached as the finger on it now took it to resize it, or null without one. */
+    private var held by mutableStateOf<Float?>(null)
+    private var isDragged by mutableStateOf(false)
 
     /** How far it reached as a finger took it that then parked it, for when it comes back. */
     private var before: Float? = null
@@ -106,9 +144,19 @@ internal class EdgeWindowState(
         // Rather small than larger than there is room for.
         this.most = most.coerceIn(minOf(least, length), length)
         this.least = minOf(least, this.most)
-        val size = (chosen[edge.isSide]?.let { it * length } ?: first).coerceIn(this.least, this.most)
-        rest = edgeWindowRest(edge, room, size, breadth)
+        this.first = first
+        this.breadth = breadth
+        rest = edgeWindowRest(edge, room, chosenReach(), breadth)
     }
+
+    private fun chosenReach(): Float = (chosen[edge.isSide]?.let { it * length } ?: first).coerceIn(least, most)
+
+    /**
+     * How large to lay out what is in it, in [room]: what takes long to lay out, as a page does, keeps its size
+     * while a finger resizes the window, and is only cut off or followed by its own color meanwhile.
+     */
+    fun settledSize(room: Rect): Size =
+        edgeWindowRest(edge, room, held?.takeIf { isResizing } ?: chosenReach(), breadth).size
 
     /** Makes it larger or smaller, by a [share] of the room there is. */
     fun resizeBy(share: Float) = resizeTo(reach + share * length)
@@ -135,7 +183,13 @@ internal class EdgeWindowState(
                 before = null
             }
 
+            private fun take() {
+                if (!isResizing) held = from
+                isDragged = true
+            }
+
             override fun drag(delta: Float) {
+                take()
                 wanted = (wanted - delta * edge.outward).coerceAtMost(most)
                 resizeTo(wanted)
                 val out = (least - wanted).coerceAtLeast(0f)
@@ -146,12 +200,14 @@ internal class EdgeWindowState(
             override fun release(velocity: Float) {
                 val goes = past > 0f || park.isFlungOut(velocity)
                 before = from.takeIf { goes }
+                isDragged = false
                 park.letGo(velocity, moved = goes)
             }
 
             override fun callOff() {
                 park.callOff()
                 if (wanted != from) resizeTo(from)
+                isDragged = false
             }
         }
 
@@ -159,7 +215,11 @@ internal class EdgeWindowState(
     fun onParked() {
         before?.let(::resizeTo)
         before = null
+        held = null
     }
+
+    /** Whether a finger is making it larger or smaller, or has it on its way out by that. */
+    val isResizing: Boolean get() = held != null && (isDragged || park.out > 0f)
 
     /** Parks it from where a Back gesture ([back]) has it. */
     fun parkFrom(back: BackPreview) {
@@ -214,11 +274,23 @@ internal fun rememberEdgeWindowState(
         state.presence.targetState = open && !aside
         park.lean = { if (still) 0f else back.progress * EdgeWindowState.BACK_LEAN }
     }
+    val motion = FetchTheme.motion
+    val transition = rememberTransition(state.presence, label = "edgeWindow")
+    val travel = with(LocalDensity.current) { TRAVEL.toPx() }
+    state.sightOf = transition.animateFloat({ motion.quick() }, label = "sight") { if (it) 1f else 0f }
+    state.slideOf = transition.animateFloat({ motion.sheet(1f) }, label = "slide") { if (it || still) 0f else travel }
     LaunchedEffect(state) { snapshotFlow { park.out == 1f }.collect { if (it) state.onParked() } }
     val isGone = !open && state.presence.isIdle && !state.presence.currentState
-    LaunchedEffect(state, isGone) { if (isGone) park.reset() }
+    LaunchedEffect(state, isGone) {
+        if (!isGone) return@LaunchedEffect
+        park.reset()
+        state.swipe.by = 0f
+    }
     return state
 }
+
+/** How far from its place a window comes in as it fades in, and goes. */
+private val TRAVEL = 160.dp
 
 private val ChosenSizes =
     listSaver<SnapshotStateMap<Boolean, Float>, Any>(
