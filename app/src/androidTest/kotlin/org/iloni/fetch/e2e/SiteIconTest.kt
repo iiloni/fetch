@@ -45,7 +45,7 @@ class SiteIconTest {
         fetch.open(page)
         assertGreen(awaitIcon())
         fetch.openPrivateTab()
-        fetch.goTo(page)
+        fetch.goTo(site, page)
         assertGreen(awaitIcon())
     }
 
