@@ -72,6 +72,8 @@ import kotlin.math.roundToInt
  *
  * Every page in sight ends above the keyboard while one of them has the focus, or while [finding][isFinding] in the page.
  * With one pane above the other that is the focused one alone: the lower rises over the upper ([SplitView.clear]).
+ *
+ * While nothing else has a use for the keyboard's keys, the active tab's page [takes them][takesKeys] as it comes up.
  */
 @Composable
 internal fun PageStage(
@@ -91,6 +93,8 @@ internal fun PageStage(
     back: BackPreview? = null,
     pull: SwitcherPull? = null,
     isFinding: Boolean = false,
+    takesKeys: Boolean = false,
+    focusReleases: Int = 0,
 ) {
     // The bar's own keyboard, and a sheet's, only cover the page. Find in page needs what it finds in sight.
     var hasFocus by remember { mutableStateOf(false) }
@@ -214,9 +218,16 @@ internal fun PageStage(
                                 EngineSurface(
                                     session = session,
                                     modifier =
-                                        Modifier.fillMaxSize().onSizeChanged { area = it.toSize() }.shorterBy(
-                                            covered,
-                                        ),
+                                        Modifier
+                                            .fillMaxSize()
+                                            .onSizeChanged { area = it.toSize() }
+                                            .shorterBy(covered)
+                                            .takesKeys(
+                                                takesKeys && isActive && !content.showsNewTabPage,
+                                                { keyboardHeight },
+                                                focusReleases,
+                                                onTake = session::holdKeyboard,
+                                            ),
                                     backend = backend,
                                     onPull = { isActive && onPull(it) },
                                     onPullEnd = { if (isActive) onPullEnd(it) },

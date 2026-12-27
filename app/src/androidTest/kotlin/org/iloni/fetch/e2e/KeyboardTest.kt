@@ -4,6 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
 import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.View
+import android.view.inspector.WindowInspector
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.iloni.fetch.R
@@ -11,6 +14,7 @@ import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -259,6 +263,141 @@ class KeyboardTest {
         }
     }
 
+    @Test
+    fun thePageThatComesUpTakesTheKeys() {
+        val first = tall("/first", "First")
+        val second = tall("/second", "Second")
+        fetch.open(first)
+        val one = activeTab()
+        awaitKeysScroll("the first page")
+        fetch.open(second)
+        val two = activeTab()
+        awaitKeysScroll("a link from another app")
+
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.described(R.string.menu_find))
+        fetch.type(fetch.described(R.string.find_field), "Second")
+        val found = fetch.scrollY
+        press(KeyEvent.KEYCODE_PAGE_DOWN)
+        fetch.staysTrue("Find in page keeps the keys", 1_000) { fetch.scrollY == found }
+        fetch.tap(fetch.described(R.string.find_close))
+        fetch.await("the keyboard is gone") { keyboardHeight() == 0 }
+        awaitKeysScroll("the end of Find in page")
+
+        fetch.tap(fetch.described(fetch.plural(R.plurals.bar_tab_count, 2)))
+        fetch.tap(fetch.labelled("First"))
+        fetch.awaitPage(first)
+        fetch.await("the switcher is gone") { !fetch.shows(fetch.described(R.string.tabs_done)) }
+        awaitKeysScroll("the tab switcher")
+
+        onMain { browser.closeTab(one) }
+        fetch.awaitPage(second)
+        awaitKeysScroll("the tab beside it closing")
+
+        fetch.open(first)
+        val three = activeTab()
+        moveFocus { check(browser.openPair(two, three)) }
+        assertEquals("the upper pane has the bar", two, activeTab())
+        awaitKeysScroll("a split view opening")
+        for (pane in listOf(three, two, three)) {
+            moveFocus { browser.selectTab(pane) }
+            assertEquals("the pane has the bar", pane, activeTab())
+            awaitKeysScroll("the focus moving between panes")
+        }
+    }
+
+    /** The bar's tab changes with [action], some frames ahead of the focus: a key in between is still the last page's. */
+    private fun moveFocus(action: () -> Unit) {
+        val before = focusedView()
+        onMain(action)
+        fetch.await("the focus has moved") { focusedView().let { it != null && it !== before } }
+    }
+
+    @Test
+    fun anExpandedPreviewTakesTheKeys() {
+        tall("/form", "Form")
+        fetch.open(site.page("/", "First", LINK))
+        fetch.previewLinks(site, LinkPreviewMode.AllLinks)
+        fetch.tapPage(0.5f, 0.1f)
+        fetch.awaitShown(fetch.described(R.string.peek_close))
+        fetch.tap(fetch.described(R.string.peek_new_tab))
+        fetch.awaitPage(site.url("/form"))
+        fetch.await("the preview is gone") { !fetch.shows(fetch.described(R.string.peek_close)) }
+        awaitKeysScroll("a preview")
+    }
+
+    /** A field that has the focus in its page has it still as the page comes back, which is no reason for a keyboard. */
+    @Test
+    fun aPageThatComesBackWithTheKeysStaysAsItWas() {
+        val url = page("/")
+        fetch.open(url)
+        val tab = activeTab()
+        closeKeyboard("/", typeIn("/"))
+        // Out of sight, the field could have the page scroll to it. A slow finger would select text, and take the focus.
+        fetch.wheelPage(-10)
+        fetch.await("the field is out of sight") { find(MAGENTA) == null }
+        val scrolled = scrollAtRest()
+        assertEquals("the field has the focus", "true", layout("/")["focus"])
+        fetch.open(tall("/other", "Other"))
+        val before = activeTab()
+        onMain { browser.selectTab(tab) }
+        fetch.awaitPage(url)
+        fetch.staysTrue("no keyboard comes up", 3_000) { keyboardHeight() == 0 }
+        assertEquals("the page stays where it was", scrolled, scrollAtRest())
+        press(KeyEvent.KEYCODE_A)
+        fetch.await("the field has what is typed", 10_000) { layout("/")["typed"] == "a" }
+
+        // By keyboard now, when Android has a highlight of its own for what has the focus.
+        onMain { browser.selectTab(before) }
+        fetch.await("the other page is back, with nothing drawn around it") {
+            val screen = fetch.screenshot().copy(Bitmap.Config.ARGB_8888, false)
+            (screen.height / 5..screen.height / 2 step 10).all { y ->
+                screen.getPixel(0, y) == TALL && screen.getPixel(screen.width - 1, y) == TALL
+            }
+        }
+    }
+
+    /** Page Down moves the page showing, which nobody has touched since [what] brought it up. Home brings the bar back. */
+    private fun awaitKeysScroll(what: String) {
+        val session = fetch.session
+        val from = fetch.scrollY
+        press(KeyEvent.KEYCODE_PAGE_DOWN)
+        fetch.await("after $what the page takes Page Down", 10_000) { fetch.scrollY > from }
+        assertSame(session, fetch.session)
+        press(KeyEvent.KEYCODE_MOVE_HOME)
+        fetch.await("the page is at its top again, with its bar") {
+            fetch.scrollY == 0 && fetch.shows(fetch.described(R.string.bar_menu))
+        }
+    }
+
+    /** Where the page is once it has stayed there for a second: it can go on after a finger or a keyboard has left. */
+    private fun scrollAtRest(): Int {
+        var at = fetch.scrollY
+        var since = SystemClock.uptimeMillis()
+        fetch.await("the page is at rest") {
+            if (fetch.scrollY != at) {
+                at = fetch.scrollY
+                since = SystemClock.uptimeMillis()
+            }
+            SystemClock.uptimeMillis() - since > 1_000
+        }
+        return at
+    }
+
+    /** What has the focus in Fetch's own window. */
+    private fun focusedView(): View? {
+        var focused: View? = null
+        onMain { focused = WindowInspector.getGlobalWindowViews().firstNotNullOfOrNull { it.findFocus() } }
+        return focused
+    }
+
+    private fun press(key: Int) = InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(key)
+
+    private fun tall(
+        path: String,
+        title: String,
+    ) = site.page(path, title, "<p>$title</p>", style = "body { height: 30000px; background: #1E8C50 }")
+
     /** Where the field is, once it has been there for a while: a page still being laid out or shown anew misses a tap. */
     private fun fieldAtRest(side: SplitSlot? = null): Rect {
         var field: Rect? = null
@@ -483,7 +622,7 @@ class KeyboardTest {
               'client=' + document.documentElement.clientHeight, 'inner=' + innerHeight,
               'visual=' + Math.round(visualViewport.height), 'offset=' + Math.round(visualViewport.offsetTop),
               'scroll=' + Math.round(scrollY), 'field=' + Math.round(field.getBoundingClientRect().top),
-              'focus=' + (document.activeElement === field), 'resizes=' + resizes].join(' ') });
+              'focus=' + (document.activeElement === field), 'typed=' + field.value, 'resizes=' + resizes].join(' ') });
             // Not at once: the engine ignores touches on a page that has only just appeared.
             setTimeout(() => { $scrolls document.title = '$path'; say(); setInterval(say, 200) }, 500);
             </script></body></html>
@@ -503,6 +642,7 @@ class KeyboardTest {
         const val MAGENTA = 0xFFFF00FF.toInt()
         const val CYAN = 0xFF00FFFF.toInt()
         const val GREEN = 0xFF00AA00.toInt()
+        const val TALL = 0xFF1E8C50.toInt()
 
         /** Over the top of the page as it is on screen. */
         const val LINK =

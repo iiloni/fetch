@@ -377,8 +377,12 @@ fun BrowserScreen(
         onDispose { left?.clearSelection() }
     }
 
+    // The page takes the focus back from there, if it is what is in front.
+    var focusReleases by remember { mutableIntStateOf(0) }
+
     fun releaseKeyboard() {
         focusManager.clearFocusQuietly(keyboard)
+        focusReleases++
         // No soft keyboard came up for the bar (a hardware keyboard): the next one is the page's.
         if (!imeVisible) imeFromBar = false
     }
@@ -1192,6 +1196,11 @@ fun BrowserScreen(
                     back = pageCue,
                     pull = switcherPull,
                     isFinding = finding,
+                    // Dialogs have a window of their own, which has the keys whatever has the focus in this one.
+                    takesKeys =
+                        !editing && !finding && !menuOpen && !selectionMenuOpen && !switcherShows && !sheetOpen &&
+                            !covered && !devConsole.hasFocus && linkMenu == null && peek == null,
+                    focusReleases = focusReleases,
                 )
             }
             // It slides with its page. The page a swipe brings in has its own, which fades in over
