@@ -369,23 +369,29 @@ class EdgeWindowTest {
     }
 
     @Test
-    fun theStatusBarsGlassComesAndGoesUnderTheFingerWithoutAJump() {
+    fun theStatusBarsGlassFadesInAndOutWithTheWindowsWholeWay() {
         show(ScreenEdge.Top)
         giveTheWindowAStatusBar()
         val shares = mutableListOf(state.shelf)
         compose.onNodeWithTag(HEADER).performTouchInput { down(center) }
         repeat(80) {
-            compose.onNodeWithTag(HEADER).performTouchInput { moveBy(Offset(0f, -1.dp.toPx())) }
+            compose.onNodeWithTag(HEADER).performTouchInput { moveBy(Offset(0f, -5.dp.toPx())) }
+            val way = compose.runOnIdle { -state.park.offset.y / state.rest.height }
             shares += compose.runOnIdle { state.shelf }
+            assertEquals("with the window", way.coerceAtMost(1f), shares.last(), 0.001f)
+            if (shares.last() in 0.1f..0.9f) {
+                assertEquals("all of the bar's height at once", STATUS_BAR, shelf.bounds().bottom, 1f)
+            }
         }
+        assertTrue("$shares", shares.count { it in 0.1f..0.9f } > 30)
         assertEquals("none before it moves", 0f, shares.first(), 0f)
         assertEquals("all of it as the window is up there", 1f, shares.last(), 0f)
         assertTrue("$shares", shares.zipWithNext().all { (a, b) -> b >= a && b - a < 0.05f })
         compose.waitForIdle()
         assertTrue(state.isUnderStatusBar)
-        assertEquals("not down with the handle yet", STATUS_BAR, shelf.bounds().bottom, 1f)
+        assertEquals("of one piece with the handle", STATUS_BAR + 32f, shelf.bounds().bottom, 1f)
         compose.onNodeWithTag(HEADER).performTouchInput {
-            repeat(80) { moveBy(Offset(0f, 1.dp.toPx())) }
+            repeat(80) { moveBy(Offset(0f, 5.dp.toPx())) }
         }
         compose.waitForIdle()
         shelf.assertDoesNotExist()

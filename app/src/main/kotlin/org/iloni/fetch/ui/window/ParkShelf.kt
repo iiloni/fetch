@@ -3,7 +3,9 @@ package org.iloni.fetch.ui.window
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -25,7 +27,7 @@ import kotlin.math.roundToInt
 
 /**
  * The window's own glass across the whole status bar, whose icons lie on it, while the window of [state] is parked at the
- * top. It comes down as the window goes up there ([EdgeWindowState.shelf]). Once the [ParkHandle] reaches it, the two are
+ * top. It fades in as the window goes up there ([EdgeWindowState.shelf]). Once the [ParkHandle] reaches it, the two are
  * one piece ([isShelfJoined]), which this draws: two glasses would show a seam. The handle of the window [beside] this one,
  * parked there too, is of the same piece ([EdgeWindowState.isOnShelfOf]).
  */
@@ -38,15 +40,15 @@ internal fun ParkShelf(
     beside: EdgeWindowState? = null,
 ) {
     val sight by animateFloatAsState(if (shown) 1f else 0f, FetchTheme.motion.quick(), label = "parkShelf")
-    val share = state.shelf
-    if (share == 0f || statusBar == 0f) return
+    val isThere by remember(state) { derivedStateOf { state.shelf > 0f } }
+    if (!isThere || statusBar == 0f) return
     val density = LocalDensity.current
     val radius = FetchTheme.shapes.radii.card
     val shape =
         with(density) {
             val bleed = SHELF_BLEED.toPx()
             ShelfShape(
-                strip = bleed + statusBar * share,
+                strip = bleed + statusBar,
                 handles =
                     listOfNotNull(state, beside).filter { it.isShelfJoined(statusBar, density) }.map {
                         val reach = it.park.reach
@@ -73,7 +75,7 @@ internal fun ParkShelf(
                         Constraints.fixed(constraints.maxWidth + bleed * 2, shape.height.roundToInt()),
                     )
                 layout(constraints.maxWidth, (glass.height - bleed).coerceAtLeast(0)) { glass.place(-bleed, -bleed) }
-            }.fetchGlassFade { sight * state.swipe.alpha(density) }
+            }.fetchGlassFade { sight * state.shelf * state.swipe.alpha(density) }
             .fetchGlassThick(FetchTheme.glass, shape)
             .testTag(PARK_SHELF_TAG),
     )
@@ -84,8 +86,7 @@ internal fun EdgeWindowState.isShelfJoined(
     statusBar: Float,
     density: Density,
 ): Boolean =
-    shelf > 0f && statusBar > 0f &&
-        park.reach - with(density) { EdgePark.EDGE_FADE.toPx() } <= statusBar * shelf
+    shelf == 1f && statusBar > 0f && park.reach - with(density) { EdgePark.EDGE_FADE.toPx() } <= statusBar
 
 /** A handle hanging down to [foot], [middle] away from that of the screen, with [hollow] corners where it meets the strip. */
 private data class ShelfHandle(

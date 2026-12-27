@@ -27,7 +27,7 @@ In `ui/devconsole`, over the frame in `ui/window`:
 - `parksWhenPushed` on the panel lets a swipe from anywhere in it push the window out, whichever tab is showing. A list needs nothing for that: what it cannot scroll reaches the
   window by nested scroll (`PushedOnNode`), if it could not from the finger's first move on. Text that is being selected and rows with `keepsSidewaysDrags` keep their drags.
 - `ParkHandle` rides on the window's inner edge, at the top as at the sides, and goes on under whatever the system has there.
-- `ParkShelf` is the window's glass over the whole status bar, for one parked at the top. How much of it is down follows the window (`EdgeWindowState.shelf`). Once the handle reaches it
+- `ParkShelf` is the window's glass over the whole status bar, for one parked at the top. It fades in and out with the window's whole way over the edge (`EdgeWindowState.shelf`). Once the handle reaches it
   (`isShelfJoined`) it draws both as one shape, and the handle has no glass of its own. While `isUnderStatusBar`, `BrowserScreen` has the bar's icons suit the theme rather than the page, and
   while `isParkedAtTop` the sign of pulling to refresh comes out below the handle.
 

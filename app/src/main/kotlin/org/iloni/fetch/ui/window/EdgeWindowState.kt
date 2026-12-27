@@ -57,16 +57,16 @@ internal class EdgeWindowState(
         internal set
 
     /**
-     * How much of its glass over the status bar has come down there, from 0 to 1 ([ParkShelf]): it does while the window's top
-     * goes up over the bar, so that the icons have the one or the other under them.
+     * How much there is of its glass over the status bar, from 0 to 1 ([ParkShelf]): it fades in and out with the window's
+     * whole way over the edge, and is all there as the handle, at the window's foot, comes up to it.
      */
     val shelf: Float
         get() =
             when {
                 edge.isSide -> 0f
                 park.drawnOut == 1f -> 1f
-                rest.top <= 0f -> 0f
-                else -> (-park.offset.y / rest.top).coerceIn(0f, 1f)
+                rest.isEmpty -> 0f
+                else -> (-park.offset.y / rest.height).coerceIn(0f, 1f)
             }
 
     /** The same, as much of it as is to be seen while the window comes and goes. */
