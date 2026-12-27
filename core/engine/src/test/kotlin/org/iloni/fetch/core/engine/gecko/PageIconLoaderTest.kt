@@ -33,8 +33,8 @@ class PageIconLoaderTest {
     private val answers = mutableMapOf<String, IconResponse>()
     private val requests = mutableListOf<Pair<String, Boolean>>()
 
-    /** What the engine is given to draw, and what it answers with. */
-    private val drawn = mutableListOf<Pair<String, Boolean>>()
+    /** What is given to be drawn, and what comes of it. */
+    private val drawn = mutableListOf<String>()
     private var drawing: ByteArray? = null
 
     private fun choices(vararg urls: String) = urls.map { IconChoice(it) }
@@ -45,8 +45,8 @@ class PageIconLoaderTest {
                 requests += url to isPrivate
                 answers[url]
             },
-            svgDrawer = { svg, isPrivate ->
-                drawn += svg.decodeToString() to isPrivate
+            svgDrawer = { svg ->
+                drawn += svg.decodeToString()
                 drawing
             },
             worker = StandardTestDispatcher(testScheduler),
@@ -157,9 +157,9 @@ class PageIconLoaderTest {
             drawing = png(96)
             val choices = iconChoices(PAGE, listOf(DeclaredIcon("https://example.com/icon.svg")))
             assertEquals(96, loader().load(PAGE, choices, isPrivate = true)?.width)
-            assertEquals(listOf("<svg/>" to true), drawn)
+            assertEquals(listOf("<svg/>"), drawn)
             drawing = null
-            assertNull("one the engine cannot draw", loader().load(PAGE, choices, isPrivate = true))
+            assertNull("one that cannot be drawn", loader().load(PAGE, choices, isPrivate = true))
             drawing = png(96, color = Color.TRANSPARENT)
             assertNull("one that shows nothing", loader().load(PAGE, choices, isPrivate = true))
         }

@@ -15,7 +15,7 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 
-/** Icons that are only an SVG, which the real engine draws, and files made to do harm there. */
+/** Icons that are only an SVG, drawn in a process of their own, and files made to do harm there. */
 @RunWith(AndroidJUnit4::class)
 class SiteIconTest {
     private val site = FixtureSite()
@@ -60,20 +60,37 @@ class SiteIconTest {
     }
 
     @Test
-    fun aFileThatNeverFinishesIsGivenUpWithItsProcessAndHoldsUpNoPage() {
+    fun aFileThatNeverFinishesEndsWithItsProcessAndHoldsUpNoPage() {
         val layers = (1..12).joinToString("") { "<g id='g$it'>${"<use href='#g${it - 1}'/>".repeat(10)}</g>" }
         val endless = svg("<defs><g id='g0'><rect width='1' height='1'/></g>$layers</defs><use href='#g12'/>")
         site.serve("/tick") { FixtureSite.Response(body = ByteArray(0)) }
         fetch.open(iconPage("/endless", endless, "<script>setInterval(() => fetch('/tick'), 250)</script>"))
-        fetch.await("a process is busy drawing", timeoutMs = 30_000) { busiest() > BUSY_SHARE }
-
         val ticks = site.requestsFor("/tick").size
+        var share = 0f
+        fetch.await("its process is busy drawing") {
+            share = maxOf(share, drawing().maxOfOrNull { it.share } ?: 0f)
+            share > BUSY_SHARE
+        }
         fetch.await("the page goes on meanwhile", timeoutMs = 5_000) { site.requestsFor("/tick").size > ticks + 4 }
-        // The next icon waits for its turn, which comes once the file before is given up.
+        // Fetch gives it five seconds, and Android a moment to end the process.
+        fetch.await("its process is gone", timeoutMs = 12_000) { drawing().isEmpty() }
+        assertNull(fetch.session?.favicon?.value)
         fetch.open(iconPage("/next", svg(GREEN_UNLESS_DARK)))
         assertGreen(awaitIcon())
-        // Gecko gives a process some time to end by itself first.
-        fetch.await("no process is busy with it any more", timeoutMs = 90_000) { busiest() < BUSY_SHARE }
+        fetch.await("nor is one left of a file that was drawn", timeoutMs = 5_000) { drawing().isEmpty() }
+    }
+
+    @Test
+    fun aFileThatTakesAllMemoryEndsWithItsProcessAndTheNextOneIsDrawn() {
+        // Each reference is a new element of its own in memory: about ten to the ninth of them.
+        val entities = (1..9).joinToString("") { "<!ENTITY a$it '${"&a${it - 1};".repeat(10)}'>" }
+        val growing = "<!DOCTYPE svg [<!ENTITY a0 '<g/>'>$entities]>" + svg("&a9;")
+        fetch.open(iconPage("/growing", growing))
+        fetch.await("its process is there") { drawing().isNotEmpty() }
+        fetch.await("its process is gone", timeoutMs = 15_000) { drawing().isEmpty() }
+        assertNull(fetch.session?.favicon?.value)
+        fetch.open(iconPage("/next", svg(GREEN_UNLESS_DARK)))
+        assertGreen(awaitIcon())
     }
 
     @Test
@@ -122,24 +139,26 @@ class SiteIconTest {
     private fun assertGreen(icon: Bitmap) {
         assertEquals(96, icon.width)
         val color = icon.getPixel(icon.width / 2, icon.height / 2)
-        // Private tabs' canvases are read back with a little noise.
-        val isGreen = Color.red(color) < 8 && Color.green(color) in 162..178 && Color.blue(color) < 8
-        assertTrue("#%08X".format(color), isGreen)
+        assertEquals("#%08X".format(color), Color.rgb(0, 0xAA, 0), color)
     }
 
-    /** The share of a processor that the busiest of the engine's page processes has now. */
-    private fun busiest(): Float {
-        val shares =
+    private class Drawing(
+        val share: Float,
+        val memory: String,
+    )
+
+    /** The processes that draw icons now, each with its share of a processor and its memory. */
+    private fun drawing(): List<Drawing> {
+        val processes =
             fetch
-                .shell("top -b -q -n 2 -d 1 -o PID,%CPU,NAME")
+                .shell("top -b -q -n 2 -d 0.5 -o PID,%CPU,RES,NAME")
                 .lines()
                 .map { it.trim().split(Regex("\\s+")) }
-                .filter { it.size >= 3 && ":sandboxed_tab" in it.last() }
-                // The first round is of each process's whole life, the second of the last second.
-                .associate { it[0] to it[1].toFloat() }
-        Log.i(TAG, "busy: $shares")
-        check(shares.isNotEmpty()) { "top names no page process" }
-        return shares.values.max()
+                .filter { it.size >= 4 && ":svgicons" in it.last() }
+                // The first round is of each process's whole life, the second of the last moment.
+                .associate { it[0] to Drawing(it[1].toFloat(), it[2]) }
+        Log.i(TAG, "drawing: ${processes.map { (pid, it) -> "$pid ${it.share}% ${it.memory}" }}")
+        return processes.values.toList()
     }
 
     private companion object {

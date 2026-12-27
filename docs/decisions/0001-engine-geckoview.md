@@ -81,25 +81,24 @@ public page cannot name a local-network address, or a name under a suffix kept f
 networks (`.lan`, `.internal`); any other name that resolves to one is not caught.
 These requests do not pass through uBlock Origin or Tracking Protection.
 
-**An icon that is only an SVG is drawn by the engine.** Android cannot decode SVG, so one is used
-only when no other icon of the site works, `/favicon.ico` included. The file comes from any website.
-`:core:engine` fetches it as it does every icon, then opens a `GeckoSession` that nobody sees, private for
-a private tab, with a page of its own that holds the file as a `data:` image, draws it on a canvas of the
-size Fetch shows and tells the PNG in an alert. As an image, an SVG runs no scripts and loads nothing, and
-Gecko draws it in a content process, not in Fetch's. The session closes with the answer, or after five
-seconds without one, and icons are drawn one at a time. Closing it does not stop a file made to take forever
-(a few levels of `<use>` are enough), and Gecko never ends the last process that pages without a site share: it
-went on at full speed for as long as it was watched. So the session has a `contextId` of its own, which gives it a
-process that no tab is in and that Gecko ends after the session, by force if need be. What was weighed against it (December 2026):
+**An icon that is only an SVG is drawn in a process of its own.** Android cannot decode SVG, so one is used
+only when no other icon of the site works, `/favicon.ico` included. The file comes from any website, and a few
+hundred bytes can be made to take forever or all memory (a few levels of `<use>` are enough). No thread that draws
+one can be stopped, only its process. So `:core:engine` fetches the file as it does every icon and hands it to
+`SvgIconService`, which draws it with AndroidSVG, at the size Fetch shows. Android isolates that process
+(`isolatedProcess`): it has no permissions, no network and none of Fetch's files. It ends with the drawing, or after five
+seconds without one, and icons are drawn one at a time.
 
-- AndroidSVG, which has no release since 1.4 of 2019, would parse these files inside Fetch's own process. Its parser
-  expands entities unless told not to, and its renderer has no limit on nesting or on how often `<use>` repeats
-  a part, so a file of a few kilobytes can keep a thread busy for good, which nothing can end from outside.
+AndroidSVG has had no release since 1.4 of 2019, so nobody fixes what a bad file does to it. That rules it out for Fetch's
+own process, and matters little in one that ends anyway. `SvgIconService` rewrites three things that real icons have and that it
+gets wrong. Of 53 real icons, it then drew 51 as a browser does. The other two lost soft shading, as it has no filters. What was weighed against it (December 2026):
+
+- The engine, in a `GeckoSession` nobody sees, draws every file right. But closing the session does not stop a file made to
+  take forever: on Android, Gecko does not end the process of a closed page by force, and GeckoView has no call for it. It went
+  on at full speed for as long as it was watched.
 - A background page in the `favicons` extension could draw as well, but Gecko runs all extensions in one process:
   the same file would hold up uBlock Origin there, and with it every page.
-
-Icons stand on a light plate in either theme, and a canvas draws an SVG in the app's theme, where some turn
-white. So the file is framed in an `<img>` with `color-scheme: light`.
+- A hidden WebView has a call that ends its process, but is a second engine to load, of whatever version the device has.
 
 **A held image's picture is fetched again.** GeckoView names the image a user holds (`ContextElement`) but
 gives out neither the decoded picture nor its bytes, so `:core:engine` fetches it with `GeckoWebExecutor`,

@@ -49,7 +49,7 @@ internal class PageIconLoader(
     ): Bitmap? =
         choices.firstNotNullOfOrNull { choice ->
             val file = withTimeoutOrNull(TIMEOUT_MS) { bytesOf(choice.url, pageUrl, isPrivate) }
-            val image = if (file != null && choice.isSvg) svgDrawer.draw(file, isPrivate) else file
+            val image = if (file != null && choice.isSvg) svgDrawer.draw(file) else file
             if (image == null) null else withContext(worker) { decodeIcon(image) }
         }
 

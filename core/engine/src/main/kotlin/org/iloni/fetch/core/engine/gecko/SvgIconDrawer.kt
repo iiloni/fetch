@@ -1,145 +1,125 @@
 package org.iloni.fetch.core.engine.gecko
 
-import android.util.Base64
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.Binder
+import android.os.IBinder
+import android.os.Parcel
+import android.os.RemoteException
+import android.os.SharedMemory
+import android.system.ErrnoException
+import android.system.OsConstants
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import org.iloni.fetch.core.engine.EngineFavicon
-import org.mozilla.geckoview.GeckoResult
-import org.mozilla.geckoview.GeckoRuntime
-import org.mozilla.geckoview.GeckoSession
-import org.mozilla.geckoview.GeckoSessionSettings
 
 internal fun interface SvgIconDrawer {
-    /** [svg], from any website, as the bytes of a PNG, or null when nothing came of it. Called on the main thread. */
-    suspend fun draw(
-        svg: ByteArray,
-        isPrivate: Boolean,
-    ): ByteArray?
+    /** [svg], from any website, as the bytes of a PNG, or null when nothing came of it. */
+    suspend fun draw(svg: ByteArray): ByteArray?
 }
 
 /**
- * Has Gecko draw an SVG, in a page of Fetch's own that nobody sees ([svgIconPage]) and that is closed as soon
- * as it has answered, or after [TIMEOUT_MS] without an answer. The file is only ever an image there, for which
- * Gecko runs no scripts and loads nothing. It is drawn in a content process, never in Fetch's own nor in the one
- * all extensions share, where a file that takes forever would hold up uBlock Origin and with it every page.
- * [CONTEXT] makes that process one no tab is in, and has Gecko end it once the session is closed, by force if the
- * file still keeps it busy. The process other pages without a site share is kept, and would go on drawing for good.
+ * Has an SVG drawn in a process of its own ([SvgIconService]), which ends with the drawing, or after
+ * [TIMEOUT_MS] without one. A small file can be made to take forever, or all the memory there is, and nothing
+ * can stop a thread that draws one: only its process can be ended.
  *
  * One at a time, so that pages full of such files cannot start many processes.
  */
-internal class GeckoSvgIconDrawer(
-    private val runtime: GeckoRuntime,
-    private val worker: CoroutineDispatcher = Dispatchers.Default,
+internal class IsolatedSvgIconDrawer(
+    private val context: Context,
+    private val worker: CoroutineDispatcher = Dispatchers.IO,
 ) : SvgIconDrawer {
     private val turn = Mutex()
+    private var drawings = 0L
 
-    override suspend fun draw(
-        svg: ByteArray,
-        isPrivate: Boolean,
-    ): ByteArray? =
+    override suspend fun draw(svg: ByteArray): ByteArray? =
         turn.withLock {
-            val page = withContext(worker) { svgIconPage(svg).toByteArray() }
-            val answer = withTimeoutOrNull(TIMEOUT_MS) { answerOf(page, isPrivate) }
-            if (answer == null) null else withContext(worker) { drawnIcon(answer) }
+            if (svg.isEmpty()) null else withTimeoutOrNull(TIMEOUT_MS) { answerFor(svg) }
         }
 
-    private suspend fun answerOf(
-        page: ByteArray,
-        isPrivate: Boolean,
-    ): String? {
-        val answer = CompletableDeferred<String?>()
-        val session =
-            GeckoSession(
-                GeckoSessionSettings
-                    .Builder()
-                    .usePrivateMode(isPrivate)
-                    .contextId(CONTEXT)
-                    .build(),
-            )
-        session.promptDelegate =
-            object : GeckoSession.PromptDelegate {
-                override fun onAlertPrompt(
-                    session: GeckoSession,
-                    prompt: GeckoSession.PromptDelegate.AlertPrompt,
-                ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
-                    answer.complete(prompt.message)
-                    return GeckoResult.fromValue(prompt.dismiss())
+    private suspend fun answerFor(svg: ByteArray): ByteArray? {
+        val answer = CompletableDeferred<ByteArray?>()
+        val connection =
+            object : ServiceConnection {
+                override fun onServiceConnected(
+                    name: ComponentName,
+                    service: IBinder,
+                ) {
+                    if (!service.request(svg, SvgIconAnswer(answer))) answer.complete(null)
                 }
-            }
-        session.contentDelegate =
-            object : GeckoSession.ContentDelegate {
-                override fun onCrash(session: GeckoSession) {
+
+                // It crashed or was killed for its memory. Android would start it again for as long as it is bound.
+                override fun onServiceDisconnected(name: ComponentName) {
                     answer.complete(null)
                 }
 
-                override fun onKill(session: GeckoSession) {
+                override fun onBindingDied(name: ComponentName) {
                     answer.complete(null)
                 }
             }
+        // A new name each time is a new process each time: the one before may still be ending.
+        val name = "icon${drawings++}"
+        val intent = Intent(context, SvgIconService::class.java)
         try {
-            session.open(runtime)
-            // As bytes, which go in base64: an address of plain text loses its line breaks.
-            session.load(GeckoSession.Loader().data(page, "text/html"))
-            return answer.await()
+            val isBound =
+                context.bindIsolatedService(intent, Context.BIND_AUTO_CREATE, name, worker.asExecutor(), connection)
+            return if (isBound) answer.await() else null
         } finally {
-            session.close()
+            // Nothing else holds the service, so this ends its process.
+            context.unbindService(connection)
+        }
+    }
+
+    /** False when the process is gone already, or there is no memory to hand it [svg] in. */
+    private fun IBinder.request(
+        svg: ByteArray,
+        answer: IBinder,
+    ): Boolean {
+        val request = Parcel.obtain()
+        return try {
+            // Shared, as a file may be larger than what one call to another process can carry.
+            SharedMemory.create("svg-icon", svg.size).use { file ->
+                val content = file.mapReadWrite()
+                content.put(svg)
+                SharedMemory.unmap(content)
+                file.setProtect(OsConstants.PROT_READ)
+                request.writeStrongBinder(answer)
+                file.writeToParcel(request, 0)
+                transact(SvgIconService.DRAW, request, null, IBinder.FLAG_ONEWAY)
+            }
+        } catch (_: RemoteException) {
+            false
+        } catch (_: ErrnoException) {
+            false
+        } finally {
+            request.recycle()
         }
     }
 
     private companion object {
-        const val CONTEXT = "svg-icons"
-
         /** Most of it is for a slow device to start a process: drawing an icon takes milliseconds. */
         const val TIMEOUT_MS = 5_000L
     }
 }
 
-/**
- * The page that draws [svg] at the size Fetch shows, whatever size the file says it has, and tells the PNG in an
- * alert, the one way a page has to hand its app some text. The file is in it as base64, so nothing in it can end
- * the string it is in, and the page's policy allows nothing but inline images.
- *
- * The file is drawn inside an SVG of Fetch's own: icons stand on a light plate in either theme, and only an
- * `<img>` with a `color-scheme` keeps one that turns white in a dark theme as it is in a light one. A canvas
- * draws an image by itself in the theme of the app.
- */
-internal fun svgIconPage(svg: ByteArray): String {
-    val size = EngineFavicon.MAX_SIZE_PX
-    val policy = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
-    return """
-        <!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="$policy">
-        <script>
-        const file = "data:image/svg+xml;base64,${Base64.encodeToString(svg, Base64.NO_WRAP)}";
-        const framed = `<svg xmlns="http://www.w3.org/2000/svg" width="$size" height="$size">
-          <foreignObject width="$size" height="$size"><img xmlns="http://www.w3.org/1999/xhtml" src="${'$'}{file}" alt=""
-            style="display: block; width: ${size}px; height: ${size}px; object-fit: contain; color-scheme: light"/>
-          </foreignObject></svg>`;
-        const load = address => new Promise((resolve, reject) => {
-          const image = new Image();
-          image.onload = () => resolve(image);
-          image.onerror = reject;
-          image.src = address;
-        });
-        // The file by itself first, as the frame loads whether or not what is in it does.
-        load(file).then(() => load("data:image/svg+xml," + encodeURIComponent(framed))).then(image => {
-          const canvas = document.createElement("canvas");
-          canvas.width = canvas.height = $size;
-          canvas.getContext("2d").drawImage(image, 0, 0);
-          alert(canvas.toDataURL("image/png"));
-        }).catch(() => alert(""));
-        </script>
-        """.trimIndent()
+/** Where the process tells what it drew: a few bytes that are decoded with the same care as any site's icon. */
+private class SvgIconAnswer(
+    private val answer: CompletableDeferred<ByteArray?>,
+) : Binder() {
+    override fun onTransact(
+        code: Int,
+        data: Parcel,
+        reply: Parcel?,
+        flags: Int,
+    ): Boolean {
+        if (code != SvgIconService.DRAWN) return super.onTransact(code, data, reply, flags)
+        answer.complete(data.createByteArray())
+        return true
+    }
 }
-
-/** The PNG in what the page answered. It comes from the process that read the file, so it is checked again. */
-internal fun drawnIcon(answer: String): ByteArray? =
-    answer
-        .takeIf { it.startsWith("data:image/png;base64,") && it.length <= MAX_ANSWER_LENGTH }
-        ?.let(::dataUriBytes)
-
-private const val MAX_ANSWER_LENGTH = 256 * 1_024
