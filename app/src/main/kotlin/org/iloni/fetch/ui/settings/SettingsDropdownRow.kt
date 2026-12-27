@@ -197,10 +197,12 @@ private fun <T> DropdownOptions(
 /**
  * Below the chosen option with their ends in line, or above it where only that has the room; in a
  * window too short for either, over the row on the roomier side, but never outside the window. The options have [margin] around them for their shadow, which takes no part in placing them.
+ * [centered], they have their middle in line instead, as far as the window allows.
  */
 internal class DropdownPosition(
     private val margin: Int,
     private val gap: Int,
+    private val centered: Boolean = false,
 ) : PopupPositionProvider {
     var above by mutableStateOf(false)
         private set
@@ -214,8 +216,30 @@ internal class DropdownPosition(
         popupContentSize: IntSize,
     ): IntOffset {
         val ltr = layoutDirection == LayoutDirection.Ltr
-        originX = if (ltr) 1f else 0f
-        val x = if (ltr) anchorBounds.right - popupContentSize.width + margin else anchorBounds.left - margin
+        val x =
+            when {
+                centered -> {
+                    val width = (popupContentSize.width - margin * 2).coerceAtLeast(1)
+                    val left =
+                        (anchorBounds.center.x - width / 2).coerceIn(
+                            0,
+                            (windowSize.width - width).coerceAtLeast(0),
+                        )
+                    // Out of the middle of what it is for, wherever that is over it.
+                    originX = ((anchorBounds.center.x - left).toFloat() / width).coerceIn(0f, 1f)
+                    left - margin
+                }
+
+                ltr -> {
+                    originX = 1f
+                    anchorBounds.right - popupContentSize.width + margin
+                }
+
+                else -> {
+                    originX = 0f
+                    anchorBounds.left - margin
+                }
+            }
         val height = popupContentSize.height - margin * 2
         val fitsBelow = anchorBounds.bottom + gap + height <= windowSize.height
         above = !fitsBelow && anchorBounds.top > windowSize.height - anchorBounds.bottom

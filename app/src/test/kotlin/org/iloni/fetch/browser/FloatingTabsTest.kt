@@ -504,6 +504,31 @@ class FloatingTabsTest {
         }
 
     @Test
+    fun aPinnedOneGoesOnFloatingAndFillsTheScreenWhenCloseAllLeavesNothingUnderIt() =
+        runTest {
+            start()
+            val (one, _) = open("one")
+            val (two, _) = open("two")
+            val (three, _) = open("three")
+            float(three)
+
+            fun closeAll() = controller.closeTabs(state.normalTabs.closedByCloseAll(isPrivate = false).map { it.id })
+            assertTrue(controller.pinTabs(listOf(three, two)))
+            assertEquals("still in its window", three, state.floating?.tabId)
+            closeAll()
+            assertEquals(listOf(two, three), state.normalTabs.map { it.id })
+            assertEquals("over the other pinned one", two, state.stageTabId)
+            assertEquals(three, state.floating?.tabId)
+
+            controller.unpinTabs(listOf(two))
+            closeAll()
+            assertEquals(listOf(three), state.normalTabs.map { it.id })
+            assertEquals(three, state.stageTabId)
+            assertNull(state.floating)
+            assertNull(state.find(one))
+        }
+
+    @Test
     fun allClosedTogetherLeaveANewTab() =
         runTest {
             start()

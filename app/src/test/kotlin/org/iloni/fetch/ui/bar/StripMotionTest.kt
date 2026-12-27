@@ -20,6 +20,14 @@ class StripMotionTest {
         isActive: Boolean = false,
     ) = SizedEntry(StripEntry.Chip(TabStripItem(id, title, isActive, group = group)), extent)
 
+    private fun pinned(
+        id: String,
+        inSplit: Boolean = false,
+    ) = SizedEntry(
+        StripEntry.Chip(TabStripItem(id, id, false, inSplit = inSplit, isPinned = true, asIcon = true)),
+        if (inSplit) 94 else 58,
+    )
+
     private fun label(extent: Int) = SizedEntry(StripEntry.Label(group), extent)
 
     private fun StripMove.to(fraction: Float) = apply { runBlocking { progress.snapTo(fraction) } }
@@ -72,6 +80,44 @@ class StripMotionTest {
         val back = next.toward(listOf(chip("b", 110), chip("a", 110), chip("new", 110, isActive = true)))
         assertEquals(back.keys.distinct(), back.keys)
         assertEquals(listOf("b", "a", "new"), back.landed.keys)
+    }
+
+    @Test
+    fun aTabPinnedInTheBackgroundClosesUpWhereItStoodAndGrowsAmongThePinnedOnes() {
+        val open =
+            StripMove.at(
+                listOf(pinned("p"), chip("a", 110, isActive = true), chip("b", 110), chip("c", 110)),
+                gapPx = 10,
+            )
+        val both = open.toward(listOf(pinned("p"), pinned("b"), pinned("c"), chip("a", 220, isActive = true)))
+        assertEquals(listOf("p", "b", "c", "a", "trace:b", "trace:c"), both.keys)
+        assertEquals("nothing jumps", listOf(58, 0, 0, 110, 110, 110), both.layout.extents)
+
+        // The first of the others only shrinks where it stands, though another goes past it.
+        val some = open.toward(listOf(pinned("p"), pinned("a"), pinned("c"), chip("b", 220)))
+        assertEquals(listOf("p", "a", "c", "b", "trace:c"), some.keys)
+        assertEquals(listOf(58, 110, 0, 110, 110), some.layout.extents)
+    }
+
+    @Test
+    fun aTabPinnedAgainMidwayStillGrowsWhereItGoes() {
+        val open = StripMove.at(listOf(pinned("p"), pinned("q"), chip("a", 110, isActive = true)), gapPx = 10)
+        val unpinned = open.toward(listOf(pinned("q"), chip("p", 110), chip("a", 110, isActive = true))).to(0.5f)
+        val again = unpinned.toward(listOf(pinned("q"), pinned("r"), pinned("p"), chip("a", 110, isActive = true)))
+        assertEquals("only what it is now counts", listOf("q", "r", "p", "a"), again.landed.keys)
+        val back = unpinned.toward(listOf(pinned("p"), pinned("q"), chip("a", 110, isActive = true)))
+        assertTrue("trace:p" in back.keys)
+        assertEquals(back.keys.distinct(), back.keys)
+    }
+
+    @Test
+    fun aChipThatComesDownToItsIconTakesTheOthersAlong() {
+        val open = StripMove.at(listOf(chip("a", 110), chip("b", 110)), gapPx = 10)
+        val move = open.toward(listOf(pinned("a"), chip("b", 162)))
+        assertEquals(listOf(110, 110), move.layout.extents)
+        assertEquals(listOf(84, 136), move.to(0.5f).layout.extents)
+        val split = move.landed.toward(listOf(pinned("a", inSplit = true), chip("b", 126)))
+        assertFalse("nor does the way out of split view push them aside at once", split.hasLanded)
     }
 
     @Test

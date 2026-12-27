@@ -114,6 +114,20 @@ class SwitcherPlanTest {
         assertEquals(emptyList<String>(), plan.tabsAt(group.left + 1f, card.center.y.toFloat()))
     }
 
+    @Test
+    fun pinnedTabsFollowTheOthersWithoutAGap() {
+        val tabs =
+            listOf("p", "q").map { TabCard(it, it, "", isActive = it == "q", isPinned = true) } +
+                listOf("a", "b", "c").map { TabCard(it, it, "", isActive = false) }
+        val ordered = tabs.inGridOrder()
+        assertEquals("abcpq", ordered.joinToString("") { it.id })
+        val plan = switcherPlan(switcherEntries(ordered, emptyList(), shown = emptySet()), METRICS)
+        assertEquals("laid out as any five tabs", plan("a b c p q", columns = 2).bounds(), plan.bounds())
+        assertEquals("beside the last of them", plan.of("c").top, plan.of("p").top)
+    }
+
+    private fun SwitcherPlan.bounds() = places.associate { it.key to it.bounds }
+
     private fun plan(
         tabs: String,
         columns: Int,

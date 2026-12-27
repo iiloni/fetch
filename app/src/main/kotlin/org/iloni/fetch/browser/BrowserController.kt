@@ -560,7 +560,7 @@ class BrowserController(
             live[tab.id] = it
             it.session.setShelved(false)
         }
-        val blank = closed.replacement?.let(mutableTabs.value::find)?.takeIf(::isUnused)
+        val blank = closed.replacement?.let(mutableTabs.value::find)?.takeIf { isUnused(it) && !it.isPinned }
         captureLeaving {
             mutableTabs.update { state ->
                 val place = closed.place.copy(wasActive = closed.place.wasActive || show)
@@ -692,6 +692,18 @@ class BrowserController(
     /** Folds the group [groupId] away, or unfolds it. */
     fun toggleGroup(groupId: String): Boolean =
         regroup(mutableTabs.value.changingGroup(groupId) { it.copy(isCollapsed = !it.isCollapsed) })
+
+    /** Pins the tabs with [ids], all of one set, after those pinned already (ADR 0009). They leave their groups. */
+    fun pinTabs(ids: Collection<String>): Boolean = regroup(mutableTabs.value.pinning(ids.toSet()))
+
+    /**
+     * Has the tabs with [ids], all of one set, be ordinary ones again: right after those that stay pinned, or [asLast]
+     * of all.
+     */
+    fun unpinTabs(
+        ids: Collection<String>,
+        asLast: Boolean = false,
+    ): Boolean = regroup(mutableTabs.value.unpinning(ids.toSet(), asLast))
 
     /** False when there is nothing to change. A change to private groups alone is not one to save. */
     private fun regroup(state: BrowserTabsState?): Boolean {
@@ -1597,6 +1609,8 @@ class BrowserController(
     private fun onCloseRequested(tabId: String) {
         if (live[tabId]?.isPagesWindow != true) return
         val tab = mutableTabs.value.find(tabId) ?: return
+        // Pinned, it is one of those.
+        if (tab.isPinned) return
         close(listOf(tab), selectInstead = tab.parentId)
     }
 
@@ -2195,6 +2209,7 @@ class BrowserController(
                             url = it.url,
                             title = it.title,
                             groupId = it.groupId,
+                            isPinned = it.isPinned,
                             // One saved without a state, such as a link opened in the background and never
                             // looked at, no longer says whose address it has.
                             link = LinkSource.Unknown,
@@ -2283,6 +2298,7 @@ class BrowserController(
             thumbnailPath = thumbnails.savedPath(id),
             updatedAtEpochMs = now,
             groupId = groupId,
+            isPinned = isPinned,
         )
     }
 

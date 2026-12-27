@@ -145,14 +145,15 @@ internal fun TabGrid(
                     header = maxOf(spacing.touchTarget, labelHeight + spacing.sm).roundToPx(),
                 )
             }
+        val cards = remember(tabs) { tabs.inGridOrder() }
         val plan =
-            remember(tabs, groups, shownTabs, metrics) {
-                switcherPlan(switcherEntries(tabs, groups, shownTabs), metrics)
+            remember(cards, groups, shownTabs, metrics) {
+                switcherPlan(switcherEntries(cards, groups, shownTabs), metrics)
             }
         PlannedGrid(
             plan = plan,
             metrics = metrics,
-            order = tabs.map { it.id },
+            order = cards.map { it.id },
             viewport = constraints.maxHeight,
             isPrivate = isPrivate,
             pictures = pictures,
@@ -188,7 +189,7 @@ internal fun Modifier.besidePage(room: PageRoom?): Modifier =
 private fun PlannedGrid(
     plan: SwitcherPlan,
     metrics: SwitcherMetrics,
-    /** Every tab of the set, those folded away too. */
+    /** Every tab of the set as the grid has them, those folded away too. */
     order: List<String>,
     viewport: Int,
     isPrivate: Boolean,
@@ -434,6 +435,7 @@ private fun PlannedGrid(
                                         onClose = actions.onClose.takeIf { pick == null },
                                         transition = transition,
                                         onFloat = actions.onFloat.takeIf { pick == null },
+                                        onPin = actions.onPin.takeIf { pick == null },
                                     )
                                 }
                             }

@@ -20,6 +20,8 @@ data class SavedTab(
     val updatedAtEpochMs: Long,
     /** The [SavedTabGroup] it is in, if any. */
     val groupId: String? = null,
+    /** The user pinned it: it stands before the others and is not closed along with them. */
+    val isPinned: Boolean = false,
 )
 
 /**

@@ -30,6 +30,8 @@ data class TabModel(
     val link: LinkSource? = null,
     /** Its page took the place of another, still at hand, which back from its first page returns to. */
     val hasPageBefore: Boolean = false,
+    /** The user pinned it: it stands before the others of its set and is not closed along with them. */
+    val isPinned: Boolean = false,
 ) {
     /** Nothing loaded yet: the new tab page. */
     val isBlank: Boolean get() = url.isEmpty() || url == EngineSessionState.ABOUT_BLANK
@@ -120,9 +122,16 @@ data class BrowserTabsState(
             val tab = activeTab ?: return null
             return when {
                 tab.hasPageBefore -> TabBack.ReturnToPage
+
                 isFloating(tab.id) -> null
+
+                // The user's own from then on, which Back does not close. It still knows its opener, whose window it may be.
+                tab.isPinned -> null
+
                 tab.parentId != null && tabs.any { it.id == tab.parentId } -> TabBack.ReturnToOpener
+
                 tab.openedByApp -> TabBack.ReturnToApp
+
                 else -> null
             }
         }

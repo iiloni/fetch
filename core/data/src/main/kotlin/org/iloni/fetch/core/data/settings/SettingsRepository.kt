@@ -69,6 +69,8 @@ data class BrowserSettings(
      * leaves nothing on screen to tap, so it always comes back on an upward scroll.
      */
     val expandOnlyOnTap: Boolean = false,
+    /** Whether a pinned tab is only its site's icon in the Expanded tier's tab strip. */
+    val pinnedTabsAsIcons: Boolean = true,
     /** Whether light pages are given dark colors, but for sites that differ (`SiteOverride`). */
     val darkPages: Boolean = false,
     /** Whether the dark theme is drawn on true black rather than warm graphite. */
@@ -113,6 +115,8 @@ interface SettingsRepository {
     suspend fun setPreferLiveBlur(enabled: Boolean)
 
     suspend fun setExpandOnlyOnTap(enabled: Boolean)
+
+    suspend fun setPinnedTabsAsIcons(enabled: Boolean)
 
     suspend fun setDarkPages(enabled: Boolean)
 
@@ -162,6 +166,7 @@ internal class DataStoreSettingsRepository(
                     trackingProtectionLevel = prefs[TRACKING_PROTECTION].toEnum(defaults.trackingProtectionLevel),
                     preferLiveBlur = prefs[LIVE_BLUR] ?: defaults.preferLiveBlur,
                     expandOnlyOnTap = prefs[EXPAND_ONLY_ON_TAP] ?: defaults.expandOnlyOnTap,
+                    pinnedTabsAsIcons = prefs[PINNED_TABS_AS_ICONS] ?: defaults.pinnedTabsAsIcons,
                     darkPages = prefs[DARK_PAGES] ?: defaults.darkPages,
                     pureBlack = prefs[PURE_BLACK] ?: defaults.pureBlack,
                     siteTint = prefs[SITE_TINT] ?: defaults.siteTint,
@@ -206,6 +211,10 @@ internal class DataStoreSettingsRepository(
 
     override suspend fun setExpandOnlyOnTap(enabled: Boolean) {
         store.edit { it[EXPAND_ONLY_ON_TAP] = enabled }
+    }
+
+    override suspend fun setPinnedTabsAsIcons(enabled: Boolean) {
+        store.edit { it[PINNED_TABS_AS_ICONS] = enabled }
     }
 
     override suspend fun setDarkPages(enabled: Boolean) {
@@ -296,6 +305,7 @@ internal class DataStoreSettingsRepository(
         val TRACKING_PROTECTION = stringPreferencesKey("tracking_protection_level")
         val LIVE_BLUR = booleanPreferencesKey("prefer_live_blur")
         val EXPAND_ONLY_ON_TAP = booleanPreferencesKey("expand_only_on_tap")
+        val PINNED_TABS_AS_ICONS = booleanPreferencesKey("pinned_tabs_as_icons")
         val DARK_PAGES = booleanPreferencesKey("dark_pages")
         val PURE_BLACK = booleanPreferencesKey("pure_black")
         val SITE_TINT = booleanPreferencesKey("site_tint")
