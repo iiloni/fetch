@@ -122,6 +122,34 @@ class ReloadTest {
         }
     }
 
+    @Test
+    fun aWindowSentElsewhereByTheUserReloadsThat() {
+        hang()
+        site.serve(FIRST) {
+            never.await()
+            FixtureSite.Response()
+        }
+        val way = "const w = window.open(''); setTimeout(() => w.location = '$PAGE', 500)"
+        fetch.open(
+            site.page(
+                "/opener",
+                "Opener",
+                "Opener<script>addEventListener('click', () => { $way }, { once: true })</script>",
+                style = "body { background: #2850C8; height: 100vh }",
+            ),
+        )
+        val opener = fetch.session
+        fetch.tapPage(0.5f, 0.3f)
+        fetch.await("the window is on its way") { site.requestsFor(PAGE).size == 1 && fetch.session !== opener }
+        onMain { fetch.container.browser.submit(site.url(FIRST), "https://localhost/?q=%s") }
+        fetch.await("the user's address is asked for") { site.requestsFor(FIRST).size == 1 }
+
+        val url = site.page(FIRST, "First", "First")
+        reload()
+        fetch.await("it loads") { fetch.page.url == url && fetch.page.title == "First" }
+        assertEquals("the page's own is not", 1, site.requestsFor(PAGE).size)
+    }
+
     /** As a hard refresh does, of the last request for the page. */
     private fun asksPastTheCache() = site.requestsFor(PAGE).last().headers["cache-control"] == "no-cache"
 

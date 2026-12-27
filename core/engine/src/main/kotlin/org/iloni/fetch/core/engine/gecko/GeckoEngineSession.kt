@@ -179,7 +179,10 @@ internal class GeckoEngineSession(
     private var pendingRecovery: (() -> Unit)? = null
     private var lastCrashAt = Long.MIN_VALUE / 2
 
-    /** Where a page sent this window, which it had opened empty, until a page is there ([expectLink]). */
+    /**
+     * Where this window is going, if a page opened it empty and then sent it on ([expectLink]), until a page is
+     * there. The user may have asked for another address since.
+     */
     private var sentTo: String? = null
     private var closed = false
 
@@ -362,6 +365,7 @@ internal class GeckoEngineSession(
         pendingRecovery = null
         requestedUrl = url
         requestedLink = isLink
+        if (sentTo != null) sentTo = url
         if (state.value.isBlank) firstPage.expect(url)
         if (isLink) {
             forgetAsked()
@@ -402,7 +406,7 @@ internal class GeckoEngineSession(
         val url = sentTo ?: return session.reload(flags)
         // The engine would reload the empty document instead, and the window stay blank for good.
         firstPage.expect(url)
-        session.load(linkFromNowhere().uri(url).flags(flags))
+        session.load((if (requestedLink) linkFromNowhere() else GeckoSession.Loader()).uri(url).flags(flags))
     }
 
     override fun stop() {
