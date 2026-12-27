@@ -2,6 +2,8 @@ package org.iloni.fetch.e2e
 
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import org.iloni.fetch.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -195,9 +197,20 @@ class NewTabLinkTest {
         fetch.holdPage(0.5f, 0.3f, fetch.labelled(R.string.link_open_tab))
         fetch.tap(fetch.labelled(R.string.link_open_tab))
         fetch.tap(fetch.described(fetch.plural(R.plurals.bar_tab_count, 3)))
-        fetch.tap(fetch.labelled("127.0.0.1"))
+        fetch.tap(cardTitled("127.0.0.1"))
         fetch.awaitPage(there("/next"))
     }
+
+    /**
+     * The switcher's card of the tab called [title], as one that has yet to load is by its host. The text alone
+     * could be another card's: one without a picture has its host written in the picture's place. Only the card
+     * itself has both its title right inside it and the button that closes it.
+     */
+    private fun cardTitled(title: String): BySelector =
+        By
+            .clickable(true)
+            .hasChild(fetch.labelled(title))
+            .hasDescendant(fetch.described(R.string.tab_close, title))
 
     private fun tapThrough(url: String) {
         next()

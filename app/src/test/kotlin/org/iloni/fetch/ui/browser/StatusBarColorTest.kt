@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
@@ -31,6 +32,7 @@ import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.PreviewExpansion
 import org.iloni.fetch.core.design.DarkFetchColors
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
@@ -43,11 +45,13 @@ import org.iloni.fetch.ui.devconsole.DEV_CONSOLE_CLOSE_TAG
 import org.iloni.fetch.ui.devconsole.MENU_DEV_CONSOLE_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.peek.PEEK_PROMOTE_TAG
 import org.iloni.fetch.ui.window.PARK_HANDLE_TAG
 import org.iloni.fetch.ui.window.PARK_SHELF_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -355,6 +359,94 @@ class StatusBarColorTest {
         assertEquals(faded, below(), 0.01f)
     }
 
+    private class Moment(
+        val strip: Color,
+        val hasDarkIcons: Boolean,
+    )
+
+    /** Expands a preview of a [color] page, and returns the status bar in every frame until it is over. */
+    private fun expandPreview(
+        color: Int,
+        scrolled: Boolean = false,
+        frames: Int = EXPAND_FRAMES,
+    ): List<Moment> {
+        compose.runOnIdle { controller.peekAt("https://link.example/", Rect(100f, 700f, 200f, 740f)) }
+        compose.waitForIdle()
+        val preview = checkNotNull(controller.peek.value).session as FakeEngineSession
+        compose.runOnIdle {
+            preview.pageTopColor = color
+            preview.finishLoading(title = "Previewed")
+            if (scrolled) preview.scrollTo(STATUS_BAR_CSS_PX * 5)
+        }
+        settle()
+        val samples = preview.pageEdgeSamples
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(PEEK_PROMOTE_TAG).performClick()
+        val moments =
+            List(frames) {
+                compose.mainClock.advanceTimeByFrame()
+                Moment(statusBarColor(), darkStatusIcons())
+            }
+        assertTrue("it was read on the way", preview.pageEdgeSamples > samples)
+        compose.mainClock.autoAdvance = true
+        settle()
+        assertSame(preview, controller.session.value)
+        return moments
+    }
+
+    /** What is on screen in the middle of the status bar, whatever draws it. */
+    private fun statusBarColor(): Color {
+        compose.runOnUiThread { host.invalidate() }
+        val pixels = compose.onRoot().captureToImage().toPixelMap()
+        return pixels[pixels.width / 2, (STATUS_BAR.value / 2 * compose.density.density).roundToInt()]
+    }
+
+    private fun isNear(
+        a: Color,
+        b: Color,
+    ) = listOf(a.red - b.red, a.green - b.green, a.blue - b.blue).all { abs(it) < 0.05f }
+
+    /** Once the window has reached the icons, both are the coming page's for good, and before that the last one's. */
+    private fun assertGoesOverOnce(
+        moments: List<Moment>,
+        to: Int,
+    ) {
+        val from = moments.indexOfFirst { isNear(it.strip, Color(to)) }
+        assertTrue("it never came", from > 0)
+        moments.drop(from).forEachIndexed { index, it ->
+            assertTrue("frame ${from + index}: ${it.strip}", isNear(it.strip, Color(to)))
+        }
+        val isLight = to == LIGHT
+        val turned = moments.indexOfFirst { it.hasDarkIcons == isLight }
+        assertTrue("the icons turned at $turned, the strip at $from", abs(turned - from) <= 2)
+        assertTrue("and stayed so", moments.drop(turned).all { it.hasDarkIcons == isLight })
+    }
+
+    @Test
+    fun anExpandingPreviewTakesTheStatusBarAlongOnce() {
+        show(darkTheme = true)
+        load(color = LIGHT)
+        assertGoesOverOnce(expandPreview(DARK), DARK)
+        assertColor(Color(DARK), edgeColor())
+        assertGoesOverOnce(expandPreview(LIGHT), LIGHT)
+        assertColor(Color(LIGHT), edgeColor())
+    }
+
+    @Test
+    fun soDoesOneThatIsScrolledOrReplacesItsPage() {
+        settings.current.value =
+            BrowserSettings(preferLiveBlur = false, previewExpansion = PreviewExpansion.CurrentTab)
+        show()
+        load(color = DARK)
+        scrollTo(STATUS_BAR_CSS_PX * 3)
+        assertGoesOverOnce(expandPreview(LIGHT, scrolled = true), LIGHT)
+        assertEquals(
+            1,
+            controller.tabs.value.tabs
+                .count { !it.isBlank },
+        )
+    }
+
     private fun parkTheConsole() {
         compose.onNodeWithContentDescription("Dev console options").performClick()
         compose.onNodeWithText("Park at the edge").performClick()
@@ -460,6 +552,9 @@ class StatusBarColorTest {
         const val LIGHT = 0xFFF4EBD0.toInt()
         const val SETTLE_MS = 200L
         const val REPAINT_MS = 1_000L
+
+        /** Until the page is long in its tab, but not until its colors are read there. */
+        const val EXPAND_FRAMES = 60
 
         /** About a second of frames. */
         const val SCROLL_FRAMES = 60

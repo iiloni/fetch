@@ -127,6 +127,7 @@ import org.iloni.fetch.core.engine.EngineFindState
 import org.iloni.fetch.core.engine.EnginePermissionRequest
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
+import org.iloni.fetch.core.engine.PageEdgeColors
 import org.iloni.fetch.core.engine.PageSelection
 import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.downloads.FetchDownloadManager
@@ -826,6 +827,9 @@ fun BrowserScreen(
                 else -> pageColors?.let { it.veryTop ?: it.background }
             }
     }
+    // What a preview growing into the whole page has behind the icons, and its page's colors until that is a tab's.
+    var peekTopColor by remember { mutableStateOf<Color?>(null) }
+    val peekColors = remember { KeptPageColors() }
     val statusBarCovered = rememberStatusBarCovered(shownSession)
     val atPageTop by remember { derivedStateOf { statusBarCovered.floatValue < HALF_COVERED } }
     // Over the page the system bars' icons suit its colors; over Fetch's own screens, the theme.
@@ -850,7 +854,11 @@ fun BrowserScreen(
             label = "consoleSight",
         )
     SystemBarIcons(
-        overStatusBar = topColor.takeIf { pageBehindBars && !isConsoleBehindBar },
+        overStatusBar =
+            when {
+                isConsoleBehindBar || covered || switcherShows -> null
+                else -> peekTopColor ?: topColor.takeIf { pageBehindBars }
+            },
         // A sheet takes the page's place there, but for one at the side, which leaves most of it.
         overNavigationBar =
             bottomColor.takeIf {
@@ -1197,7 +1205,7 @@ fun BrowserScreen(
             // It slides with its page. The page a swipe brings in has its own, which fades in over
             // its face's rather than from the color of the page before it.
             val shownSlot = pageStack.shown?.slot ?: 0
-            key(shownSlot) {
+            key(shownSlot, pageStack.broughtIn) {
                 var entered by remember { mutableStateOf(pageStack.shown?.let(pageStack::isFaced) != true) }
                 LaunchedEffect(Unit) { entered = true }
                 Box(Modifier.fillMaxSize().pageBack(pageCue).slidingPage(pageStack.slide, shownSlot)) {
@@ -1294,6 +1302,7 @@ fun BrowserScreen(
                                 peekInSight.letGo()
                             } else {
                                 val kept = controller.promotePeek(place)
+                                peekColors.tab = kept
                                 if (place != PeekPlace.ThisTab) newcomer = kept
                             }
                         },
@@ -1319,7 +1328,13 @@ fun BrowserScreen(
                                 true
                         },
                         awaitLeft = { kept -> controller.session.first { !kept.ledTo(it) } },
-                        onGrowing = { pageStack.isCovered = it },
+                        onGrowing = { isGrowing ->
+                            // Not before the page comes in: replacing one, both are the same tab's.
+                            if (!isGrowing) peekColors.handTo(knownColors)
+                            pageStack.isCovered = isGrowing
+                        },
+                        onColors = { colors -> peekColors.page = peek?.session?.let(colors::of) },
+                        onBehindStatusBar = { peekTopColor = it },
                         onLanded = { newcomer = null },
                         pane = {
                             pageStack.current?.side?.takeUnless { splitView.isMaximized }?.let {
@@ -2129,6 +2144,19 @@ private class KnownPageColors {
     }
 }
 
+/** The colors of a preview's page, from when they are read until the page is seen in its [tab]. */
+private class KeptPageColors {
+    var page: PageColors? = null
+    var tab: String? = null
+
+    fun handTo(known: KnownPageColors) {
+        val page = page ?: return
+        tab?.let { known[it] = page }
+        this.page = null
+        tab = null
+    }
+}
+
 private data class PageColors(
     val url: String,
     /** The page's own background along its very top; null for a page not seen there yet. */
@@ -2137,6 +2165,15 @@ private data class PageColors(
     val background: Color,
     val bottom: Color,
 )
+
+/** These of [session]'s page, as it is now. */
+private fun PageEdgeColors.of(session: EngineSession) =
+    PageColors(
+        url = session.state.value.url,
+        veryTop = Color(top).takeIf { session.scroll.value.scrollY == 0 },
+        background = Color(background),
+        bottom = Color(bottom),
+    )
 
 /** What changes the edges of a page; its load progress and media do not. */
 private data class PageSettleKey(
