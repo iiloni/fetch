@@ -12,6 +12,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.TextureView
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityNodeProvider
 import androidx.annotation.OptIn
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
@@ -64,7 +65,10 @@ internal class FetchGeckoView(
     /** Whether the page itself is scrolled to its very top. */
     var isPageAtTop: () -> Boolean = { false }
 
-    /** The user touched, wheeled over or typed into the page: it may scroll by their hand now. */
+    /**
+     * The user touched, wheeled over or typed into the page, or acted on it through assistive technology: it may scroll by
+     * their hand now.
+     */
     var onUserInput: (() -> Unit)? = null
 
     /** A finger went down on the page (true), or the last one left it. */
@@ -105,6 +109,8 @@ internal class FetchGeckoView(
     /** What GeckoView draws into with the `TextureView` backend. */
     private var texture: TextureView? = null
     private var textureSurface: TextureSurface? = null
+
+    private var accessibility: PageAccessibility? = null
 
     /** GeckoView's own listener for the keyboard, kept from the window's root view ([addWindowInsetsListener]). */
     private var keyboardListener: KeyboardListener? = null
@@ -295,6 +301,8 @@ internal class FetchGeckoView(
             }
 
             MotionEvent.ACTION_MOVE -> {
+                // The page under a finger already down may be a new one, which knows nothing of that.
+                onUserInput?.invoke()
                 tracker.move(event.rawX, event.rawY, event.eventTime)?.let { pull(it, event.downTime) }
             }
 
@@ -353,8 +361,16 @@ internal class FetchGeckoView(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
-        onUserInput?.invoke()
+        // The volume and media keys come by here too, and do nothing to the page.
+        if (!event.isSystem) onUserInput?.invoke()
         return super.onKeyDown(keyCode, event)
+    }
+
+    /** GeckoView's own, listened in on: TalkBack and the like scroll the page without a touch. */
+    override fun getAccessibilityNodeProvider(): AccessibilityNodeProvider? {
+        val gecko = super.getAccessibilityNodeProvider() ?: return null
+        return accessibility?.takeIf { it.page === gecko }
+            ?: PageAccessibility(gecko) { onUserInput?.invoke() }.also { accessibility = it }
     }
 }
 

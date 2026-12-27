@@ -19,10 +19,12 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
@@ -39,6 +41,7 @@ import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
 import org.iloni.fetch.core.engine.EnginePromptRequest
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
@@ -520,6 +523,58 @@ class ParkedPeekScreenTest {
         dragSite(Offset(0f, 200f))
         assertNotNull(controller.parkedPeek.value)
         assertTrue(keyboardSentAway > 0)
+    }
+
+    /** Has the last page on screen, the preview's while there is one, be typed in. */
+    private fun typeInPage() {
+        compose.onAllNodesWithTag(ENGINE_SURFACE_TAG, useUnmergedTree = true).onLast().requestFocus()
+        keyboard(300)
+        keyboardSentAway = 0
+    }
+
+    @Test
+    fun howeverItClosesItTakesItsKeyboardAlong() {
+        show()
+        open("One")
+        val ways =
+            mapOf<String, () -> Unit>(
+                "the button" to { tap(PEEK_CLOSE_TAG) },
+                "a swipe to a side" to { dragSite(Offset(300f, 0f)) },
+                "Back" to { compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() } },
+                "its page going" to { compose.runOnIdle { controller.closePeek() } },
+            )
+        for ((way, close) in ways) {
+            peek()
+            typeInPage()
+            close()
+            compose.waitForIdle()
+            assertNull(way, controller.peek.value)
+            assertNull(way, controller.parkedPeek.value)
+            assertTrue(way, keyboardSentAway > 0)
+            keyboard(0)
+        }
+    }
+
+    @Test
+    fun expandedItKeepsItsKeyboard() {
+        show()
+        open("One")
+        val session = peek()
+        typeInPage()
+        tap(PEEK_PROMOTE_TAG)
+        assertSame(session, controller.session.value)
+        assertEquals(0, keyboardSentAway)
+    }
+
+    @Test
+    fun aKeyboardForThePageUnderItStays() {
+        show()
+        open("One")
+        typeInPage()
+        peek()
+        tap(PEEK_CLOSE_TAG)
+        assertNull(controller.peek.value)
+        assertEquals(0, keyboardSentAway)
     }
 
     /** One above Two, with the focus in One. */

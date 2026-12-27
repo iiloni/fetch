@@ -126,7 +126,8 @@ class ReopenTabTest {
         // Too short for the engine to report it, so the page stays open.
         serveSound(seconds = 1)
         fetch.open(site.page("/other", "Other", "Other page"))
-        fetch.open(site.page("/", "Player", player("onclick = () => { sound.loop = true; sound.play() };")))
+        val url = site.page("/", "Player", player("onclick = () => { sound.loop = true; sound.play() };"))
+        fetch.open(url)
         val session = fetch.session
         fetch.tapPage(0.5f, 0.35f)
         fetch.await("the page plays") { beats > 0 }
@@ -137,6 +138,7 @@ class ReopenTabTest {
 
         val before = beats
         fetch.tap(fetch.described(R.string.bar_reopen_tab_named, "Player"))
+        fetch.awaitPage(url)
         fetch.await("the page plays on") { beats > before + 1 }
         assertSame("the very same page", session, fetch.session)
     }
@@ -147,7 +149,8 @@ class ReopenTabTest {
         val script =
             "onclick = () => { const audio = new AudioContext(), tone = audio.createOscillator(); " +
                 "tone.connect(audio.destination); tone.start() }"
-        fetch.open(site.page("/", "Synth", "<p>Synth</p><script>$script</script>"))
+        val url = site.page("/", "Synth", "<p>Synth</p><script>$script</script>")
+        fetch.open(url)
         val session = fetch.session
         listening { peak ->
             fetch.tapPage(0.5f, 0.35f)
@@ -159,12 +162,16 @@ class ReopenTabTest {
             fetch.staysTrue("it stays silent", durationMs = 2_000) { peak() < HEARD_MB }
 
             fetch.tap(fetch.described(R.string.bar_reopen_tab_named, "Synth"))
+            fetch.awaitPage(url)
+            assertSame("the very same page", session, fetch.session)
             fetch.await("the page is heard again") { peak() > HEARD_MB }
         }
-        assertSame("the very same page", session, fetch.session)
     }
 
-    /** Measures the peak, in millibels, of all that Android plays: a page cannot tell that it is muted. */
+    /**
+     * Measures the peak, in millibels, of all that Android plays: a page cannot tell that it is muted. Taps make
+     * no sound meanwhile, as Android's click for one on a control would pass for the page.
+     */
     private fun listening(block: (peak: () -> Int) -> Unit) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.uiAutomation.grantRuntimePermission(
@@ -172,6 +179,7 @@ class ReopenTabTest {
             Manifest.permission.RECORD_AUDIO,
         )
         val output = Visualizer(0)
+        setTouchSounds(false)
         try {
             output.measurementMode = Visualizer.MEASUREMENT_MODE_PEAK_RMS
             output.enabled = true
@@ -182,7 +190,12 @@ class ReopenTabTest {
             }
         } finally {
             output.release()
+            setTouchSounds(true)
         }
+    }
+
+    private fun setTouchSounds(on: Boolean) {
+        device.executeShellCommand("settings put system sound_effects_enabled ${if (on) 1 else 0}")
     }
 
     private fun closeTab() {
