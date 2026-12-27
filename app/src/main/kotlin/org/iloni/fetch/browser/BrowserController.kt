@@ -164,7 +164,7 @@ class BrowserController(
 
     private val mutableAppArrivals = Channel<Unit>(Channel.CONFLATED)
 
-    /** A link from another app has opened its tab ([openFromApp]), which is to be seen. Kept until a screen takes it. */
+    /** A link from another app ([openFromApp]) or an icon on the home screen ([showPage]) has its tab showing, which is to be seen. Kept until a screen takes it. */
     val appArrivals: Flow<Unit> = mutableAppArrivals.receiveAsFlow()
 
     private val calls = WindowCalls(uptime)
@@ -219,6 +219,9 @@ class BrowserController(
 
     /** Tabs in the order they were last shown, the latest at the end. */
     private val shownOrder = LinkedHashSet<String>()
+
+    /** What [showPage] is to show once the saved tabs are back. */
+    private var awaitedPage: String? = null
 
     /** Site override writes, in order, off the caller's path. Never for a private tab. */
     private val overrideWrites = Channel<suspend () -> Unit>(Channel.UNLIMITED)
@@ -357,6 +360,8 @@ class BrowserController(
         select: Boolean = true,
         link: LinkSource? = null,
     ): String {
+        // Asked for later, it is what the user wants to see.
+        if (select) awaitedPage = null
         val tab =
             TabModel(
                 newTabId(),
@@ -420,6 +425,29 @@ class BrowserController(
     fun openFromApp(url: String): String? {
         if (LinkKind.of(url) != LinkKind.Web) return null
         return openTab(url, isPrivate = false, openedByApp = true).also { mutableAppArrivals.trySend(Unit) }
+    }
+
+    /**
+     * Shows the page at [url] for its icon on the home screen: in the regular tab that has it open
+     * ([BrowserTabsState.tabShowing]), or else in a new one, as [openFromApp] does. Until the saved tabs are back,
+     * it waits for them.
+     */
+    fun showPage(url: String) {
+        if (LinkKind.of(url) != LinkKind.Web) return
+        if (!mutableTabs.value.isRestored) {
+            awaitedPage = url
+            return
+        }
+        val tab = mutableTabs.value.tabShowing(url, shownOrder.toList())
+        if (tab == null) {
+            openFromApp(url)
+            return
+        }
+        selectTab(tab.id)
+        // Of a tab that was showing already, they are still there.
+        dismissLinkMenu()
+        closePeek()
+        mutableAppArrivals.trySend(Unit)
     }
 
     fun selectTab(id: String) {
@@ -2060,6 +2088,9 @@ class BrowserController(
                 .withTabs(isPrivate = false, (restored + state.normalTabs).tidied(groups), groups)
                 .copy(activeNormalTabId = state.activeNormalTabId ?: savedActive, isRestored = true)
         }
+        // Before the tab that was open last time opens its session.
+        awaitedPage?.let(::showPage)
+        awaitedPage = null
         keepATab()
         syncActiveSession()
         if (openedMeanwhile) stripChanged()
@@ -2213,6 +2244,23 @@ internal fun BrowserTabsState.showing(tab: TabModel): BrowserTabsState =
     } else {
         copy(mode = BrowsingMode.Normal, activeNormalTabId = tab.id)
     }
+
+/**
+ * The regular tab with the page at [url] open, whatever part of it (`#`) either names: of several, the one latest in
+ * [shownOrder], then the one its set shows, then the last. Never says anything of private tabs.
+ */
+internal fun BrowserTabsState.tabShowing(
+    url: String,
+    shownOrder: List<String>,
+): TabModel? {
+    val page = url.substringBefore('#')
+    return normalTabs
+        .filter { it.url.substringBefore('#') == page }
+        .withIndex()
+        .maxWithOrNull(
+            compareBy({ shownOrder.indexOf(it.value.id) }, { it.value.id == activeNormalTabId }, { it.index }),
+        )?.value
+}
 
 private fun BrowserTabsState.updating(
     id: String,
