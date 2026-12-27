@@ -200,7 +200,23 @@ internal class EdgeWindowState(
         this.least = minOf(least, this.most)
         this.first = first
         this.breadth = breadth
-        rest = edgeWindowRest(edge, room, chosenReach(), breadth)
+        rest = restAt(edge, room, clear, breadth, least, first, most)
+    }
+
+    /** Where it would stand at [edge], given what [place] is, without having it go there. */
+    fun restAt(
+        edge: ScreenEdge,
+        room: Rect,
+        clear: Size,
+        breadth: Float,
+        least: Float,
+        first: Float,
+        most: Float,
+    ): Rect {
+        val length = if (edge.isSide) clear.width else clear.height
+        val largest = most.coerceIn(minOf(least, length), length)
+        val reach = (chosen[edge.isSide]?.let { it * length } ?: first).coerceIn(minOf(least, largest), largest)
+        return edgeWindowRest(edge, room, reach, breadth)
     }
 
     private fun chosenReach(): Float = (chosen[edge.isSide]?.let { it * length } ?: first).coerceIn(least, most)

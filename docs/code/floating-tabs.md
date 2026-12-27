@@ -23,6 +23,8 @@ It is drawn in two parts that meet at every frame, both by one `EdgeWindowState`
 - `Modifier.floatingPage` (`FloatingPage.kt`) lays out the page. It is a layer of `PageStage`, as the stage's are, so that a tab keeps its view between the screen, a pane and the window
   (`PageStack.float`, `takeFromStage` and `land`). It is laid out for where the window rests and only drawn on the way there. `FloatingShadow` lies under it.
 - A window comes in from its edge, but a pane's page stays where it is as it becomes the window's (`EdgeWindowState.opensInPlace`): only the row fades in.
+- A preview's page comes in under a picture of it. For as long as its tab is `carried` the window is aside, but its page is live and draws out of sight
+  (`FloatingTabWindow.isCarried`), and then it `opensInPlace` ([links.md](links.md)).
 - On its way from the window to the stage or a pane the layer is over the other one (`PageLayer.isLanding`), which still fills the screen at first.
 - To the other side the window crosses the screen (`EdgeWindowState.crossing`, which page, shadow and glass all go by). A fold moves it at once.
 - `FloatingTabHost` is the glass above `PageStage`: the row of controls, the ring and, parked, the handle. It has nothing where the page is, so touches go through.

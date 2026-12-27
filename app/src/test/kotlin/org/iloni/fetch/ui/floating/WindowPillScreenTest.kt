@@ -10,10 +10,12 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +50,8 @@ import org.iloni.fetch.ui.devconsole.DEV_CONSOLE_TAG
 import org.iloni.fetch.ui.devconsole.MENU_DEV_CONSOLE_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.peek.PARKED_FLOAT_TAG
+import org.iloni.fetch.ui.peek.PEEK_MENU_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -256,6 +260,27 @@ class WindowPillScreenTest {
         repeat(60) { compose.mainClock.advanceTimeByFrame() }
         assertInOrder(NAV_PILL_TAG, REOPEN_PILL_TAG, PARKED_PILL_TAG, WINDOW_PILL_TAG)
         compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun aPreviewFloatedFromThePillBesideItTakesItOver() {
+        showFloating()
+        val two = tabs.floating!!.tabId
+        for (isParked in listOf(false, true)) {
+            if (isParked) tap(WINDOW_PILL_TAG)
+            parkPreview()
+            compose.runOnIdle { engine.session.finishLoading(title = "Three") }
+            val pill = bounds(PARKED_PILL_TAG)
+            compose.onNodeWithTag(PARKED_PILL_TAG).performTouchInput { longClick() }
+            settle()
+            val menu = bounds(PEEK_MENU_TAG)
+            assertTrue("$menu over $pill", menu.bottom <= pill.top && menu.left >= 0f && menu.right <= 360f)
+            tap(PARKED_FLOAT_TAG)
+            assertFalse(exists(PEEK_MENU_TAG) || exists(PARKED_PILL_TAG))
+            assertPill("Floating tab, Three", isParked = false)
+            compose.onNodeWithTag(FLOATING_ROW_TAG).assertIsDisplayed()
+            assertTrue("the one before is still open", tabs.normalTabs.any { it.id == two })
+        }
     }
 
     @Test

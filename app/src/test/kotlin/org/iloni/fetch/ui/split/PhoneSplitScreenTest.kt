@@ -53,7 +53,7 @@ import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.peek.LINK_PEEK_TAG
 import org.iloni.fetch.ui.peek.LINK_SPLIT_TAG
-import org.iloni.fetch.ui.peek.PEEK_SPLIT_TAG
+import org.iloni.fetch.ui.peek.PEEK_FLOAT_TAG
 import org.iloni.fetch.ui.tabs.TAB_BULK_SPLIT_TAG
 import org.iloni.fetch.ui.tabs.TAB_CARD_TAG
 import org.iloni.fetch.ui.tabs.TAB_HERO_TAG
@@ -317,7 +317,8 @@ class PhoneSplitScreenTest {
         hold()
         choose(LINK_PEEK_TAG)
         val preview = engine.session
-        choose(PEEK_SPLIT_TAG)
+        compose.onNodeWithTag(PEEK_FLOAT_TAG).performTouchInput { longClick() }
+        compose.waitForIdle()
         assertEquals(one, tabs.split?.firstId)
         assertEquals(LINK, tabs.pairedTab?.url)
         assertEquals("live, and as it was", 1, preview.loadedUrls.size)
