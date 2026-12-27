@@ -136,13 +136,12 @@ internal fun DevConsoleHost(
     val focusManager = LocalFocusManager.current
     val haptics = FetchTheme.haptics
     val edge = devConsoleEdge(window, side, state.isAcross)
-    var hasFocus by remember { mutableStateOf(false) }
     val edgeWindow =
         rememberEdgeWindowState(
             edge = edge,
             open = state.isOpen,
             parked = state.isParked,
-            aside = aside || keyboardCrowds(state, hasFocus),
+            aside = aside || keyboardCrowds(state),
             onPark = { parked ->
                 if (parked) focusManager.clearFocus()
                 state.isParked = parked
@@ -175,10 +174,10 @@ internal fun DevConsoleHost(
             if (errors > 0) ErrorCount(errors)
         },
     ) {
-        DisposableEffect(Unit) { onDispose { hasFocus = false } }
+        DisposableEffect(Unit) { onDispose { state.hasFocus = false } }
         KeyboardPrivacy(page.isPrivate) {
             CompositionLocalProvider(LocalIndication provides glassPress()) {
-                DevConsolePanel(state, edgeWindow, page, Modifier.onFocusChanged { hasFocus = it.hasFocus })
+                DevConsolePanel(state, edgeWindow, page, Modifier.onFocusChanged { state.hasFocus = it.hasFocus })
             }
         }
     }
@@ -215,19 +214,15 @@ internal val DevConsoleSizing: EdgeWindowSizing = { edge, clear ->
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun keyboardCrowds(
-    state: DevConsoleState,
-    hasFocus: Boolean,
-): Boolean {
+private fun keyboardCrowds(state: DevConsoleState): Boolean {
     val density = LocalDensity.current
     val height by rememberUpdatedState(LocalWindowInfo.current.containerSize.height)
-    val focused by rememberUpdatedState(hasFocus)
     val keyboard = WindowInsets.ime
     val settled = WindowInsets.imeAnimationTarget
     val isCrowded by remember(state, density, keyboard, settled) {
         derivedStateOf {
             val window = state.window?.takeIf { it.edge == ScreenEdge.Top && state.isOpen && !state.isParked }
-            window != null && !focused && settled.getBottom(density) > 0 &&
+            window != null && !state.hasFocus && settled.getBottom(density) > 0 &&
                 window.leavesTooLittle(height - keyboard.getBottom(density), density)
         }
     }

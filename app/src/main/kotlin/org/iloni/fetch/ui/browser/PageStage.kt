@@ -85,6 +85,8 @@ import kotlin.math.roundToInt
  *
  * Over all of them is the floating tab's page, in its [window], which gives and takes the focus as a pane does
  * ([windowHasFocus]). Only the page with the focus gives way to the keyboard then.
+ *
+ * While nothing else has a use for the keyboard's keys, the page the bar is for [takes them][takesKeys] as it comes up.
  */
 @Composable
 internal fun PageStage(
@@ -106,6 +108,8 @@ internal fun PageStage(
     isFinding: Boolean = false,
     window: FloatingTabWindow? = null,
     windowHasFocus: Boolean = false,
+    takesKeys: Boolean = false,
+    focusReleases: Int = 0,
 ) {
     // The bar's own keyboard, and a sheet's, only cover the page. Find in page needs what it finds in sight.
     var hasFocus by remember { mutableStateOf(false) }
@@ -282,7 +286,15 @@ internal fun PageStage(
                                 } else {
                                     EngineSurface(
                                         session = session,
-                                        modifier = shown.shorterBy(covered),
+                                        modifier =
+                                            shown
+                                                .shorterBy(covered)
+                                                .takesKeys(
+                                                    takesKeys && hasBar && !content.showsNewTabPage,
+                                                    { keyboardHeight },
+                                                    focusReleases,
+                                                    onTake = session::holdKeyboard,
+                                                ),
                                         backend = backend,
                                         onPull = { isActive && onPull(it) },
                                         onPullEnd = { if (isActive) onPullEnd(it) },

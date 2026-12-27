@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -461,6 +463,36 @@ class FloatingTabScreenTest {
                 }.sortedBy { it.left }
         assertEquals(2, handles.size)
         assertTrue("beside each other: $handles", handles[0].right <= handles[1].left)
+    }
+
+    /** The title of the one page that has a hardware keyboard's keys. */
+    private fun hasKeys(): String {
+        fun has(tag: String) =
+            compose
+                .onAllNodes(hasTestTag(ENGINE_SURFACE_TAG) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .any { it.config.getOrNull(SemanticsProperties.Focused) == true }
+        val pages = listOf("window" to FLOATING_PAGE_TAG, "stage" to STAGE_PAGE_TAG)
+        return pages.filter { has(it.second) }.joinToString { it.first }
+    }
+
+    @Test
+    fun thePageWithTheFocusHasTheKeyboardsKeys() {
+        val (one, two) = showFloating()
+        assertEquals("window", hasKeys())
+        compose.runOnIdle { controller.selectTab(one) }
+        settle()
+        assertEquals("stage", hasKeys())
+        compose.runOnIdle { controller.selectTab(two) }
+        settle()
+        assertEquals("window", hasKeys())
+        tap(FLOATING_PARK_TAG)
+        assertParked()
+        val page = compose.onAllNodesWithTag(ENGINE_SURFACE_TAG, useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue(
+            "the stage's, once the window is gone",
+            page.any { it.config.getOrNull(SemanticsProperties.Focused) == true },
+        )
     }
 
     @Test
