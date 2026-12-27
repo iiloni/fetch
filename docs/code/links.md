@@ -42,6 +42,8 @@ images also say what GeckoView cannot tell.
 - **Parked** (`LinkPeeks.park`, `PeekEnd.Parked`), it is `parkedPeek` and no longer `peek`, so nothing that asks whether a preview is open has to
   know. `ParkedPeeks` has one for each browsing mode, shelves its session once the window has left (`EngineSession.setShelved`) and
   closes it at `MemoryPressure.Low`, keeping a snapshot. `unparkPeek` makes it the `peek` again, over the active tab.
+- **A page that closes itself** (`isCloseRequested`) has its preview dismissed, open or parked, only if `LinkPeek.mayCloseItself`: the engine reports it
+  for any page with nothing before it. `LinkPeeks.take` hands over none whose page is done.
 - **The keyboard** goes with a preview whose page has the focus as it ends, however that is (`PeekActions.onFocusLeft`), unless it is `Kept`.
 - `PeekDock` (`ui/peek`) is what the window and the pill know of each other: where the pill is, for `FloatingWindow.leave(into)` and the way
   back, and how much of the pill shows meanwhile (`handedOver`). The pill is `ParkedPill` ([bar.md](bar.md)).
