@@ -17,6 +17,15 @@ internal data class ClosedPlace(
     val split: SplitPair?,
 )
 
+/** Where on the screen a closed tab can come back instead of where it was ([BrowserController.reopenTabIn]). */
+enum class ReopenPlace {
+    /** In split view with the page on the stage. */
+    Beside,
+
+    /** In a window over it (ADR 0008). */
+    Floating,
+}
+
 /** Where [tab] stands, for [reopening] to put it back there. */
 internal fun BrowserTabsState.placeOf(tab: TabModel): ClosedPlace {
     val list = tabsOf(tab.isPrivate)
@@ -58,6 +67,32 @@ internal fun BrowserTabsState.reopening(place: ClosedPlace): BrowserTabsState {
         }
     val back = withTabs(isPrivate, tabs, groups).let { if (pair != null) it.withSplit(isPrivate, pair) else it }
     return if (place.wasActive) back.showing(tab) else back
+}
+
+/**
+ * The same with the tab in split view with the stage's, and the focus: in the pane it had where that was its other tab,
+ * else in the second one, or in the place of the pane without the focus. Null without room for two, or in private browsing.
+ */
+internal fun BrowserTabsState.reopeningBeside(place: ClosedPlace): BrowserTabsState? {
+    if (isPrivate != place.tab.isPrivate || !hasRoomForTwo) return null
+    val stage = stageTabId ?: return null
+    val id = place.tab.id
+    val back = reopening(place.copy(wasActive = false, split = place.split?.takeIf { it.other(id) == stage }))
+    return if (back.split?.contains(id) == true) back.focusing(id) else back.splitWith(id, back.slotBeside)
+}
+
+/**
+ * The same with the tab in a window over the stage, and the focus: on [side], or on that of the one it takes the place of.
+ * Null where it can't float ([canFloat]), or in private browsing.
+ */
+internal fun BrowserTabsState.reopeningInWindow(
+    place: ClosedPlace,
+    side: ScreenSide,
+): BrowserTabsState? {
+    if (isPrivate != place.tab.isPrivate || stageTabId == null) return null
+    // The split view it was in ended with it: its window can be over the other tab of that.
+    val back = reopening(place.copy(wasActive = false, split = null))
+    return back.floatingWith(place.tab.id, floating?.side ?: side, behind = null)
 }
 
 /**

@@ -76,6 +76,10 @@ internal fun BrowserTabsState.withSplit(
     return if (isPrivate) left.copy(privateSplit = pair) else left.copy(normalSplit = pair)
 }
 
+/** Where a tab goes that is to be beside the stage's: the pane without the focus, or the second one where there are none. */
+internal val BrowserTabsState.slotBeside: SplitSlot
+    get() = stageTabId?.let { split?.slotOf(it) }?.opposite ?: SplitSlot.Second
+
 /**
  * [tabId] put in [slot] and given the focus: beside the stage's tab, or in the place of the pane there
  * when two are showing. The stage's tab itself goes there with [companion] beside it.

@@ -58,6 +58,8 @@ the tabs; private ones are in memory only.
 
 - A regular tab closed with `closeTab` is kept at hand (`reopenable`), out of the tabs and never saved, at most 25 and in memory alone. `reopenTab` puts it
   back in its place, group, openers and split view (the pure `reopening` in `ClosedTabs.kt`).
+- `reopenTabIn` puts it in a `ReopenPlace` instead, `Beside` the stage or `Floating` over it, in one change of the state (`reopeningBeside`, `reopeningInWindow`), so that it never
+  fills the screen on the way. `canReopenIn` says whether it can.
 - While it is the `reopenOffer`, its session stays open but `setShelved`. Only its state is kept from `endReopenOffer`, as the pill's time is up or the
   app leaves the screen, or once it has media, records or memory is short. For the switcher's tabs (`closeTabs`) that is at once.
 - Tabs closed by Back, private ones and unused ones are gone at once.

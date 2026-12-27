@@ -280,6 +280,9 @@ class BarAnchor {
 
     internal val showsAddressApart: Boolean get() = carried && !lent
 
+    /** Where the pill that offers a closed tab was last, in the root's pixels. */
+    internal var reopenBounds: Rect by mutableStateOf(Rect.Zero)
+
     /** Where the tab strip rests, in the root's pixels, or [Rect.Zero] while there is none. */
     var stripBounds: Rect by mutableStateOf(Rect.Zero)
         internal set
@@ -696,7 +699,8 @@ fun BrowserBar(
                 Modifier
                     .align(BiasAbsoluteAlignment(navSide, 1f))
                     .absoluteOffset { IntOffset((-navSide * besideNav.toPx()).roundToInt(), 0) }
-                    .widthIn(max = reopenRoom),
+                    .widthIn(max = reopenRoom)
+                    .onGloballyPositioned { anchor?.reopenBounds = it.boundsInRoot() },
                 iconOnly = window != null && reopenRoom < REOPEN_NAME_FROM,
             )
             NavigationPill(

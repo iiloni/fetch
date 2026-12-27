@@ -6,7 +6,7 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,12 +42,17 @@ import org.iloni.fetch.ui.icons.FetchIcons
 data class ReopenChrome(
     val tab: TabStripItem? = null,
     val onReopen: () -> Unit = {},
+    /** What holding the pill does; null, a hold is a tap like any other. */
+    val hold: GestureAction? = null,
+    /** What assistive technology is offered beside the tap. */
+    val moreActions: List<GestureAction> = emptyList(),
 )
 
 /**
  * [ReopenChrome] on a small glass pill beside Back and Forward (spec: The bar): the closed tab's icon,
  * which tells several closed in a row apart, and what a tap does. It rises out of the bar and sinks
  * back into it, or only fades with reduced motion, and takes no taps on its way out. As [iconOnly] an arrow back says it.
+ * Held, it does its [ReopenChrome.hold].
  */
 @Composable
 internal fun ReopenPill(
@@ -71,6 +77,7 @@ internal fun ReopenPill(
         val shape = FetchTheme.shapes.pill
         val label = stringResource(R.string.bar_reopen_tab)
         val named = if (tab.title.isBlank()) label else stringResource(R.string.bar_reopen_tab_named, tab.title)
+        val actions = reopen.moreActions.mapNotNull { it.accessibilityAction() }
         Row(
             modifier =
                 Modifier
@@ -79,10 +86,16 @@ internal fun ReopenPill(
                     }.fetchGlassFade { (1f - away.value).coerceIn(0f, 1f) }
                     .fetchGlass(FetchTheme.glass, shape)
                     .clip(shape)
-                    .clickable(enabled = reopen.tab != null, role = Role.Button, onClick = reopen.onReopen)
-                    .semantics {
+                    .combinedClickable(
+                        enabled = reopen.tab != null,
+                        role = Role.Button,
+                        onLongClickLabel = reopen.hold?.label,
+                        onLongClick = reopen.hold?.onPerform,
+                        onClick = reopen.onReopen,
+                    ).semantics {
                         contentDescription = named
                         liveRegion = LiveRegionMode.Polite
+                        customActions = actions
                     }.height(spacing.touchTarget)
                     .padding(start = spacing.md, end = if (iconOnly) spacing.md else spacing.lg)
                     .testTag(REOPEN_PILL_TAG),

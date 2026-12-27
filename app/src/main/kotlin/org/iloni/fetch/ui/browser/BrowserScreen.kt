@@ -96,6 +96,7 @@ import org.iloni.fetch.browser.AppLinkRequest
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.LinkPeek
 import org.iloni.fetch.browser.PeekPlace
+import org.iloni.fetch.browser.ReopenPlace
 import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.browser.SplitSlot
@@ -323,6 +324,8 @@ fun BrowserScreen(
     val peekDock = remember { PeekDock() }
     // The parked preview whose pill was held, for its menu.
     var parkedMenu by remember { mutableStateOf<LinkPeek?>(null) }
+    // The closed tab whose pill was held, for the choice of where it comes back.
+    var reopenMenu by remember { mutableStateOf<String?>(null) }
     // The tab in the floating window that was a preview just now, for as long as that has yet to turn into the window.
     var floatedPeek by remember { mutableStateOf<String?>(null) }
     val appIcon by appIcons.current.collectAsStateWithLifecycle()
@@ -1224,6 +1227,7 @@ fun BrowserScreen(
             switcherPull.drop()
             tabPicker.drop()
             parkedMenu = null
+            reopenMenu = null
             switcherVisit++
         }
     }
@@ -1236,7 +1240,7 @@ fun BrowserScreen(
                 !editing && !finding && !menuOpen && !switcherOpen && !tabPicker.isShown && !switcherPull.isHeld &&
                     !isCovered &&
                     (librarySheet == null || sheetParked) &&
-                    editedGroup == null && !selectionMenuOpen && parkedMenu == null &&
+                    editedGroup == null && !selectionMenuOpen && parkedMenu == null && reopenMenu == null &&
                     controller.linkMenu.value == null && controller.peek.value == null &&
                     controller.pendingAppLink.value == null &&
                     controller.session.value.let {
@@ -1870,8 +1874,27 @@ fun BrowserScreen(
                     navigationPillVisible(mode, hasPage = session != null && !page.isBlank, chromeClear)
             // Bringing it back would leave private browsing, and says what is open outside it.
             val reopenable =
-                rememberReopenableTab(controller)
+                rememberReopenableTab(controller, isHeld = reopenMenu != null)
                     ?.takeIf { chromeAtRest && mode == BarMode.Browsing && !tabs.isPrivate && !switcherPull.isHeld }
+            val reopenItems =
+                if (reopenable == null) {
+                    emptyList()
+                } else {
+                    reopenItems(
+                        onFloat =
+                            {
+                                controller.reopenTabIn(ReopenPlace.Floating, sideToFloatAt())
+                                Unit
+                            }.takeIf { controller.canReopenIn(ReopenPlace.Floating) },
+                        onSplit =
+                            {
+                                haptics.confirm()
+                                controller.reopenTabIn(ReopenPlace.Beside)
+                                Unit
+                            }.takeIf { controller.canReopenIn(ReopenPlace.Beside) },
+                    )
+                }
+            if (reopenMenu != null && (reopenMenu != reopenable?.id || reopenItems.isEmpty())) reopenMenu = null
             // The two flows change one after the other: never one of the other browsing mode, not even for a frame.
             val parked = parkedPeek?.takeIf { it.isPrivate == tabs.isPrivate }
             val parkedShown = parked != null && chromeAtRest && !switcherPull.isHeld
@@ -2038,6 +2061,11 @@ fun BrowserScreen(
                                 haptics.confirm()
                                 controller.reopenTab()
                             },
+                            hold =
+                                GestureAction(stringResource(R.string.bar_reopen_menu)) {
+                                    reopenMenu = controller.reopenOffer.value?.id
+                                }.takeIf { reopenItems.isNotEmpty() },
+                            moreActions = reopenItems.map { GestureAction(it.label, it.onClick) },
                         ),
                     parked =
                         ParkedChrome(
@@ -2088,6 +2116,12 @@ fun BrowserScreen(
                 items = parkedItems,
                 anchor = { peekDock.bounds.translate(-tabDrag.origin) },
                 onDismiss = { parkedMenu = null },
+            )
+            ReopenMenu(
+                tab = reopenable?.takeIf { it.id == reopenMenu },
+                items = reopenItems,
+                anchor = { barAnchor.reopenBounds.translate(-tabDrag.origin) },
+                onDismiss = { reopenMenu = null },
             )
             val write = rememberLibraryWriter()
             val resources = LocalResources.current

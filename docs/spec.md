@@ -233,6 +233,14 @@ rising out of the bar and sinking back into it by itself **(default)**. With red
   view where there is room for one, and on screen if it was. Usually the page was never gone and does not load
   again. One with media or a call, or closed while memory is short, comes back from its saved state and loads
   anew, as a suspended tab does **(default)**.
+- **Holding the pill chooses where it comes back**: a small menu over it, under the page's address, has **Floating window**, over the page on screen, and
+  **Split view**, beside it. The tab goes straight there, as it was, with the focus, and keeps its place in the strip, its pin and its group.
+  - Beside a page it was in split view with before, it has its pane back. Otherwise it is the second one, or takes the place of the pane without
+    the focus **(default)**. In the window it takes the place of a tab that floats, on that one's side.
+  - The offer stays for as long as the menu is open. Closed without a choice, the pill has its time once more **(default)**.
+  - What cannot be had now is left out: split view without room for two pages, a window without room for one. Over the new tab page that only took the place of
+    the last tab there is nothing to stand beside, so holding the pill does no more than a tap **(default)**.
+  - Assistive technology has both as actions of the pill. Reopen tab in the menu, held, only says its name and the tab's.
 - **The menu always has Reopen tab**, which reads out the title of the one it would bring back, for the last 25 regular tabs
   that the user closed, in the tab switcher too, once its undo is over. It brings them back one by one, the last one
   first, each on screen, and is dimmed when there is none. Once the pill is gone, they come back from their saved state **(default)**.
@@ -835,7 +843,8 @@ Two tabs of the same set can be on screen together, both live, on every screen:
   other, and keep their shares as far as the least sizes allow **(default)**. A window with no room for two, such as half of a phone in Android's own
   split screen, shows the page with the focus alone, and the other is back beside it once there is room.
 - **Ways in, on every screen**: a held link's menu, a link preview's controls, two selected tabs in the tab switcher, and
-  **Split view** in the menu, which can stand on the bar too. In a split view that is **Exit split view**.
+  **Split view** in the menu, which can stand on the bar too. In a split view that is **Exit split view**. A closed tab comes back into one
+  from its held pill (see *Reopening a closed tab*).
   A link or a preview opens second and leaves the focus with the page it came from. Of two selected tabs, the one chosen first
   comes first and has the focus.
 - **Choosing the other tab.** On a phone Split view in the menu, and on any screen the page dragged up from the bar into a half (see *Choices*),
@@ -899,7 +908,7 @@ One tab of a set can stand in a window over the page, live, and be put away at t
   the other set.
 - **Ways in**: **Float** in the menu, which can stand on the bar too, floats the page on screen, or the focused pane, which
   leaves the other one the whole screen. So does the handle between two panes. A link's preview goes
-  there from its controls, or from the menu of its pill once it is parked. Any other tab floats from its card or chip through
+  there from its controls, or from the menu of its pill once it is parked, and a closed tab from its held pill (see *Reopening a closed tab*). Any other tab floats from its card or chip through
   assistive technology. With a tab floating already, Float brings its window out or parks it. And by dragging:
   - **The page dragged up from the bar**, to the top of a phone held upright, and to the middle of the left or right edge of a phone on its side or a large screen (see *Choices*).
   - **On a large screen**, a tab dragged out of the strip to the middle of the left or right edge. Once it is lifted, a slim glass tab with the window's icon waits

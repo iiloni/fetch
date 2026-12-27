@@ -4,6 +4,8 @@ import android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
 import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -472,6 +474,185 @@ class ReopenTabTest {
             assertNull(state.split)
             assertEquals(pair, state.normalSplit)
             assertEquals(setOf(one, two), state.normalTabs.map { it.id }.toSet())
+        }
+
+    // Into a window or split view
+
+    /** What the screen was told on the way, to find a tab that filled it for a moment. */
+    private fun TestScope.statesDuring(action: () -> Unit): List<BrowserTabsState> {
+        val states = mutableListOf<BrowserTabsState>()
+        val watch = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { controller.tabs.toList(states) }
+        action()
+        runCurrent()
+        watch.cancel()
+        return states
+    }
+
+    @Test
+    fun itComesBackInAWindowOverThePageOnScreen() =
+        runTest {
+            start()
+            val (one, _) = open("one")
+            val (two, session) = open("two")
+            val (three, _) = open("three")
+            controller.selectTab(two)
+            controller.closeTab(two)
+            val under = checkNotNull(state.stageTabId)
+
+            assertTrue(controller.canReopenIn(ReopenPlace.Floating))
+            val states = statesDuring { assertTrue(controller.reopenTabIn(ReopenPlace.Floating, ScreenSide.Right)) }
+            assertEquals(FloatingTab(two, ScreenSide.Right, hasFocus = true), state.floating)
+            assertTrue("it never filled the screen", states.all { it.stageTabId == under })
+            assertEquals("in its place", listOf(one, two, three), state.normalTabs.map { it.id })
+            assertSame(session, controller.floatingSession.value)
+            assertFalse(session.isShelved)
+            assertEquals("never loaded again", listOf("https://two.example/"), session.loadedUrls)
+            assertNull(controller.reopenOffer.value)
+        }
+
+    @Test
+    fun itComesBackBesideThePageOnScreen() =
+        runTest {
+            start()
+            val (one, _) = open("one")
+            val (two, session) = open("two")
+            controller.closeTab(two)
+            val states = statesDuring { assertTrue(controller.reopenTabIn(ReopenPlace.Beside)) }
+            assertEquals(SplitPair(one, two), state.split)
+            assertEquals("with the focus", two, state.activeTabId)
+            assertTrue("it never filled the screen", states.all { it.stageTabId != two || it.split != null })
+            assertSame(session, controller.session.value)
+        }
+
+    @Test
+    fun oneThatWasInSplitViewWithThatPageHasItsPaneBackOrLeavesItForTheWindow() =
+        runTest {
+            start()
+            val (one, _) = open("one")
+            val (two, _) = open("two")
+            controller.openInSplit(one, SplitSlot.First)
+            controller.setSplitRatio(0.4f)
+            controller.closeTab(one)
+            controller.reopenTabIn(ReopenPlace.Beside)
+            assertEquals(SplitPair(one, two, 0.4f), state.split)
+
+            controller.closeTab(one)
+            controller.reopenTabIn(ReopenPlace.Floating)
+            assertNull(state.normalSplit)
+            assertEquals(one, state.floating?.tabId)
+            assertEquals(two, state.stageTabId)
+        }
+
+    @Test
+    fun inAnOpenSplitViewItTakesThePaneWithoutTheFocus() =
+        runTest {
+            start()
+            val (one, _) = open("one")
+            val (two, _) = open("two")
+            val (three, _) = open("three")
+            controller.closeTab(three)
+            controller.openPair(one, two)
+            controller.selectTab(two)
+            controller.reopenTabIn(ReopenPlace.Beside)
+            assertEquals(SplitPair(three, two), state.split)
+            assertNotNull("the other is still open", state.find(one))
+        }
+
+    @Test
+    fun aTabThatFloatsMakesWayInTheWindowAndStaysOverASplitView() =
+        runTest {
+            start()
+            val (one, _) = open("one")
+            val (two, _) = open("two")
+            val (three, _) = open("three")
+            controller.selectTab(one)
+            controller.floatTab(two, ScreenSide.Right)
+            controller.closeTab(three)
+            controller.reopenTabIn(ReopenPlace.Floating, ScreenSide.Left)
+            assertEquals(
+                "where the other one stood",
+                FloatingTab(three, ScreenSide.Right, hasFocus = true),
+                state.floating,
+            )
+            assertEquals(one, state.stageTabId)
+            assertNotNull(state.find(two))
+
+            controller.floatTab(two, ScreenSide.Right)
+            controller.closeTab(three)
+            controller.reopenTabIn(ReopenPlace.Beside)
+            assertEquals(SplitPair(one, three), state.split)
+            assertEquals(two, state.floating?.tabId)
+        }
+
+    @Test
+    fun itIsPinnedOrInItsGroupThereToo() =
+        runTest {
+            start()
+            open("one")
+            val (two, _) = open("two")
+            val (three, _) = open("three")
+            val (four, _) = open("four")
+            controller.pinTabs(listOf(two))
+            controller.groupTabs(listOf(three), "Trip", TabGroupColor.Blue)
+            controller.selectTab(four)
+
+            controller.closeTab(two)
+            controller.reopenTabIn(ReopenPlace.Floating)
+            assertTrue(state.find(two)!!.isPinned)
+            assertEquals(two, state.normalTabs.first().id)
+
+            controller.closeTab(three)
+            controller.reopenTabIn(ReopenPlace.Beside)
+            assertEquals("Trip", state.normalGroups.single { it.id == state.find(three)?.groupId }.name)
+            assertEquals(SplitPair(four, three), state.split)
+        }
+
+    @Test
+    fun withoutRoomItFillsTheScreen() =
+        runTest {
+            start()
+            open("one")
+            for (place in ReopenPlace.entries) {
+                controller.onRoomForTwo(true)
+                controller.onRoomToFloat(true)
+                val (id, _) = open(place.name.lowercase())
+                controller.closeTab(id)
+                assertTrue(controller.canReopenIn(place))
+                controller.onRoomForTwo(false)
+                controller.onRoomToFloat(false)
+                assertFalse(controller.canReopenIn(place))
+                assertTrue(controller.reopenTabIn(place))
+                assertEquals(id, state.activeTabId)
+                assertNull(state.floating)
+                assertNull(state.split)
+            }
+        }
+
+    @Test
+    fun overThePageThatStandsInForTheLastTabThereIsNothingToBeBeside() =
+        runTest {
+            start()
+            val (one, _) = open("one")
+            controller.closeTab(one)
+            assertFalse(ReopenPlace.entries.any(controller::canReopenIn))
+            assertTrue(controller.reopenTabIn(ReopenPlace.Beside))
+            assertEquals(listOf(one), state.normalTabs.map { it.id })
+
+            controller.closeTab(one)
+            controller.submit("other.example", "https://search.example/?q=%s")
+            engine.session.finishLoading(title = "other")
+            assertTrue("there is a page now", ReopenPlace.entries.all(controller::canReopenIn))
+        }
+
+    @Test
+    fun aRegularTabNeverComesBackOverAPrivateOne() =
+        runTest {
+            start()
+            open("one")
+            val (two, _) = open("two")
+            controller.closeTab(two)
+            controller.openTab("https://secret.example/", isPrivate = true)
+            assertFalse(ReopenPlace.entries.any(controller::canReopenIn))
         }
 
     // The page meanwhile

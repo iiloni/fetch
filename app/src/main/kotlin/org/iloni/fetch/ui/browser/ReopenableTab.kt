@@ -15,16 +15,20 @@ import org.iloni.fetch.browser.TabModel
 /**
  * The tab the user closed last, while it is offered: for a few seconds from when it closed, or from when
  * the one closed after it came back. Then the menu still has it. The time runs on while the offer is
- * out of sight, and is longer for whoever has asked Android for more, or explores by touch.
+ * out of sight, and is longer for whoever has asked Android for more, or explores by touch. While its pill is held for the
+ * choice of where the tab comes back ([isHeld]) it stands still, and it begins anew if none is made.
  */
 @Composable
-internal fun rememberReopenableTab(controller: BrowserController): TabModel? {
+internal fun rememberReopenableTab(
+    controller: BrowserController,
+    isHeld: Boolean = false,
+): TabModel? {
     val closed by controller.reopenOffer.collectAsStateWithLifecycle()
     val timeouts = LocalAccessibilityManager.current
     val context = LocalContext.current
     // By its id, as its title may still change.
-    LaunchedEffect(controller, closed?.id) {
-        if (closed == null) return@LaunchedEffect
+    LaunchedEffect(controller, closed?.id, isHeld) {
+        if (closed == null || isHeld) return@LaunchedEffect
         val explores = context.getSystemService<AccessibilityManager>()?.isTouchExplorationEnabled == true
         val least = if (explores) REOPEN_EXPLORING_MS else REOPEN_MS
         delay(

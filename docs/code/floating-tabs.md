@@ -42,6 +42,7 @@ It is drawn in two parts that meet at every frame, both by one `EdgeWindowState`
 - While choosing, nothing floats yet: the page is the stage's, drawn back to the window's place (`FloatingTabWindow.standAt`, `SplitView.stand`), and becomes the window's without moving
   (`opensInPlace`). The picker itself is in [split-view.md](split-view.md).
 - The phone's drag is `DropTarget.Float` of `SwitcherPull` ([tabs.md](tabs.md)), and the strip's the `FloatZone` of `TabDrag` ([split-view.md](split-view.md)).
+- A closed tab comes back in a window through `reopenTabIn` ([tabs.md](tabs.md)).
 
 ## Beside others
 

@@ -551,7 +551,53 @@ class BrowserController(
      * and split view, and on screen if it was or is to [show]. The one closed before it can then follow. A
      * new tab page that only took the place of the last tab goes again. False when there is none.
      */
-    fun reopenTab(show: Boolean = false): Boolean {
+    fun reopenTab(show: Boolean = false): Boolean =
+        reopen { state, closed ->
+            val back = state.reopening(closed.place.copy(wasActive = closed.place.wasActive || show))
+            standInFor(closed)?.let(back::without) ?: back
+        }
+
+    /**
+     * Brings that tab back at [place] at once, with the focus: beside the page on screen or in a window over it, which
+     * then first stands on [side] ([floatTab]). Where it can't be there ([canReopenIn]), it fills the screen.
+     */
+    fun reopenTabIn(
+        place: ReopenPlace,
+        side: ScreenSide = ScreenSide.Left,
+    ): Boolean {
+        if (!canReopenIn(place)) return reopenTab(show = true)
+        return reopen { state, closed -> checkNotNull(state.reopeningIn(place, closed, side)) }
+    }
+
+    /**
+     * Whether [reopenTabIn] has [place] for the tab the user closed last. The new tab page that only took the place of
+     * the last tab goes as that comes back, so there is nothing to be beside or over.
+     */
+    fun canReopenIn(place: ReopenPlace): Boolean {
+        val closed = closedTabs.lastOrNull() ?: return false
+        return mutableTabs.value.reopeningIn(place, closed, ScreenSide.Left) != null
+    }
+
+    private fun BrowserTabsState.reopeningIn(
+        place: ReopenPlace,
+        closed: ClosedTab,
+        side: ScreenSide,
+    ): BrowserTabsState? {
+        val blank = standInFor(closed)
+        if (blank != null && blank.id == stageTabId) return null
+        val state = if (blank != null) without(blank) else this
+        return when (place) {
+            ReopenPlace.Beside -> state.reopeningBeside(closed.place)
+            ReopenPlace.Floating -> state.reopeningInWindow(closed.place, side)
+        }
+    }
+
+    /** The new tab page that took the place of [closed], the last tab, if nothing was done with it. */
+    private fun standInFor(closed: ClosedTab): TabModel? =
+        closed.replacement?.let(mutableTabs.value::find)?.takeIf { isUnused(it) && !it.isPinned }
+
+    /** Brings back the tab closed last to where [placed] has it, which leaves out what stood in for it. */
+    private inline fun reopen(placed: (BrowserTabsState, ClosedTab) -> BrowserTabsState): Boolean {
         val closed = closedTabs.removeLastOrNull() ?: return false
         closed.watch?.cancel()
         val tab = closed.tab
@@ -560,14 +606,8 @@ class BrowserController(
             live[tab.id] = it
             it.session.setShelved(false)
         }
-        val blank = closed.replacement?.let(mutableTabs.value::find)?.takeIf { isUnused(it) && !it.isPinned }
-        captureLeaving {
-            mutableTabs.update { state ->
-                val place = closed.place.copy(wasActive = closed.place.wasActive || show)
-                val back = state.reopening(place)
-                if (blank != null) back.without(blank) else back
-            }
-        }
+        val blank = standInFor(closed)
+        captureLeaving { mutableTabs.value = placed(mutableTabs.value, closed) }
         blank?.let(::release)
         closed.live?.let { catchUp(tab.id, isPrivate = false, it) }
         closed.visited?.let { recordVisit(tab.id, it) }
@@ -772,8 +812,7 @@ class BrowserController(
     private fun showBeside(tabId: String): Boolean {
         val state = mutableTabs.value
         val stage = state.stageTabId ?: return false
-        val slot = state.split?.slotOf(stage)?.opposite ?: SplitSlot.Second
-        val shown = state.splitWith(tabId, slot)?.focusing(stage) ?: return false
+        val shown = state.splitWith(tabId, state.slotBeside)?.focusing(stage) ?: return false
         val focused = state.activeTabId?.let(shown::find)?.takeIf { shown.isFloating(it.id) }
         return show(if (focused != null) shown.showing(focused) else shown)
     }

@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -18,10 +19,13 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -30,6 +34,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.ScreenSide
+import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarForm
@@ -48,6 +54,7 @@ import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.bar.barButtonTag
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
+import org.iloni.fetch.ui.peek.PEEK_MENU_TAG
 import org.iloni.fetch.ui.tabs.TAB_DONE_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -397,6 +404,163 @@ class ReopenPillScreenTest {
         compose.runOnUiThread { controller.closeTab(tabs.activeTabId!!) }
         pass(LANDING_MS)
         compose.onNodeWithTag(REOPEN_PILL_TAG).assertContentDescriptionEquals("Reopen tab, Two")
+    }
+
+    // Held, for where it comes back
+
+    private fun hold() {
+        compose.onNodeWithTag(REOPEN_PILL_TAG).performTouchInput { longClick() }
+        pass(LANDING_MS)
+    }
+
+    @Test
+    fun heldItOffersAWindow() {
+        show()
+        open("One", "Two")
+        val (one, two) = tabs.tabs.map { it.id }
+        close()
+        hold()
+        val menu = rect(PEEK_MENU_TAG)!!
+        assertTrue("over the pill", menu.bottom <= rect(REOPEN_PILL_TAG)!!.top)
+        compose.onNodeWithTag(REOPEN_SPLIT_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(REOPEN_FLOAT_TAG).performClick()
+        pass(LANDING_MS)
+        assertEquals(two, tabs.floating?.tabId)
+        assertEquals(one, tabs.stageTabId)
+        assertNull("the choice is gone", rect(PEEK_MENU_TAG))
+        assertFalse(isOffered())
+    }
+
+    @Test
+    fun andSplitView() {
+        show()
+        open("One", "Two")
+        val (one, two) = tabs.tabs.map { it.id }
+        close()
+        hold()
+        compose.onNodeWithTag(REOPEN_SPLIT_TAG).performClick()
+        pass(LANDING_MS)
+        assertEquals(SplitPair(one, two), tabs.split)
+        assertFalse(isOffered())
+    }
+
+    @Test
+    fun theOfferStaysAsLongAsTheChoiceIsOpenAndALittleLonger() {
+        show()
+        open("One", "Two")
+        close()
+        hold()
+        pass(REOPEN_MS * 3)
+        assertTrue(isOffered())
+        compose.onNodeWithTag(REOPEN_FLOAT_TAG).assertIsDisplayed()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        pass(LANDING_MS)
+        assertNull(rect(PEEK_MENU_TAG))
+        assertTrue("not snatched away", isOffered())
+        assertEquals("nothing was chosen", listOf("One"), tabs.tabs.map { it.title })
+        pass(REOPEN_MS)
+        assertFalse(isOffered())
+    }
+
+    @Test
+    fun theChoiceClosesOnceTheTabIsNoLongerOffered() {
+        show()
+        open("One", "Two")
+        close()
+        hold()
+        compose.runOnUiThread { controller.onBackground() }
+        pass(LANDING_MS)
+        assertNull(rect(PEEK_MENU_TAG))
+        assertFalse(isOffered())
+    }
+
+    @Test
+    fun overTheNewTabPageLeftByTheLastTabHoldingOffersNothing() {
+        show()
+        open("One")
+        close()
+        compose
+            .onNodeWithTag(REOPEN_PILL_TAG)
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
+        assertEquals(emptyList<String>(), actions().map { it.label })
+        hold()
+        assertNull(rect(PEEK_MENU_TAG))
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h400dp")
+    fun whatHasNoRoomIsNotOffered() {
+        show(WindowGeometry(widthDp = 411f, heightDp = 400f))
+        open("One", "Two")
+        close()
+        assertFalse("two pages don't fit", tabs.hasRoomForTwo)
+        hold()
+        compose.onNodeWithTag(REOPEN_SPLIT_TAG).assertDoesNotExist()
+        assertEquals(tabs.hasRoomToFloat, rect(REOPEN_FLOAT_TAG) != null)
+    }
+
+    private fun actions() =
+        compose
+            .onNodeWithTag(REOPEN_PILL_TAG)
+            .fetchSemanticsNode()
+            .config
+            .getOrElse(SemanticsActions.CustomActions) { emptyList() }
+
+    @Test
+    fun assistiveTechnologyHasBothOnThePill() {
+        show()
+        open("One", "Two")
+        val two = tabs.activeTabId
+        close()
+        assertEquals(listOf("Floating window", "Split view"), actions().map { it.label })
+        compose.runOnUiThread { actions().first().action() }
+        pass(LANDING_MS)
+        assertEquals(two, tabs.floating?.tabId)
+    }
+
+    @Test
+    fun asTwoIconsBesideAWindowsPillAndAParkedPreviewItHasRoomForTheChoice() {
+        show()
+        open("One", "Two", "Three")
+        compose.runOnUiThread {
+            controller.floatTab(tabs.tabs[1].id, ScreenSide.Left)
+            controller.selectTab(tabs.tabs[2].id)
+            controller.peekAt("https://preview.example/")
+            engine.session.finishLoading(title = "Preview")
+            controller.parkPeek()
+        }
+        compose.waitForIdle()
+        close()
+        assertTrue("without its name", rect(REOPEN_PILL_TAG)!!.width < px(120))
+        assertChoiceFits()
+    }
+
+    @Test
+    @Config(qualifiers = "w914dp-h411dp")
+    fun thereIsRoomForTheChoiceOnAPhoneOnItsSide() {
+        show(WindowGeometry(widthDp = 914f, heightDp = 411f))
+        open("One", "Two")
+        close()
+        assertChoiceFits()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun andAtTheEdgeOfALargeScreen() {
+        show(TABLET)
+        open("One", "Two")
+        close()
+        assertChoiceFits()
+    }
+
+    private fun assertChoiceFits() {
+        hold()
+        val menu = rect(PEEK_MENU_TAG)!!
+        val screen = compose.onRoot().fetchSemanticsNode().size
+        assertTrue("$menu", menu.left >= 0f && menu.right <= screen.width && menu.top >= 0f)
+        assertTrue("$menu", menu.bottom <= rect(REOPEN_PILL_TAG)!!.top)
+        compose.onNodeWithTag(REOPEN_FLOAT_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(REOPEN_SPLIT_TAG).assertIsDisplayed()
     }
 
     @Test
