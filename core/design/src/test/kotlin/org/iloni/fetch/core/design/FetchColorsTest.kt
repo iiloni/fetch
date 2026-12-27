@@ -117,15 +117,6 @@ class FetchColorsTest {
                     colors.assertPair(1.07f, glass, field, "the glass around a field, $where")
                 }
             }
-            // The menu's switches: their icons in a field of their own, on the accent once they are on.
-            for (page in worstCasePages + colors.background) {
-                val glass = colors.glassThickTint.compositeOver(page)
-                val ground = colors.groups.tint(colors.groups.slate).compositeOver(glass)
-                val where = "on a neutral tile on thick glass over ${page.toHex()}"
-                colors.assertPair(4.5f, colors.content, ground, "content $where")
-                colors.assertPair(3f, colors.accent, ground, "accent $where")
-                colors.assertPair(3f, colors.content, colors.glassField.compositeOver(ground), "an icon $where")
-            }
         }
     }
 
@@ -160,6 +151,39 @@ class FetchColorsTest {
             LightFetchColors.glassGroup.compositeOver(glass),
             "the glass around a group",
         )
+    }
+
+    /**
+     * The menu, whose switches are a group like the console's rows, their icons in a field of their own or on the accent. The text keeps
+     * its contrast under the finger; muted text, which has none to spare, gives a little of it up for as long.
+     */
+    @Test
+    fun whatIsPressedInTheMenuShowsItAndStaysLegibleOverAnyPage() {
+        for (colors in schemes) {
+            for (tint in listOf(colors.glassThickTint, colors.glassFallbackTint)) {
+                for (page in worstCasePages + colors.background) {
+                    for (site in List(24) { Color.hsv(it * 15f, 1f, 1f) } + Color.White) {
+                        val glass = fetchSiteWash(site, colors).compositeOver(tint.compositeOver(page))
+                        val group = colors.glassGroup.compositeOver(glass)
+                        val over = "over ${page.toHex()}, tinted by ${site.toHex()}"
+                        for ((name, ground) in listOf("in a group" to group, "on the glass" to glass)) {
+                            val pressed = colors.glassPress.compositeOver(ground)
+                            colors.assertPair(1.1f, ground, pressed, "a press $name $over")
+                            colors.assertPair(7f, colors.content, pressed, "pressed content $name $over")
+                            colors.assertPair(3.9f, colors.contentMuted, pressed, "pressed muted text $name $over")
+                            colors.assertPair(3f, colors.accent, pressed, "pressed accent $name $over")
+                            val field = colors.glassField.compositeOver(pressed)
+                            colors.assertPair(3f, colors.content, field, "a pressed switch's icon $name $over")
+                        }
+                        for (fill in colors.groups.fills) {
+                            val tile = colors.glassPress.compositeOver(colors.groups.tint(fill).compositeOver(glass))
+                            colors.assertPair(4.5f, colors.content, tile, "a pressed tile's name $over")
+                            colors.assertPair(3f, fill, tile, "a pressed tile's icon $over")
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /** What is selected in a window of thick glass: the dev console's chips. */
