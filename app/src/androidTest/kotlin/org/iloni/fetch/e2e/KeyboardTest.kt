@@ -6,7 +6,6 @@ import android.graphics.Rect
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.View
-import android.view.WindowInsets
 import android.view.inspector.WindowInspector
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -297,16 +296,21 @@ class KeyboardTest {
 
         fetch.open(first)
         val three = activeTab()
-        onMain { check(browser.openPair(two, three)) }
-        fetch.await("both panes are there") { browser.pairedSession.value != null }
-        for (pane in listOf(two, three, two)) {
-            val before = focusedView()
-            onMain { browser.selectTab(pane) }
-            // The bar's tab changes some frames ahead of the focus: a key in between is still the last pane's.
-            fetch.await("the focus has moved") { focusedView().let { it != null && it !== before } }
+        moveFocus { check(browser.openPair(two, three)) }
+        assertEquals("the upper pane has the bar", two, activeTab())
+        awaitKeysScroll("a split view opening")
+        for (pane in listOf(three, two, three)) {
+            moveFocus { browser.selectTab(pane) }
             assertEquals("the pane has the bar", pane, activeTab())
             awaitKeysScroll("the focus moving between panes")
         }
+    }
+
+    /** The bar's tab changes with [action], some frames ahead of the focus: a key in between is still the last page's. */
+    private fun moveFocus(action: () -> Unit) {
+        val before = focusedView()
+        onMain(action)
+        fetch.await("the focus has moved") { focusedView().let { it != null && it !== before } }
     }
 
     @Test
@@ -513,17 +517,7 @@ class KeyboardTest {
 
     private fun onMain(action: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(action)
 
-    /** How many pixels at the display's foot the keyboard has, as Fetch's window is told. */
-    private fun keyboardHeight(): Int {
-        var height = 0
-        onMain {
-            height =
-                WindowInspector.getGlobalWindowViews().maxOfOrNull {
-                    it.rootWindowInsets?.getInsets(WindowInsets.Type.ime())?.bottom ?: 0
-                } ?: 0
-        }
-        return height
-    }
+    private fun keyboardHeight() = fetch.keyboardHeight()
 
     private fun keyboardTop() = fetch.height - keyboardHeight()
 
