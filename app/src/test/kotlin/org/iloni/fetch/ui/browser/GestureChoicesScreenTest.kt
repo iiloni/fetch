@@ -896,6 +896,15 @@ class GestureChoicesScreenTest {
                 }
             }
 
+            BarShortcut.Home -> {
+                compose.runOnIdle {
+                    assertTrue(session.state.value.isBlank)
+                    assertTrue(controller.goBack())
+                    session.finishLoading(title = "2")
+                    assertEquals(url(2), session.state.value.url)
+                }
+            }
+
             BarShortcut.Off -> {
                 error("Nothing to do")
             }
@@ -1184,7 +1193,7 @@ class GestureChoicesScreenTest {
     fun everyShortcutWorksOnTheMiniPillWhichStaysSmall() {
         show()
         val session = collapsedPage()
-        for (hold in MiniPillHold.entries - MiniPillHold.Off - MiniPillHold.EditAddress) {
+        for (hold in MiniPillHold.entries - MiniPillHold.Off - MiniPillHold.EditAddress - MiniPillHold.Home) {
             val shortcut = hold.shortcut!!
             use(BarGestures(holdMiniPill = hold))
             assertEquals(LABELS.getValue(shortcut), miniHoldLabel())
@@ -1193,6 +1202,17 @@ class GestureChoicesScreenTest {
             assertSmall()
         }
         mini().performClick()
+        assertFull()
+    }
+
+    /** It leads to another page, which has the whole bar. */
+    @Test
+    fun homeOnTheMiniPillBringsTheBarBack() {
+        show(BarGestures(holdMiniPill = MiniPillHold.Home))
+        val session = collapsedPage()
+        assertEquals("Home", miniHoldLabel())
+        mini().performTouchInput { longClick() }
+        assertDone(BarShortcut.Home, session, times = 1)
         assertFull()
     }
 
@@ -1437,6 +1457,7 @@ class GestureChoicesScreenTest {
                 BarShortcut.History to "History",
                 BarShortcut.Share to "Share",
                 BarShortcut.DesktopSite to "Desktop site",
+                BarShortcut.Home to "Home",
             )
     }
 }

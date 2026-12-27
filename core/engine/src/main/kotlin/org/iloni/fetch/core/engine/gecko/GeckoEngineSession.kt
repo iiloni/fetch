@@ -341,6 +341,15 @@ internal class GeckoEngineSession(
         load(url, loader, isLink = true)
     }
 
+    override fun loadBlank() {
+        // The gate would go on waiting for that page, and hold back the blank one.
+        if (!state.value.hasPage) {
+            mutableState.update(pageLoad::abandoned)
+            layoutMode.forgotten(hasPage = false)
+        }
+        load(EngineSessionState.ABOUT_BLANK, GeckoSession.Loader(), isLink = false)
+    }
+
     private val isOpen: Boolean get() = !closed && session.isOpen
 
     /**
@@ -406,8 +415,10 @@ internal class GeckoEngineSession(
     }
 
     override fun goBack() {
-        expectHistory(offset = -1)
-        session.goBack()
+        // Gecko passes over pages the user never touched, but the one left for the new tab page is what they want back.
+        val skipsUntouched = !state.value.isBlank
+        expectHistory(offset = -1, skipsUntouched)
+        session.goBack(skipsUntouched)
     }
 
     override fun goForward() {
@@ -420,8 +431,11 @@ internal class GeckoEngineSession(
      * An entry of the page on screen (`pushState`, a part of the page) loads nothing, and one that is not known
      * may be such: the page keeps its layout then.
      */
-    private fun expectHistory(offset: Int) {
-        val destination = historyPage(offset)
+    private fun expectHistory(
+        offset: Int,
+        skipsUntouched: Boolean = true,
+    ) {
+        val destination = historyPage(offset, skipsUntouched)
         mutableState.update { pageLoad.expected(it, destination?.url) }
         if (destination == null || destination.isSameDocument) return
         val desktop = modeFor(LinkRequest(destination.url, isDirectNavigation = true).toNavigation())
@@ -429,13 +443,19 @@ internal class GeckoEngineSession(
     }
 
     /** What Gecko last told of its history is only trusted once that has caught up with the page showing. */
-    private fun historyPage(offset: Int): HistoryPage? {
+    private fun historyPage(
+        offset: Int,
+        skipsUntouched: Boolean,
+    ): HistoryPage? {
         val history = savedState ?: return null
         val current = history.currentIndex
         if (history.getOrNull(current)?.uri != state.value.url) return null
         val entries = history.entries()
         val index =
-            historyDestination(current, offset, history.size) { entries.getOrNull(it)?.wasUsed ?: true }
+            historyDestination(current, offset, history.size) {
+                !skipsUntouched ||
+                    entries.getOrNull(it)?.wasUsed ?: true
+            }
         val url = history.getOrNull(index)?.uri ?: return null
         val document = entries.getOrNull(index)?.document
         return HistoryPage(url, isSameDocument = document != null && document == entries.getOrNull(current)?.document)
@@ -520,7 +540,9 @@ internal class GeckoEngineSession(
     /** [savedState], after the history of the session [before], or that one's alone until this one has a page. */
     private fun wholeState(): GeckoSession.SessionState? {
         val earlier = before?.wholeState() ?: return savedState
-        val own = savedState?.takeUnless { state.value.isBlank } ?: return earlier
+        // A blank page after one of its own is where the user went from there.
+        val hasOwn = state.value.run { !isBlank || canGoBack || canGoForward }
+        val own = savedState?.takeIf { hasOwn } ?: return earlier
         return joinHistories(earlier.toString(), own.toString())?.let(GeckoSession.SessionState::fromString) ?: own
     }
 
@@ -658,7 +680,8 @@ internal class GeckoEngineSession(
         val crashLoop = now - lastCrashAt < CRASH_LOOP_WINDOW_MS
         lastCrashAt = now
         val saved = savedState
-        val url = if (state.value.isBlank) requestedUrl else state.value.url
+        // On a blank page with a history, what was asked for last may be a page further on.
+        val url = if (state.value.isBlank) saved?.currentPage()?.url ?: requestedUrl else state.value.url
         val isLink = requestedLink
         val recover: (() -> Unit)? =
             when {

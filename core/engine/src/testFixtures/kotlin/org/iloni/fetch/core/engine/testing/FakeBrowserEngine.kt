@@ -282,6 +282,13 @@ class FakeEngineSession(
         open(EngineNavigation(url, isDirect = true))
     }
 
+    /** Blank at once, as the engine needs no answer for it. A page still to come leaves nothing in the history. */
+    override fun loadBlank() {
+        if (state.value.isAwaited) history.removeAt(index--)
+        open(EngineNavigation(EngineSessionState.ABOUT_BLANK, isDirect = true))
+        mutableState.update { it.copy(isLoading = false, progress = 100) }
+    }
+
     /** The session [loadLink] was last told a link was in, or null after any other load. */
     var linkedFrom: EngineSession? = null
         private set
