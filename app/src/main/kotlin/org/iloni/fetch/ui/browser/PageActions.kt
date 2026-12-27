@@ -34,6 +34,9 @@ import org.iloni.fetch.ui.library.rememberLibraryWriter
 import org.iloni.fetch.ui.library.toggle
 import org.iloni.fetch.ui.settings.SettingsPage
 
+/** Whether it is at a web page, whose address means something to others: what Share and bookmarks need. */
+internal val EngineSessionState.isOnWeb: Boolean get() = !isBlank && LinkKind.of(url) == LinkKind.Web
+
 /** What the browser's actions do beyond the controller's own calls. A null hook leaves its action out. */
 internal class ActionHooks(
     /** Back in the tab, while there is anywhere to go. */
@@ -166,7 +169,7 @@ internal fun pageActions(
     inSplit: Boolean = false,
 ): Map<BarAction, BrowserAction> {
     val hasPage = hasSession && !page.isBlank
-    val onWeb = !page.isBlank && LinkKind.of(page.url) == LinkKind.Web
+    val onWeb = page.isOnWeb
 
     @Composable
     fun action(
