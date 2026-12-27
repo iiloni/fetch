@@ -45,9 +45,9 @@ the user's buttons).
 - `TabStrip` holds chips with the site's icon or, without one, its host's monogram. The active one is in the accent or private
   accent, on one backing that slides between tabs on the bar spring, lifted with a shadow while it moves.
 - `StripLayout` shares the width: chips go down to a minimum and then the strip scrolls, keeping the active tab in view.
-  Group labels are of their own width.
+  Group labels are of their own width, and so are pinned tabs shown as icons (`TabStripItem.asIcon`, `iconChipWidth`).
 - `StripMove` (`StripMotion.kt`) is the one spring on which chips make room for one another. The active backing and the groups' tints
-  follow it too.
+  follow it too. A tab that is pinned or unpinned closes up where it stood and grows where it goes (`movedTabs`).
 - A chip is one surface. Its circular close control is laid over its end while chips are wide enough, and always on the
   active one. In split view both chips have an "Exit split view" control in its place. Every chip has a "Close" accessibility
   action.
@@ -56,6 +56,7 @@ the user's buttons).
   (`GroupTints`). A tap folds the group; holding the label opens its name and color.
 - A swipe up anywhere on the strip opens the switcher and is claimed before its list can scroll. A sideways drag
   scrolls it. Lifting a chip out is in [split-view.md](split-view.md).
+- `StripTabMenu` is the menu of a chip that was held and let go in place, to pin its tab or close it. `TabDrag` opens it.
 
 ## Gestures
 

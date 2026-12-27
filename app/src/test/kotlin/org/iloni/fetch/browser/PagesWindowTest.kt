@@ -103,6 +103,19 @@ class PagesWindowTest {
         }
 
     @Test
+    fun aWindowTheUserPinnedStays() =
+        runTest {
+            start()
+            val opener = open("claude")
+            val window = windowOf(opener)
+            controller.pinTabs(listOf(window.id))
+
+            closeItself(window)
+            assertEquals(window.id, state.activeTabId)
+            assertFalse(window.session.isClosed)
+        }
+
+    @Test
     fun aUserWhoHasMovedOnStaysWhereTheyAre() =
         runTest {
             start()

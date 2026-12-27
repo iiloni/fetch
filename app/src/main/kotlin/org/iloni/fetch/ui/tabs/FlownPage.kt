@@ -58,9 +58,11 @@ internal class PlannedCards(
         tabId: String,
         measured: Map<String, Rect>,
     ): Rect? {
-        val card = plan.places.firstOrNull { it.key == tabId }?.bounds ?: return null
+        // Those on the shelf only say where another there is, which may not stand where the plan has it.
+        val places = plan.places.takeIf { all -> all.any { it.tabId == tabId } } ?: plan.shelf?.places.orEmpty()
+        val card = places.firstOrNull { it.tabId == tabId }?.bounds ?: return null
         val (known, picture) =
-            plan.places.firstNotNullOfOrNull { place -> measured[place.key]?.let { place.bounds to it } } ?: return null
+            places.firstNotNullOfOrNull { place -> measured[place.tabId]?.let { place.bounds to it } } ?: return null
         val (left, right) =
             if (isRtl) {
                 known.right - card.right to known.left - card.left

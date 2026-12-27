@@ -30,6 +30,8 @@ data class TabModel(
     val link: LinkSource? = null,
     /** Its page took the place of another, still at hand, which back from its first page returns to. */
     val hasPageBefore: Boolean = false,
+    /** The user pinned it: it stands before the others of its set and is not closed along with them. */
+    val isPinned: Boolean = false,
 ) {
     /** Nothing loaded yet: the new tab page. */
     val isBlank: Boolean get() = url.isEmpty() || url == EngineSessionState.ABOUT_BLANK

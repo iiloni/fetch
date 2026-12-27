@@ -157,6 +157,7 @@ class SettingsActions(
     val onPreviewExpansion: (PreviewExpansion) -> Unit = {},
     val onDeveloperMode: (Boolean) -> Unit = {},
     val onDevConsole: (Boolean) -> Unit = {},
+    val onPinnedTabsAsIcons: (Boolean) -> Unit = {},
 )
 
 /**
@@ -644,6 +645,7 @@ internal const val SETTINGS_DARK_PAGES_TAG = "settings_dark_pages"
 internal const val SETTINGS_PURE_BLACK_TAG = "settings_pure_black"
 internal const val SETTINGS_SITE_TINT_TAG = "settings_site_tint"
 internal const val SETTINGS_EXPAND_ON_TAP_TAG = "settings_expand_on_tap"
+internal const val SETTINGS_PINNED_ICONS_TAG = "settings_pinned_icons"
 internal const val SETTINGS_TOOLBAR_EDITOR_TAG = "settings_toolbar_editor"
 internal const val SETTINGS_ADBLOCK_CHECK_TAG = "settings_adblock_check"
 internal const val SETTINGS_CLEAR_DATA_TAG = "settings_clear_data"

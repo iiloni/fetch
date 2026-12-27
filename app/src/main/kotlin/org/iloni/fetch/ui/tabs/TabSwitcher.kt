@@ -74,14 +74,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
@@ -131,6 +134,8 @@ data class TabCard(
     val url: String = "",
     /** The group it is in, if any. */
     val groupId: String? = null,
+    /** Whether the user pinned it. Its card is a small one, on a shelf at the foot of the grid. */
+    val isPinned: Boolean = false,
 )
 
 /** Pictures of tabs, read as the switcher shows them. */
@@ -155,7 +160,7 @@ data class TabSwitcherActions(
     val onNewTab: () -> Unit,
     /** Shows the private set (true) or the regular one, without leaving the switcher. */
     val onShowPrivate: (Boolean) -> Unit,
-    /** Closes every tab of the set showing. */
+    /** Closes every tab of the set showing, but for pinned regular ones. */
     val onCloseAll: () -> Unit,
     val onUndo: () -> Unit,
     val onDismiss: () -> Unit,
@@ -164,6 +169,8 @@ data class TabSwitcherActions(
     val onBookmarkSelected: (List<String>) -> Unit = {},
     /** Shows two tabs in split view; null where there is no room for it. */
     val onSplitSelected: ((first: String, second: String) -> Unit)? = null,
+    /** Pins tabs, or has pinned ones be ordinary ones again. */
+    val onPin: (tabIds: List<String>, pin: Boolean) -> Unit = { _, _ -> },
     /** Folds a group away, or unfolds it. */
     val onToggleGroup: (groupId: String) -> Unit = {},
     val onEditGroup: (groupId: String) -> Unit = {},
@@ -197,6 +204,8 @@ fun TabSwitcher(
     pictures: TabPictures? = null,
     /** The regular tabs just closed that can still be brought back. */
     undoTabs: List<TabCard> = emptyList(),
+    /** How many pinned tabs stayed as Close all closed those. */
+    undoKept: Int = 0,
     liveBlur: Boolean = true,
     transition: TabSwitcherTransition? = null,
     /** On its way out: the undo bar and the cards then hold their places as it goes. */
@@ -372,10 +381,11 @@ fun TabSwitcher(
             // Before the dock, so the bar slides out from behind it and back.
             if (undo.isPresent) {
                 // Keeps what it said on the bar while it leaves.
-                val last = remember { arrayOf(undoTabs) }
-                if (undoTabs.isNotEmpty()) last[0] = undoTabs
+                val last = remember { arrayOf(undoTabs to undoKept) }
+                if (undoTabs.isNotEmpty()) last[0] = undoTabs to undoKept
                 UndoBar(
-                    closed = last[0],
+                    closed = last[0].first,
+                    kept = last[0].second,
                     onUndo = actions.onUndo,
                     modifier =
                         Modifier
@@ -394,6 +404,7 @@ fun TabSwitcher(
                 selectedCount = shown.count { it.id in selection },
                 hasTabs = shown.isNotEmpty() && pick == null,
                 isPrivate = showingPrivate,
+                keepsPinned = !showingPrivate && shown.any { it.isPinned },
                 cover = if (showingPrivate) privateCover else regularCover,
                 tooltips = tooltips,
                 onSelect = { if (!leaving) selection.start() },
@@ -540,7 +551,8 @@ private fun rememberUndoRoom(
 
 /**
  * A tab's card. [selected] says whether it is chosen while selecting, and is null otherwise. One that lies
- * on its group's card ([inGroup]) needs no line around it to stand out.
+ * on its group's card ([inGroup]) needs no line around it to stand out. A pinned one is small, and has its site's icon but no
+ * title: that is only read out.
  */
 @Composable
 internal fun TabCardView(
@@ -556,9 +568,13 @@ internal fun TabCardView(
     onClose: ((String) -> Unit)?,
     transition: TabSwitcherTransition?,
     modifier: Modifier = Modifier,
+    /** Offered to assistive technology alone; others hold the card, which selects it. */
+    onPin: ((List<String>, Boolean) -> Unit)? = null,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
+    val pinnedLabel = stringResource(R.string.tab_pinned_state)
+    val pinLabel = stringResource(if (card.isPinned) R.string.tab_unpin else R.string.tab_pin)
     val motion = FetchTheme.motion
     val haptics = FetchTheme.haptics
     val shape = FetchTheme.shapes.card
@@ -637,21 +653,39 @@ internal fun TabCardView(
                     } else if (onClose != null) {
                         this.selected = card.isActive
                     }
+                    if (card.isPinned) {
+                        contentDescription = title
+                        stateDescription = pinnedLabel
+                    }
+                    if (onPin != null && selected == null) {
+                        customActions =
+                            listOf(
+                                CustomAccessibilityAction(pinLabel) {
+                                    onPin(listOf(card.id), !card.isPinned)
+                                    true
+                                },
+                            )
+                    }
                 }.testTag(TAB_CARD_TAG),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(spacing.touchTarget),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SiteIcon(card, isPrivate, HEADER_ICON_SIZE, Modifier.padding(start = spacing.sm))
-            Text(
-                text = title,
-                style = FetchTheme.typography.tabTitle,
-                color = colors.content,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = spacing.sm),
-            )
+            val before = if (card.isPinned) spacing.xs else spacing.sm
+            SiteIcon(card, isPrivate, HEADER_ICON_SIZE, Modifier.padding(start = before))
+            if (card.isPinned) {
+                Spacer(Modifier.weight(1f))
+            } else {
+                Text(
+                    text = title,
+                    style = FetchTheme.typography.tabTitle,
+                    color = colors.content,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(start = spacing.sm),
+                )
+            }
             if (selected != null) {
                 Box(Modifier.size(spacing.touchTarget), contentAlignment = Alignment.Center) {
                     SelectionMark(selected = selected, isPrivate = isPrivate)
@@ -859,10 +893,14 @@ internal fun EmptyState(
     }
 }
 
-/** What was just [closed], a single tab by its site's icon and title, and the way to take that back. */
+/**
+ * What was just [closed], a single tab by its site's icon and title, and the way to take that back. Pinned tabs that
+ * Close all [kept] are told of too.
+ */
 @Composable
 private fun UndoBar(
     closed: List<TabCard>,
+    kept: Int,
     onUndo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -879,12 +917,14 @@ private fun UndoBar(
                 .testTag(TAB_UNDO_TAG),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val single = closed.singleOrNull()
+        val single = closed.singleOrNull().takeIf { kept == 0 }
         if (single != null) SiteIcon(single, isPrivate = false, HEADER_ICON_SIZE, Modifier.padding(end = spacing.sm))
         Text(
             text =
                 if (single != null) {
                     stringResource(R.string.tabs_closed, single.title.ifEmpty { stringResource(R.string.tab_untitled) })
+                } else if (kept > 0) {
+                    pluralStringResource(R.plurals.tabs_closed_count_kept, closed.size, closed.size, kept)
                 } else {
                     pluralStringResource(R.plurals.tabs_closed_count, closed.size, closed.size)
                 },

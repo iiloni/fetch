@@ -128,11 +128,13 @@ internal class StripMove(
      * The move from here to [places]. New names or widths for the same entries (a page's title, a strip
      * that is itself being resized) are taken over as they are, midway through a move too; entries that come
      * and go start a move from wherever everything is now. A strip with nothing left of the last one, as
-     * between regular and private tabs, is simply there.
+     * between regular and private tabs, is simply there. A tab that comes down to its icon, or gets its title back,
+     * takes the others along as those that come and go do.
      */
     fun toward(places: List<SizedEntry>): StripMove {
         val staying = slots.filterNot { it.isLeaving }
-        if (staying.map { it.key } == places.map { it.entry.key }) {
+        val isSame = staying.map { it.key } == places.map { it.entry.key }
+        if (isSame && staying.zip(places).all { (slot, place) -> slot.entry.iconForm == place.entry.iconForm }) {
             val byKey = places.associateBy { it.entry.key }
             val updated =
                 slots.map { slot ->
@@ -174,19 +176,19 @@ internal class StripMove(
                 slots.mapNotNullTo(HashSet()) { slot ->
                     slot.tintGroup?.id.takeIf { slot.entry is StripEntry.Label && slot.key !in next }
                 }
-            val moved = movedTab(slots, places)
+            val moved = movedTabs(slots, places)
             var after: String? = null
             for (slot in slots) {
-                if (slot.key in next && slot.key != moved) {
+                if (slot.key in next && slot.key !in moved) {
                     after = slot.key
-                } else if (!slot.isTrace || slot.entry.key != moved) {
+                } else if (!slot.isTrace || slot.entry.key !in moved) {
                     leaving.getOrPut(after) { mutableListOf() } +=
                         StripSlot(
                             slot.entry,
                             from = slot.at(fraction),
                             to = StripRoom.None,
                             isLeaving = true,
-                            isTrace = slot.isTrace || slot.key == moved,
+                            isTrace = slot.isTrace || slot.key in moved,
                         )
                 }
             }
@@ -197,7 +199,7 @@ internal class StripMove(
                     add(
                         StripSlot(
                             entry = place.entry,
-                            from = shown[key]?.takeUnless { key == moved }?.at(fraction) ?: StripRoom.None,
+                            from = shown[key]?.takeUnless { key in moved }?.at(fraction) ?: StripRoom.None,
                             to = StripRoom(place.extent.toFloat()),
                             formerGroup = shown[key]?.tintGroup?.takeIf { it.id in dissolved },
                         ),
@@ -207,20 +209,47 @@ internal class StripMove(
             }
         }
 
-        /** The active tab, if [places] has it on another side of its neighbors than [slots] and all else as it was. */
-        private fun movedTab(
+        /**
+         * The tabs that [places] has on another side of their neighbors than [slots]: those that were pinned or are no
+         * longer, or else the active one, if all but that is as it was.
+         */
+        private fun movedTabs(
             slots: List<StripSlot>,
             places: List<SizedEntry>,
-        ): String? {
+        ): Set<String> {
             val active = places.firstOrNull { (it.entry as? StripEntry.Chip)?.tab?.isActive == true }?.entry?.key
             val before = slots.map { it.key }
             val after = places.map { it.entry.key }
             val stayed = before.intersect(after.toSet()).toList()
             val now = after.intersect(before.toSet()).toList()
-            return active.takeIf { stayed != now && stayed - it == now - it }
+            if (stayed == now) return emptySet()
+            val wasPinned = slots.filter { it.entry.isPinned }.mapTo(HashSet()) { it.entry.key }
+            val changed = places.map { it.entry }.filter { it.isPinned != (it.key in wasPinned) }.map { it.key }
+            // The active one may only seem to have moved, as others went past it.
+            if (changed.isEmpty()) return setOfNotNull(active.takeIf { stayed - it == now - it })
+            // Without those that stand among the rest as they did, such as the first of several that are pinned.
+            return changed.fold(changed.toSet()) { moved, key ->
+                val fewer = moved - key
+                if (stayed - fewer == now - fewer) fewer else moved
+            }
         }
     }
 }
+
+private val StripEntry.isPinned: Boolean get() = (this as? StripEntry.Chip)?.tab?.isPinned == true
+
+/** Which of the widths of its own a chip that is only an icon has; 0 for all others. */
+private val StripEntry.iconForm: Int
+    get() {
+        val tab = (this as? StripEntry.Chip)?.tab ?: return 0
+        return if (!tab.asIcon) {
+            0
+        } else if (tab.inSplit) {
+            2
+        } else {
+            1
+        }
+    }
 
 /** The strip's move to [places], [gapPx] apart, from wherever it was. At rest the first time. */
 @Composable

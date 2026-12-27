@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pinned tabs. "Pin tab" rather than "Pin", which puts a page on the new tab page. -->
+    <string name="tab_pin">Pin tab</string>
+    <string name="tab_unpin">Unpin tab</string>
+    <string name="tab_pinned_state">Pinned</string>
+
+    <!-- In the tab switcher -->
+    <string name="tabs_pinned">Pinned</string>
+    <string name="tabs_bulk_pin">Pin</string>
+    <string name="tabs_bulk_pin_description">Pin selected tabs</string>
+    <string name="tabs_bulk_unpin">Unpin</string>
+    <string name="tabs_bulk_unpin_description">Unpin selected tabs</string>
+    <string name="tabs_close_all_but_pinned">Close all but pinned tabs</string>
+    <string name="tabs_pinned_stay">Pinned tabs stay open</string>
+    <plurals name="tabs_closed_count_kept">
+        <item quantity="one">Closed %1$d tab, kept %2$d pinned</item>
+        <item quantity="other">Closed %1$d tabs, kept %2$d pinned</item>
+    </plurals>
+    <plurals name="tabs_close_pinned_title">
+        <item quantity="one">Close %d tab?</item>
+        <item quantity="other">Close %d tabs?</item>
+    </plurals>
+    <plurals name="tabs_close_pinned_body">
+        <item quantity="one">%d of them is pinned.</item>
+        <item quantity="other">%d of them are pinned.</item>
+    </plurals>
+    <plurals name="tabs_close_pinned_only_body">
+        <item quantity="one">It is pinned.</item>
+        <item quantity="other">They are all pinned.</item>
+    </plurals>
+    <string name="tabs_close_keep_pinned">Keep pinned</string>
+
+    <!-- In the tab bar -->
+    <string name="settings_pinned_icons">Pinned tabs as icons</string>
+    <string name="settings_pinned_icons_detail">Shows only the site\'s icon of a pinned tab beside the address.</string>
+</resources>

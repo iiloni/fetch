@@ -114,6 +114,49 @@ class SwitcherPlanTest {
         assertEquals(emptyList<String>(), plan.tabsAt(group.left + 1f, card.center.y.toFloat()))
     }
 
+    @Test
+    fun pinnedTabsStandLastOnAShelfOfSmallerCards() {
+        val plan = switcherPlan(entries("a b G:c"), SHELF_METRICS, pinned = pins("p q r s t"))
+        val shelf = plan.shelf!!
+        assertEquals("below everything else", plan.group("G").bottom + SHELF_METRICS.gap, shelf.top)
+        assertEquals(shelf.bottom, plan.height)
+        val cards = shelf.places.filterIsInstance<SwitcherPlace.Pinned>()
+        assertEquals("pqrst", cards.joinToString("") { it.tabId })
+        assertEquals("four in a row", listOf(4, 1), cards.groupBy { it.bounds.top }.values.map { it.size })
+        assertTrue(cards.all { it.bounds.width < plan.of("a").width })
+        for (card in cards) {
+            assertTrue(card.bounds.left > 0 && card.bounds.right < SHELF_METRICS.width)
+            assertTrue(card.bounds.top >= SHELF_METRICS.shelfHeader && card.bounds.bottom < shelf.height)
+        }
+        val q = cards[1].bounds.center
+        assertEquals(listOf("q"), shelf.tabsAt(q.x.toFloat(), q.y.toFloat()))
+        assertEquals(emptyList<String>(), shelf.tabsAt(1f, 1f))
+        assertEquals("without any there is none", null, plan("a b", columns = 2).shelf)
+    }
+
+    @Test
+    fun onlyWholeRowsOfTheShelfStayInSight() {
+        val shelf = switcherPlan(emptyList(), SHELF_METRICS, pinned = pins("p q r s t")).shelf!!
+        assertEquals(0, shelf.top)
+        assertEquals(shelf.height, shelf.stuckHeight(room = 10_000))
+        val row = (shelf.height - SHELF_METRICS.shelfHeader) / 2
+        assertEquals(SHELF_METRICS.shelfHeader + row, shelf.stuckHeight(room = shelf.height - 1))
+        assertEquals("no part of a row", 0, shelf.stuckHeight(room = SHELF_METRICS.shelfHeader + row - 1))
+    }
+
+    @Test
+    fun theGridOpensOnAPinnedTabsRow() {
+        val plan = switcherPlan(entries("a b c"), SHELF_METRICS, pinned = pins("p q r s t", active = "t"))
+        val last = plan.shelf!!.places.last()
+        assertEquals(plan.shelf!!.top + last.bounds.top, plan.openingOn())
+        assertEquals(plan.of("c").top, plan.openingOn("c"))
+    }
+
+    private fun pins(
+        ids: String,
+        active: String? = null,
+    ) = ids.split(" ").map { TabCard(it, it, "", isActive = it == active, isPinned = true) }
+
     private fun plan(
         tabs: String,
         columns: Int,
@@ -126,6 +169,7 @@ class SwitcherPlanTest {
 
     private companion object {
         val METRICS = SwitcherMetrics(width = 1000, columns = 2, gap = 12, inset = 8, header = 48)
+        val SHELF_METRICS = METRICS.copy(shelfHeader = 24, shelfColumns = 4)
 
         /** Tabs by their letters, "G:a" being tab a in group G. */
         fun entries(

@@ -130,6 +130,10 @@ data class TabStripItem(
     val inSplit: Boolean = false,
     /** The group it is in, if any. */
     val group: TabStripGroup? = null,
+    /** Before all others of its set, and not closed along with them. */
+    val isPinned: Boolean = false,
+    /** Shows only its site's icon, as pinned tabs do unless the user wants their titles. */
+    val asIcon: Boolean = false,
 )
 
 /** A tab group as the strip labels it. */
@@ -182,7 +186,8 @@ internal fun stripEntries(tabs: List<TabStripItem>): List<StripEntry> =
  * How wide each chip in the strip is: the strip's [viewport] shared out between [count]
  * chips [gap] apart, within [min] and [max]. A few tabs get roomy chips; past the point where
  * they would be narrower than [min], the strip scrolls. A chip is never wider than the strip,
- * so the active one's close control stays in view. The groups' labels have [taken] some of the strip.
+ * so the active one's close control stays in view. The groups' labels and the tabs shown as icons have
+ * [taken] some of the strip.
  */
 internal fun tabChipWidth(
     viewport: Dp,
@@ -197,6 +202,12 @@ internal fun tabChipWidth(
     val width = share.coerceIn(min, max)
     return if (viewport > 0.dp) width.coerceAtMost(viewport) else width
 }
+
+/** How wide the chip of a pinned tab shown [asIcon][TabStripItem.asIcon] is: a touch target, and one more for the way out of split view. */
+internal fun iconChipWidth(
+    tab: TabStripItem,
+    touchTarget: Dp,
+): Dp = if (chipShowsEnd(tab, touchTarget)) ICON_CHIP_START + MONOGRAM_SIZE + touchTarget else touchTarget
 
 /**
  * The narrowest the strip should be: its New tab control, [control] wide, the feather the chips
@@ -252,6 +263,8 @@ internal data class TabStripActions(
     val onToggleGroup: (groupId: String) -> Unit = {},
     /** Opens a group's name and color. */
     val onEditGroup: (groupId: String) -> Unit = {},
+    /** Pins a tab, or has a pinned one be an ordinary one again. */
+    val onPin: (tabId: String, pin: Boolean) -> Unit = { _, _ -> },
 )
 
 /**
@@ -269,13 +282,17 @@ internal data class TabStripActions(
  * A tab group's chips stand after its label, on one tint of its color. A tap on the label folds them away,
  * all but the tabs on screen, and holding it opens the group's name and color.
  *
+ * Pinned tabs stand first. They have only their site's icon, unless the user wants their titles there too, which a pin
+ * then goes before. They scroll along with the rest, so many of them never fill a narrow strip for good.
+ *
  * A swipe up anywhere on the strip opens the tab switcher, or what the user chose, as on the URL pill, and so does one that is held: the strip
  * follows the finger with resistance and ticks where releasing commits. A drag that starts
  * sideways stays the list's scroll, and one that goes up never scrolls it or taps a chip.
  * A swipe down is taken the same way while the user has a use for it.
  *
  * Press and hold lifts a tab out of the strip, to be dragged to a side of the screen ([lift]); its chip
- * leaves an empty place until it is let go over a side, or is back.
+ * leaves an empty place until it is let go over a side, or is back. Let go where it was held, its menu opens
+ * ([StripTabMenu]).
  *
  * [list] is hoisted so the strip keeps its place while it steps aside (editing, collapsing)
  * and across tier changes. [face], when given, records what is on the strip's glass, for the
@@ -345,19 +362,27 @@ internal fun TabStrip(
             val viewport = (maxWidth - endZone).coerceAtLeast(0.dp)
             val entries = remember(tabs) { stripEntries(tabs) }
             val labels = groupLabelWidths(entries)
+            // Those as wide as what they show; the other chips share what they leave.
+            val fixed =
+                remember(entries, labels, spacing) {
+                    labels +
+                        entries.filterIsInstance<StripEntry.Chip>().filter { it.tab.asIcon }.associate {
+                            it.key to iconChipWidth(it.tab, spacing.touchTarget)
+                        }
+                }
             val chipWidth =
                 tabChipWidth(
                     viewport = viewport,
-                    count = entries.size - labels.size,
+                    count = entries.size - fixed.size,
                     gap = gap,
-                    taken = labels.values.fold(0.dp) { taken, width -> taken + width + gap },
+                    taken = fixed.values.fold(0.dp) { taken, width -> taken + width + gap },
                 )
             val density = LocalDensity.current
             val gapPx = with(density) { gap.roundToPx() }
             val places =
-                remember(entries, labels, chipWidth, gapPx, density) {
+                remember(entries, fixed, chipWidth, gapPx, density) {
                     with(density) {
-                        entries.map { SizedEntry(it, (labels[it.key] ?: chipWidth).roundToPx() + gapPx) }
+                        entries.map { SizedEntry(it, (fixed[it.key] ?: chipWidth).roundToPx() + gapPx) }
                     }
                 }
             val strip = rememberStripMove(places, gapPx)
@@ -417,7 +442,7 @@ internal fun TabStrip(
                                 lift = lift,
                                 enabled = !slot.isLeaving,
                                 modifier =
-                                    Modifier.stripSlot(strip, index, floor = chipFloor) {
+                                    Modifier.stripSlot(strip, index, floor = fixed[entry.key] ?: chipFloor) {
                                         strip.alpha(index) * (lift?.chipAlpha(tab.id) ?: 1f)
                                     },
                             )
@@ -1028,6 +1053,8 @@ private fun TabChip(
     val openRight = stringResource(R.string.split_open_right)
     val offersSides = tab.closable && lift?.offersSides == true
     val exitLabel = stringResource(R.string.split_exit)
+    val pinnedLabel = stringResource(R.string.tab_pinned_state)
+    val pinLabel = stringResource(if (tab.isPinned) R.string.tab_unpin else R.string.tab_pin)
     val groupLabel = tab.group?.let { stringResource(R.string.tab_group_in, groupTitle(it.name, it.count)) }
     // One on its way out stays as it was: the room it leaves is no reason for it to gain a button.
     val lastEnd = remember { LastEnd(showEnd) }
@@ -1035,6 +1062,8 @@ private fun TabChip(
     SideEffect { lastEnd.shows = hasEnd }
     val endShare = animateFloatAsState(if (hasEnd) 1f else 0f, FetchTheme.motion.quick(), label = "chipEnd")
     val endShows by remember { derivedStateOf { endShare.value > 0f } }
+    val titleShare = animateFloatAsState(if (tab.asIcon) 0f else 1f, FetchTheme.motion.quick(), label = "chipTitle")
+    val titleShows by remember { derivedStateOf { titleShare.value > 0f } }
     Box(
         modifier =
             modifier
@@ -1047,6 +1076,8 @@ private fun TabChip(
             tab = tab,
             isPrivate = isPrivate,
             endShare = { endShare.value },
+            titleShare = { titleShare.value },
+            showsTitle = !tab.asIcon || titleShows,
             modifier =
                 Modifier
                     .matchParentSize()
@@ -1059,10 +1090,13 @@ private fun TabChip(
                     ) { actions.onSelect(tab.id) }
                     .semantics {
                         selected = tab.isActive
+                        // Which its title is otherwise.
+                        if (tab.asIcon) contentDescription = title
                         // The accent marks the private set to the eye; this, to assistive technology.
                         val states =
                             listOfNotNull(
                                 privateLabel.takeIf { isPrivate },
+                                pinnedLabel.takeIf { tab.isPinned },
                                 splitLabel.takeIf { tab.inSplit },
                                 groupLabel,
                             )
@@ -1074,6 +1108,13 @@ private fun TabChip(
                                     add(
                                         CustomAccessibilityAction(closeLabel) {
                                             actions.onClose(tab.id)
+                                            true
+                                        },
+                                    )
+                                    // What holding the chip opens a menu for.
+                                    add(
+                                        CustomAccessibilityAction(pinLabel) {
+                                            actions.onPin(tab.id, !tab.isPinned)
                                             true
                                         },
                                     )
@@ -1106,15 +1147,19 @@ private fun TabChip(
     }
 }
 
-/** Whether [tab]'s chip, [width] wide, has a button at its end: to close it, or to end the split view it is in. */
+/**
+ * Whether [tab]'s chip, [width] wide, has a button at its end: to close it, or to end the split view it is in. One that
+ * is only an icon has no room for the first, which its menu and the switcher do.
+ */
 internal fun chipShowsEnd(
     tab: TabStripItem,
     width: Dp,
-): Boolean = tab.closable && (tab.isActive || tab.inSplit || width >= CLOSE_ON_EVERY_CHIP_FROM)
+): Boolean = tab.closable && (tab.inSplit || (!tab.asIcon && (tab.isActive || width >= CLOSE_ON_EVERY_CHIP_FROM)))
 
 /**
  * What a chip shows of its [tab]: the icon and the title, which leaves [endShare] of the end button's room
- * free. A tab lifted out of the strip shows the same, so nothing of it changes as it leaves or comes back.
+ * free. A tab lifted out of the strip shows the same, so nothing of it changes as it leaves or comes back. The title
+ * shows as far as [titleShare] says, from 0 for a tab that is only an icon to 1.
  */
 @Composable
 internal fun ChipFace(
@@ -1122,7 +1167,9 @@ internal fun ChipFace(
     isPrivate: Boolean,
     endShare: () -> Float,
     modifier: Modifier = Modifier,
-    start: () -> Dp = { CHIP_START_PADDING },
+    titleShare: () -> Float = { 1f },
+    showsTitle: Boolean = true,
+    start: () -> Dp = { lerp(ICON_CHIP_START, CHIP_START_PADDING, titleShare()) },
 ) {
     val spacing = FetchTheme.spacing
     Row(
@@ -1138,7 +1185,20 @@ internal fun ChipFace(
         horizontalArrangement = Arrangement.spacedBy(spacing.sm),
     ) {
         TabIcon(tab, isPrivate)
-        ChipTitle(tab.title.ifEmpty { stringResource(R.string.tab_untitled) })
+        if (showsTitle) {
+            if (tab.isPinned && !tab.asIcon) {
+                Icon(
+                    imageVector = FetchIcons.PinFilled,
+                    contentDescription = null,
+                    tint = FetchTheme.colors.contentMuted,
+                    modifier = Modifier.size(PIN_MARK_SIZE).graphicsLayer { alpha = titleShare() },
+                )
+            }
+            ChipTitle(
+                tab.title.ifEmpty { stringResource(R.string.tab_untitled) },
+                Modifier.graphicsLayer { alpha = titleShare() },
+            )
+        }
     }
 }
 
@@ -1147,7 +1207,10 @@ internal fun ChipFace(
  * from letter to letter as the chip is resized.
  */
 @Composable
-private fun ChipTitle(title: String) {
+private fun ChipTitle(
+    title: String,
+    modifier: Modifier = Modifier,
+) {
     val cut = remember { TitleCut() }
     Text(
         text = title,
@@ -1157,7 +1220,7 @@ private fun ChipTitle(title: String) {
         softWrap = false,
         onTextLayout = { cut.readsLeft = it.getParagraphDirection(0) == ResolvedTextDirection.Rtl },
         modifier =
-            Modifier
+            modifier
                 .drawWithContent {
                     if (!cut.isCut || size.width <= 0f) {
                         drawContent()
@@ -1359,6 +1422,10 @@ private val NEW_TAB_BLUR = 12.dp
 /** Enough stops that the eased feather shows no bands. */
 private const val FEATHER_STOPS = 8
 internal val CHIP_START_PADDING = 10.dp
+
+/** Has the icon in the middle of a chip that shows nothing else. */
+internal val ICON_CHIP_START = 12.dp
+private val PIN_MARK_SIZE = 14.dp
 private val MONOGRAM_SIZE = 24.dp
 private val ACTIVE_RING = 2.dp
 private val CLOSE_CIRCLE_SIZE = 28.dp

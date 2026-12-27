@@ -2,8 +2,8 @@
 
 [The index](README.md) says how paths are shortened.
 
-Behavior: `docs/spec.md`, "Reopening a closed tab", "Tab switcher" and "New tab page". Decisions: ADR 0001 (suspending, windows that close themselves),
-0002 (the switcher's motion) and 0007 (tab groups).
+Behavior: `docs/spec.md`, "Reopening a closed tab", "Tab switcher", "Pinned tabs" and "New tab page". Decisions: ADR 0001 (suspending, windows that close themselves),
+0002 (the switcher's motion), 0007 (tab groups) and 0009 (pinned tabs).
 
 ## The controller
 
@@ -38,6 +38,11 @@ that was suspended or restored goes back in its own history.
 
 `TabModel.groupId` names a tab's `TabGroup`. The pure transitions in `TabGroups.kt` keep a group's tabs side by side and no group empty. Regular groups are saved with
 the tabs; private ones are in memory only.
+
+## Pinned tabs
+
+`TabModel.isPinned`, changed by `pinTabs` and `unpinTabs` over the pure transitions in `PinnedTabs.kt`, which keep them first in their set and out of groups. Those of
+`TabGroups.kt` keep to the same, as do `tidied` for tabs from disk and `positionAfterChildrenOf` for a link's tab. `closedByCloseAll` says which tabs Close all closes.
 
 ## Saving and pictures
 
@@ -76,8 +81,12 @@ In `ui/tabs`:
 - `TabGrid` is laid out by the pure `switcherPlan` rather than a Compose grid. A group (`switcherEntries`; a collapsed one keeps its tabs on screen) is one tinted
   `TabGroupCard`, always the grid's whole width.
 - `TabSelection` (an `ItemSelection`, `ui/`, shared with Downloads) is hoisted in `BrowserScreen`. Holding a card or header, or Select, starts it, and a drag on from the hold extends it. The dock's glass widens into its bar
-  (`DockMorph`, holding `BulkBar`: Select all, Group, Bookmark, Split view for exactly two, Close). `inOrder` has the tabs as they were chosen.
-- `TabGroupDialogs.kt` has the group's name and color, the group picker and the confirmation before several private tabs close.
+  (`DockMorph`, holding `BulkBar`: Select all, Group, Pin or Unpin, Bookmark, Split view for exactly two, Close). `inOrder` has the tabs as they were chosen.
+- `TabGroupDialogs.kt` has the group's name and color, the group picker and the confirmation before several private tabs close. `ClosePinnedTabsDialog` asks
+  before a selection with pinned tabs does.
+- **The shelf** of pinned tabs is a `SwitcherShelf` (`PinnedShelf.kt`), the end of the plan with its places measured from its own top. `TabGrid` places it no lower
+  than the dock's top while the list is scrolled away (`ShelfRest`, `stuckHeight`). A card there is a `SwitcherPlace.Pinned`, whose key is not the tab's: whatever looks a tab's
+  card up goes by `tabId`, over `SwitcherPlan.all`.
 - **Undo** lasts a few seconds for closed regular tabs, which stay open but hidden until it is over. A card goes as the button is
   tapped or the swipe let go. The undo bar and the room the cards make for it move on one progress (`UndoRoom`), which stops while the
   switcher leaves. A long list makes room only at its end, and with reduced motion the bar fades in place.

@@ -209,6 +209,8 @@ data class BarActions(
     /** A tap on a tab group's label in the strip, and holding it. */
     val onToggleGroup: (groupId: String) -> Unit = {},
     val onEditGroup: (groupId: String) -> Unit = {},
+    /** Pins a tab from the strip, or unpins it. */
+    val onPinTab: (tabId: String, pin: Boolean) -> Unit = { _, _ -> },
     val onMenu: () -> Unit = {},
     val onFindQueryChange: (TextFieldValue) -> Unit = {},
     val onFindNext: () -> Unit = {},
@@ -509,6 +511,7 @@ fun BrowserBar(
                 onExitSplit = actions.onExitSplit,
                 onToggleGroup = actions.onToggleGroup,
                 onEditGroup = actions.onEditGroup,
+                onPin = actions.onPinTab,
                 onNewTab = actions.onNewTab,
                 onSwipeUp = gestures.up?.onPerform,
                 onSwipeUpHold = gestures.upHold?.onPerform,
