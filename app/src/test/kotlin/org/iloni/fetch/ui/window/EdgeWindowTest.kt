@@ -31,6 +31,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -389,6 +390,82 @@ class EdgeWindowTest {
         compose.waitForIdle()
         shelf.assertDoesNotExist()
         assertFalse(state.isUnderStatusBar)
+    }
+
+    /** A page takes several frames to lay itself out, so it does that once, as the finger lets go. */
+    @Test
+    fun whatIsSlowToLayOutKeepsItsSizeWhileAFingerResizesTheWindow() {
+        fun settled() = state.settledSize(Rect(0f, 0f, 9000f, 9000f)).height / compose.density.density
+        show(ScreenEdge.Top)
+        assertEquals(320f, settled(), 0.5f)
+        grip.performTouchInput { drag(dy = 100f, lift = false) }
+        compose.waitForIdle()
+        assertTrue(state.isResizing)
+        assertEquals("the window is with the finger", 420f, window.bounds().height, 20f)
+        assertEquals("what is in it waits", 320f, settled(), 0.5f)
+        grip.performTouchInput { up() }
+        compose.waitForIdle()
+        assertFalse(state.isResizing)
+        assertEquals(window.bounds().height, settled(), 0.5f)
+
+        grip.performTouchInput { drag(dy = -330f) }
+        assertParked()
+        assertEquals("as large as it comes back", 420f, settled(), 20f)
+    }
+
+    @Test
+    fun twoParkedAtTheTopHangFromOneShelf() {
+        lateinit var first: EdgeWindowState
+        lateinit var second: EdgeWindowState
+        var secondParked by mutableStateOf(true)
+        compose.setContent {
+            FetchTheme {
+                first = rememberEdgeWindowState(ScreenEdge.Top, open, true, false, {}, rememberBackPreview())
+                second =
+                    rememberEdgeWindowState(
+                        ScreenEdge.Top,
+                        true,
+                        secondParked,
+                        false,
+                        { secondParked = it },
+                        rememberBackPreview(),
+                    )
+                first.hasShelf = true
+                Box(Modifier.fillMaxSize().testTag(PAGE))
+                for ((state, other) in listOf(first to second, second to first)) {
+                    EdgeWindow(
+                        state = state,
+                        title = if (state === first) "Notes" else "Log",
+                        sizing = { _, _ -> EdgeWindowSizes(least = 200.dp, first = 320.dp, most = 500.dp) },
+                        barRoom = 80.dp,
+                        onClose = { if (state === first) open = false },
+                        handle = { Box(Modifier.size(20.dp)) },
+                        handleShift = if (state === first) 50.dp else (-50).dp,
+                        beside = other,
+                    ) { Box(Modifier.fillMaxSize()) }
+                }
+            }
+        }
+        giveTheWindowAStatusBar()
+
+        fun handleOf(name: String) = compose.onNodeWithContentDescription("$name, parked")
+        assertTrue(second.isOnShelfOf(first))
+        assertFalse("only one has it", first.isOnShelfOf(second))
+        shelf.assertIsDisplayed()
+        assertEquals(450f, handleOf("Notes").bounds().center.x, 1f)
+        assertEquals(350f, handleOf("Log").bounds().center.x, 1f)
+        assertTrue("apart", handleOf("Log").bounds().right <= handleOf("Notes").bounds().left)
+
+        // The one with the shelf goes: the other's handle is not left without glass.
+        open = false
+        compose.waitForIdle()
+        assertFalse(second.isOnShelfOf(first))
+        shelf.assertIsDisplayed()
+        handleOf("Notes").assertDoesNotExist()
+        handleOf("Log").performClick()
+        compose.waitForIdle()
+        assertFalse(secondParked)
+        shelf.assertDoesNotExist()
     }
 
     private fun giveTheWindowAStatusBar() {

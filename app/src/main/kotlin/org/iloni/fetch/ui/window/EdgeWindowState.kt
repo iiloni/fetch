@@ -68,6 +68,9 @@ internal class EdgeWindowState(
                 else -> (-park.offset.y / rest.top).coerceIn(0f, 1f)
             }
 
+    /** The same, as much of it as is to be seen while the window comes and goes. */
+    val shelfInSight: Float get() = shelf * sight.coerceIn(0f, 1f)
+
     /** Whether the status bar's icons lie on its glass rather than on the page. */
     val isUnderStatusBar: Boolean get() = presence.targetState && shelf >= HALF
 

@@ -77,8 +77,6 @@ import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassThick
-import org.iloni.fetch.tier.LayoutTier
-import org.iloni.fetch.tier.LayoutTierPolicy
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.BackPreviewSurface
 import org.iloni.fetch.ui.KeyboardPrivacy
@@ -96,11 +94,12 @@ import org.iloni.fetch.ui.window.EdgeWindowState
 import org.iloni.fetch.ui.window.ParkHandleIcon
 import org.iloni.fetch.ui.window.ScreenEdge
 import org.iloni.fetch.ui.window.edge
+import org.iloni.fetch.ui.window.isUpright
 import org.iloni.fetch.ui.window.keepsSidewaysDrags
 import org.iloni.fetch.ui.window.offersParking
 import org.iloni.fetch.ui.window.parksWhenPushed
 import org.iloni.fetch.ui.window.rememberEdgeWindowState
-import org.iloni.fetch.ui.window.sideWindowSize
+import org.iloni.fetch.ui.window.resizableSideSizes
 import kotlin.math.roundToInt
 
 /** The page the dev console is open for. */
@@ -185,18 +184,13 @@ internal fun devConsoleEdge(
     side: UrlPillSide,
     isAcross: Boolean,
 ): ScreenEdge {
-    val isWide = window.widthDp > window.heightDp && window.widthDp >= SIDE_FROM_WIDTH
-    if (LayoutTierPolicy.tier(window) != LayoutTier.Expanded && !isWide) return ScreenEdge.Top
+    if (window.isUpright) return ScreenEdge.Top
     return if ((side == UrlPillSide.Left) != isAcross) ScreenEdge.Left else ScreenEdge.Right
 }
 
 internal val DevConsoleSizing: EdgeWindowSizing = { edge, clear ->
     if (edge.isSide) {
-        EdgeWindowSizes(
-            least = SIDE_LEAST,
-            first = sideWindowSize(clear).width,
-            most = minOf(clear.width * SIDE_MOST_SHARE, SIDE_MOST, clear.width - SIDE_LEAST),
-        )
+        resizableSideSizes(clear)
     } else {
         EdgeWindowSizes(
             least = TOP_LEAST,
@@ -463,12 +457,6 @@ private fun Modifier.fadingEnds(scroll: ScrollState): Modifier =
         }
     }
 
-/** From here on a window lying on its side has it at the side, as the menu there has the room to lie flat. */
-private const val SIDE_FROM_WIDTH = 560f
-
-private val SIDE_LEAST = 320.dp
-private const val SIDE_MOST_SHARE = 0.6f
-private val SIDE_MOST = 640.dp
 
 /** The header, the filters, the line for code and the foot take a good half of this, which leaves room for three messages. */
 private val TOP_LEAST = 320.dp

@@ -27,6 +27,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -50,6 +52,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
@@ -211,43 +214,41 @@ internal class EdgeWindowPlan(
     private val clear: WindowInsets,
     private val keyboard: WindowInsets,
     private val margin: Dp,
+    private val density: Density,
+    private val direction: LayoutDirection,
 ) {
-    /** The room above a [keyboard] that high, in a screen of [width] by [height], and all there is without one. */
-    private fun Density.roomOver(
-        keyboard: Int,
-        width: Int,
-        height: Int,
-        direction: LayoutDirection,
-    ): Rect {
-        val left = clear.getLeft(this, direction).toFloat()
-        val right = maxOf(width - clear.getRight(this, direction).toFloat(), left)
-        val top = clear.getTop(this).toFloat()
-        val foot = height - clear.getBottom(this).toFloat()
-        val above = if (keyboard > 0) minOf(foot, height - keyboard - margin.toPx()) else foot
-        return Rect(left, top, right, maxOf(above, top))
-    }
+    private var screen by mutableStateOf(IntSize.Zero)
 
-    /** Has the window rest where it is to, as it is laid out or something that goes with it is. */
-    fun MeasureScope.settle(constraints: Constraints): Rect {
-        val (width, height) = constraints.maxWidth to constraints.maxHeight
-        val room = roomOver(0, width, height, layoutDirection)
-        val sizes = sizing(state.edge, DpSize(room.width.toDp(), room.height.toDp()))
-        state.place(
-            room = roomOver(keyboard.getBottom(this), width, height, layoutDirection),
-            clear = room.size,
-            breadth = if (state.edge.isSide) Float.MAX_VALUE else MAX_BREADTH.toPx(),
-            least = sizes.least.toPx(),
-            first = sizes.first.toPx(),
-            most = sizes.most.toPx(),
-        )
-        return state.rest
-    }
+    /** The room above a [keyboard] that high, in pixels, and all there is without one. */
+    private fun roomOver(keyboard: Int): Rect =
+        with(density) {
+            val left = clear.getLeft(this, direction).toFloat()
+            val right = maxOf(screen.width - clear.getRight(this, direction).toFloat(), left)
+            val top = clear.getTop(this).toFloat()
+            val foot = screen.height - clear.getBottom(this).toFloat()
+            val above = if (keyboard > 0) minOf(foot, screen.height - keyboard - margin.toPx()) else foot
+            Rect(left, top, right, maxOf(above, top))
+        }
+
+    /** Has the window rest where it is to in a [screen] that large, as it is laid out or something that goes with it is. */
+    fun settle(screen: IntSize): Rect =
+        with(density) {
+            this@EdgeWindowPlan.screen = screen
+            val room = roomOver(0)
+            val sizes = sizing(state.edge, DpSize(room.width.toDp(), room.height.toDp()))
+            state.place(
+                room = roomOver(keyboard.getBottom(this)),
+                clear = room.size,
+                breadth = if (state.edge.isSide) Float.MAX_VALUE else MAX_BREADTH.toPx(),
+                least = sizes.least.toPx(),
+                first = sizes.first.toPx(),
+                most = sizes.most.toPx(),
+            )
+            state.rest
+        }
 
     /** What the contents of the window are laid out for over a [keyboard] that high ([EdgeWindowState.settledSize]). */
-    fun MeasureScope.settledSize(
-        constraints: Constraints,
-        keyboard: Int = 0,
-    ): Size = state.settledSize(roomOver(keyboard, constraints.maxWidth, constraints.maxHeight, layoutDirection))
+    fun settledSize(keyboard: Int = 0): Size = state.settledSize(roomOver(keyboard))
 }
 
 /** The [EdgeWindowPlan] of [state] over a bar that takes [barRoom], and [overKeyboard] above the keyboard. */
@@ -268,9 +269,12 @@ internal fun rememberEdgeWindowPlan(
     val bars = WindowInsets.systemBarsIgnoringVisibility
     val cutout = WindowInsets.displayCutout
     val ime = WindowInsets.ime
-    return remember(state, sizing, bars, cutout, ime, across, top, barRoom + gap, overKeyboard) {
-        val around = WindowInsets(left = across, top = top, right = across, bottom = barRoom + gap)
-        EdgeWindowPlan(state, sizing, bars.union(cutout).add(around), ime, overKeyboard)
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val bottom = barRoom + gap
+    return remember(state, sizing, bars, cutout, ime, across, top, bottom, overKeyboard, density, direction) {
+        val around = WindowInsets(left = across, top = top, right = across, bottom = bottom)
+        EdgeWindowPlan(state, sizing, bars.union(cutout).add(around), ime, overKeyboard, density, direction)
     }
 }
 
@@ -278,7 +282,7 @@ internal fun rememberEdgeWindowPlan(
 private fun Modifier.standingAt(plan: EdgeWindowPlan): Modifier =
     // Read while laying out, as the keyboard's height changes with every frame of its way.
     layout { measurable, constraints ->
-        val rest = with(plan) { settle(constraints) }
+        val rest = plan.settle(IntSize(constraints.maxWidth, constraints.maxHeight))
         val window = measurable.measure(Constraints.fixed(rest.width.roundToInt(), rest.height.roundToInt()))
         layout(constraints.maxWidth, constraints.maxHeight) {
             window.place(rest.left.roundToInt(), rest.top.roundToInt())
