@@ -6,10 +6,12 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -101,9 +103,10 @@ internal fun TabGroupCard(
     tooltips: HoldTooltipState,
     headerHeight: Dp,
     onToggle: () -> Unit,
-    onEdit: () -> Unit,
+    /** Null where the group can only be folded. */
+    onEdit: (() -> Unit)?,
     onSelect: () -> Unit,
-    onHold: () -> Unit,
+    onHold: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -141,9 +144,9 @@ private fun TabGroupHeader(
     selected: Int,
     tooltips: HoldTooltipState,
     onToggle: () -> Unit,
-    onEdit: () -> Unit,
+    onEdit: (() -> Unit)?,
     onSelect: () -> Unit,
-    onHold: () -> Unit,
+    onHold: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val colors = FetchTheme.colors
@@ -214,14 +217,18 @@ private fun TabGroupHeader(
                 tint = colors.content,
                 modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = turn },
             )
-            PillIconButton(
-                icon = FetchIcons.More,
-                label = stringResource(R.string.tab_group_edit_named, title),
-                onClick = onEdit,
-                modifier = Modifier.testTag(TAB_GROUP_EDIT_TAG),
-                shape = CircleShape,
-                tooltips = tooltips,
-            )
+            if (onEdit == null) {
+                Spacer(Modifier.width(spacing.md))
+            } else {
+                PillIconButton(
+                    icon = FetchIcons.More,
+                    label = stringResource(R.string.tab_group_edit_named, title),
+                    onClick = onEdit,
+                    modifier = Modifier.testTag(TAB_GROUP_EDIT_TAG),
+                    shape = CircleShape,
+                    tooltips = tooltips,
+                )
+            }
         }
     }
 }

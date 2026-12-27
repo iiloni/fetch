@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.iloni.fetch.R
 import org.iloni.fetch.browser.SplitPair
 import org.junit.Assert.assertEquals
@@ -77,6 +78,33 @@ class SplitViewTest {
         tapIn(RED)
         awaitTaps("/red", 1)
         assertNothingLoadedAgain()
+    }
+
+    /**
+     * The engine frees the memory of a page ten seconds after it went out of sight. Another that was on screen and had not
+     * changed since lost what it had drawn as well, and was black from its new size until it was laid out again (FET-186).
+     */
+    @Test
+    fun aPageThatWasStillForAWhileIsNotBlackAsTheSplitViewOpens() {
+        fun open(url: String): String {
+            fetch.open(url)
+            return checkNotNull(browser.tabs.value.activeTabId)
+        }
+        val below = open(page("/blue", "#0000FF"))
+        // One after the other, as the pages that shared their drawing with a third were every other one.
+        val green = open(page("/green", "#00FF00"))
+        val yellow = open(page("/yellow", "#FFFF00"))
+        // Slow to lay out, so that no screenshot can miss what is there until then.
+        val slow =
+            "<script>addEventListener('resize', () => { const end = Date.now() + 1500; while (Date.now() < end); })</script>"
+        val still = open(page("/red", "#FF0000", slow))
+        for ((id, color) in listOf(green to GREEN, yellow to YELLOW, still to RED)) {
+            onMain { browser.selectTab(id) }
+            fetch.awaitPageShows(color)
+        }
+        fetch.staysTrue("the page is still", HIDDEN_PAGE_KEEPS_MEMORY_MS) { fetch.pageShows(RED) }
+
+        fetch.alwaysShows("the page is in sight", { split(still, below) }) { it.find(RED) != null }
     }
 
     /** Both are live all the way: a page that lost its surface, or its picture, would be gone from a screenshot. */
@@ -156,6 +184,106 @@ class SplitViewTest {
         awaitTaps("/blue", 3)
         assertNothingLoadedAgain()
     }
+
+    /** The page stays live on its way: cut off, with the cards beside it, and with another page under it. */
+    @Test
+    fun aPageDraggedIntoTheUpperHalfStaysThereForAnotherToBeChosen() {
+        openBlueThenRed()
+        val whole = atRest(RED)
+        fetch.alwaysShows("the page is in sight", {
+            dragIntoTheUpperHalf(whole)
+            fetch.awaitShown(fetch.labelled(R.string.split_pick_title))
+            fetch.await("it has the upper half") { isUpperHalf(find(RED), whole) }
+        }) { it.find(RED) != null }
+        assertEquals("nothing is among the tabs yet", null, pair())
+
+        fetch.goBack()
+        fetch.await("it has the screen again") { isAt(whole, RED) }
+        tapIn(RED)
+        awaitTaps("/red", 1)
+
+        dragIntoTheUpperHalf(whole)
+        fetch.awaitShown(fetch.labelled(R.string.split_pick_title))
+        val upper = atRest(RED)
+        fetch.alwaysShows("the page above stays", {
+            fetch.tap(fetch.labelled("/blue 0"))
+            awaitOrder("the one chosen is below", RED, BLUE) { a, b ->
+                a.bottom < b.top &&
+                    b.width() > whole.width() * 0.9f
+            }
+        }) { screen -> screen.find(RED)?.let { it.height() > upper.height() * 0.9f } == true }
+        tapIn(BLUE)
+        awaitTaps("/blue", 1)
+        tapIn(RED)
+        awaitTaps("/red", 2)
+        assertNothingLoadedAgain()
+    }
+
+    @Test
+    fun theMenuOpensAndEndsASplitView() {
+        openBlueThenRed()
+        val whole = atRest(RED)
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.split_menu))
+        fetch.awaitShown(fetch.labelled(R.string.split_pick_title))
+        fetch.await("the page has the upper half") { isUpperHalf(find(RED), whole) }
+        fetch.tap(fetch.described(R.string.split_pick_page))
+        fetch.await("a tap on it brings it back") { isAt(whole, RED) }
+
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.split_menu))
+        fetch.awaitShown(fetch.labelled(R.string.split_pick_title))
+        // Only the two halves change places, and a page is laid out for its own.
+        fetch.resizeDisplay(width = 2400, height = 1080, density = DENSITY)
+        fetch.await("on its side it has the left half") {
+            find(RED)?.let { it.right < 1300 && it.height() > 700 } == true
+        }
+        fetch.tap(fetch.labelled("/blue 0"))
+        awaitOrder("the one chosen is beside it", RED, BLUE) { a, b -> a.right < b.left && b.right > 2300 }
+        tapIn(RED)
+        awaitTaps("/red", 1)
+        tapIn(BLUE)
+        awaitTaps("/blue", 1)
+        fetch.resizeDisplay(width = 1080, height = 2400, density = DENSITY)
+        awaitOrder("upright again", RED, BLUE) { a, b -> a.bottom < b.top }
+
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.split_exit_short))
+        fetch.await("the focused page has the screen") { find(RED) == null && height(BLUE) > fetch.height * 0.7f }
+        assertNothingLoadedAgain()
+    }
+
+    /** Not before the half has the page, which it never has of a finger as fast as this one, before it rests. */
+    private fun dragIntoTheUpperHalf(whole: Rect) =
+        fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.5f) {
+            fetch.await("the page is small in hand") { find(RED)?.let { it.width() < whole.width() * 2 / 5 } == true }
+        }
+
+    private fun openBlueThenRed() {
+        fetch.open(page("/blue", "#0000FF"))
+        fetch.open(page("/red", "#FF0000"))
+        val banner = fetch.described(R.string.adblock_dismiss)
+        if (fetch.shows(banner)) fetch.tap(banner)
+        fetch.await("the banner is gone") { !fetch.shows(banner) }
+        fetch.await("the page is drawn") { height(RED) > fetch.height * 0.7f }
+    }
+
+    private fun isUpperHalf(
+        now: Rect?,
+        whole: Rect,
+    ): Boolean =
+        now != null && now.top < whole.top + fetch.height * 0.05f &&
+            now.height() in whole.height() * 3 / 10..whole.height() * 6 / 10
+
+    private fun split(
+        first: String,
+        second: String,
+    ) {
+        onMain { browser.openPair(first, second) }
+        awaitOrder("the pages are one above the other", RED, BLUE) { a, b -> a.bottom < b.top }
+    }
+
+    private fun onMain(action: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(action)
 
     private fun bothInSight(action: () -> Unit) =
         fetch.alwaysShows("both pages are in sight", action) { it.find(RED) != null && it.find(BLUE) != null }
@@ -270,5 +398,10 @@ class SplitViewTest {
         const val EDGE = 16
         const val RED = 0xFFFF0000.toInt()
         const val BLUE = 0xFF0000FF.toInt()
+        const val GREEN = 0xFF00FF00.toInt()
+        const val YELLOW = 0xFFFFFF00.toInt()
+
+        /** Ten seconds in GeckoView (`NOTIFY_MEMORY_PRESSURE_DELAY_MS`), and some for the engine to do it. */
+        const val HIDDEN_PAGE_KEEPS_MEMORY_MS = 12_000L
     }
 }

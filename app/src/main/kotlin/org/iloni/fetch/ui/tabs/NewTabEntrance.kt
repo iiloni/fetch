@@ -49,7 +49,8 @@ import org.iloni.fetch.ui.window.BoundsShape
  * is cut to the growing shape ([newTabSurface]), and whatever is drawn above it lets it through
  * in the same shape ([underNewTab]), so nothing is swapped at the end. With reduced motion
  * nothing grows or moves: the page fades in and what it covers fades out. Both ways in take the
- * switcher's own curve (`FetchMotion.zoom`), which keeps moving until the page is all over the screen.
+ * switcher's own curve (`FetchMotion.zoom`), which keeps moving until the page is all over the screen, or its pane
+ * where it opens beside another page.
  */
 @Stable
 class NewTabEntrance internal constructor() {
@@ -62,6 +63,8 @@ class NewTabEntrance internal constructor() {
         val tabId: String?,
         /** Shared with a second tab opened before this one has settled, which joins in. */
         val progress: Animatable<Float, AnimationVector1D> = Animatable(0f),
+        /** The pane it opens to, in the root's pixels; null for the whole screen. */
+        val pane: Rect? = null,
     )
 
     internal var flight by mutableStateOf<Flight?>(null)
@@ -72,6 +75,9 @@ class NewTabEntrance internal constructor() {
 
     /** The whole area the page opens to, in the root's pixels. */
     internal var stage by mutableStateOf(Rect.Zero)
+
+    /** What the page under way opens to. */
+    internal val target: Rect get() = flight?.pane ?: stage
 
     val isRunning: Boolean get() = flight != null
 
@@ -97,9 +103,12 @@ class NewTabEntrance internal constructor() {
         flight = Flight(pill.takeUnless { it.isEmpty }, false, tabId)
     }
 
-    /** Starts at the switcher's New tab [button]; the switcher runs it as it leaves. */
-    internal fun beginFromSwitcher(button: Rect?) {
-        flight = Flight(button?.takeUnless { it.isEmpty }, true, null)
+    /** Starts at the switcher's New tab [button], to open to a [pane] if not all of the screen; it runs as the switcher leaves. */
+    internal fun beginFromSwitcher(
+        button: Rect?,
+        pane: Rect? = null,
+    ) {
+        flight = Flight(button?.takeUnless { it.isEmpty }, true, null, pane = pane)
     }
 
     /** Lets go of [flight], or of the one that has joined it; never of another begun since. */
@@ -113,10 +122,17 @@ class NewTabEntrance internal constructor() {
     /** Where the page shows now, in the root's pixels; null while it has the whole screen. */
     internal fun bounds(): Rect? {
         val flight = flight ?: return null
-        if (fades || stage.isEmpty) return null
-        val from = flight.from ?: Rect(stage.left, stage.bottom, stage.right, stage.bottom)
-        return lerp(from, stage, fraction)
+        val target = target
+        if (fades || target.isEmpty) return null
+        val from = flight.from ?: Rect(target.left, target.bottom, target.right, target.bottom)
+        return lerp(from, target, fraction)
     }
+
+    /** Its corners there: from those of a control, [pill], to none, or to a [pane]'s. */
+    internal fun corner(
+        pill: Float,
+        pane: Float,
+    ): Float = pill + ((if (flight?.pane == null) 0f else pane) - pill) * fraction
 
     /** The surface is solid almost at once: only its first frames blend with what it grows from. */
     internal val surfaceAlpha: Float
@@ -175,22 +191,27 @@ internal fun Modifier.newTabStage(entrance: NewTabEntrance?): Modifier =
 internal fun Modifier.newTabSurface(entrance: NewTabEntrance?): Modifier {
     if (entrance == null || !entrance.isRunning) return this
     val radius = FetchTheme.shapes.radii.pill
+    val paneRadius = FetchTheme.shapes.radii.card
     val edge = FetchTheme.colors.border
     return graphicsLayer {
         alpha = entrance.surfaceAlpha
-        val bounds = entrance.bounds()?.translate(-entrance.stage.topLeft)
+        val bounds = entrance.bounds()?.translate(-entrance.target.topLeft)
         clip = bounds != null
         shape =
-            if (bounds == null) RectangleShape else BoundsShape(bounds, radius.toPx() * (1f - entrance.fraction))
+            if (bounds == null) {
+                RectangleShape
+            } else {
+                BoundsShape(bounds, entrance.corner(radius.toPx(), paneRadius.toPx()))
+            }
     }.drawWithContent {
         drawContent()
-        val bounds = entrance.bounds()?.translate(-entrance.stage.topLeft) ?: return@drawWithContent
+        val bounds = entrance.bounds()?.translate(-entrance.target.topLeft) ?: return@drawWithContent
         // Half of the line falls outside the surface, which cuts it off.
         drawRoundRect(
             color = edge,
             topLeft = bounds.topLeft,
             size = bounds.size,
-            cornerRadius = CornerRadius(radius.toPx() * (1f - entrance.fraction)),
+            cornerRadius = CornerRadius(entrance.corner(radius.toPx(), paneRadius.toPx())),
             style = Stroke(EDGE_WIDTH.toPx() * 2f),
         )
     }
@@ -203,7 +224,7 @@ internal fun Modifier.newTabContent(entrance: NewTabEntrance?): Modifier =
     } else {
         graphicsLayer {
             alpha = entrance.contentAlpha
-            val shift = entrance.bounds()?.let { it.center - entrance.stage.center }
+            val shift = entrance.bounds()?.let { it.center - entrance.target.center }
             val scale = if (shift == null) 1f else CONTENT_SCALE + (1f - CONTENT_SCALE) * entrance.fraction
             scaleX = scale
             scaleY = scale
@@ -218,17 +239,23 @@ internal fun Modifier.newTabContent(entrance: NewTabEntrance?): Modifier =
  */
 @Composable
 internal fun Modifier.underNewTab(entrance: NewTabEntrance?): Modifier =
-    if (entrance == null) this else then(UnderNewTabElement(entrance, FetchTheme.shapes.radii.pill))
+    if (entrance == null) {
+        this
+    } else {
+        with(FetchTheme.shapes.radii) { then(UnderNewTabElement(entrance, pill, card)) }
+    }
 
 private data class UnderNewTabElement(
     private val entrance: NewTabEntrance,
     private val radius: Dp,
+    private val paneRadius: Dp,
 ) : ModifierNodeElement<UnderNewTabNode>() {
-    override fun create() = UnderNewTabNode(entrance, radius)
+    override fun create() = UnderNewTabNode(entrance, radius, paneRadius)
 
     override fun update(node: UnderNewTabNode) {
         node.entrance = entrance
         node.radius = radius
+        node.paneRadius = paneRadius
     }
 
     override fun InspectorInfo.inspectableProperties() {
@@ -239,6 +266,7 @@ private data class UnderNewTabElement(
 private class UnderNewTabNode(
     var entrance: NewTabEntrance,
     var radius: Dp,
+    var paneRadius: Dp,
 ) : Modifier.Node(),
     DrawModifierNode {
     private val hole = Path()
@@ -261,7 +289,7 @@ private class UnderNewTabNode(
         }
         val here = bounds.translate(-requireLayoutCoordinates().positionInRoot())
         hole.rewind()
-        hole.addRoundRect(RoundRect(here, CornerRadius(radius.toPx() * (1f - entrance.fraction))))
+        hole.addRoundRect(RoundRect(here, CornerRadius(entrance.corner(radius.toPx(), paneRadius.toPx()))))
         clipPath(hole, ClipOp.Difference) { this@draw.drawContent() }
     }
 }

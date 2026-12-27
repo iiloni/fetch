@@ -54,6 +54,8 @@ pages).
 - `FetchGeckoView.clearToPageColor` reads the page's background off the `TextureView` just before its surface grows, and has the engine
   clear to it. GeckoView's own clear color is white, which showed beside a dark page after a fold until it was laid out again. For a
   fold while the window is hidden, when there is no frame to read, `samplePageEdgeColors` sets it as well.
+- `withRenderBackendPerPage`, in GeckoView's package, has the engine start with a render backend for each page. Sharing one, a page lost its drawing to the memory
+  another gave back, and was black when next resized.
 - `EngineScroll.placements` tell a page put at a position, or moved by itself, from one the user scrolled there. They leave the bar as it is. `PagePlacement` takes every
   move for the page's own until the user first acts on it: a touch, the wheel or a key (`FetchGeckoView.onUserInput`), an action of TalkBack's (`PageAccessibility`) or
   find in page. From then on a page that scrolls itself passes for the user.

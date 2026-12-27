@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
@@ -58,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.boundingRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -87,12 +90,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.iloni.fetch.R
 import org.iloni.fetch.browser.TabGroup
 import org.iloni.fetch.core.data.sites.siteOrigin
+import org.iloni.fetch.core.design.FetchGlassMode
 import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
@@ -176,6 +181,9 @@ data class TabSwitcherActions(
  * header, or the button at the top left, starts a [selection]: a drag on from there or taps choose tabs, and
  * the dock turns into the bar of what can be done with them ([DockMorph]).
  *
+ * To [pick] the other tab of a split view the same cards show around the page, only to choose from, and the dock says so
+ * in the toggle's place ([PickFaces]).
+ *
  * The cards scroll under the dock, which blurs them unless [liveBlur] is off. A [transition]
  * brings the switcher in and out (see [TabSwitcherTransition]); without one it is simply there.
  */
@@ -200,6 +208,8 @@ fun TabSwitcher(
     selection: TabSelection = rememberTabSelection(),
     /** The Back gesture that ends the selection. */
     selectionBack: BackPreview? = null,
+    /** Shows the cards for one to be chosen for split view, around the page it goes beside. */
+    pick: TabPick? = null,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
@@ -209,7 +219,14 @@ fun TabSwitcher(
         animationSpec = FetchTheme.motion.quick(),
         label = "switcher background",
     )
-    val title = stringResource(if (showingPrivate) R.string.tabs_private_title else R.string.tabs_title)
+    val title =
+        stringResource(
+            when {
+                pick != null -> R.string.split_pick_title
+                showingPrivate -> R.string.tabs_private_title
+                else -> R.string.tabs_title
+            },
+        )
     // Until the dock is measured, its height as laid out below: the cards start clear of it
     // rather than sliding up to clear it, and the hero knows where they land from the first frame.
     var measuredDockHeight by remember { mutableStateOf<Dp?>(null) }
@@ -225,6 +242,12 @@ fun TabSwitcher(
     val regularCover = remember { SwitcherCover() }
     val privateCover = remember { SwitcherCover() }
     val morph = rememberDockMorph(selection.isActive, selectionBack)
+    val picker = transition?.picker.takeIf { pick != null }
+    val room =
+        picker?.let {
+            val page = it.pageAt(1f).boundingRect
+            if (it.isAbove) PageRoom(top = page.bottom.roundToInt()) else PageRoom(left = page.right.roundToInt())
+        }
     transition?.dock = morph
     val undo = rememberUndoRoom(shown = undoTabs.isNotEmpty(), leaving = leaving, barHeight = controlHeight)
     if (transition != null) {
@@ -243,6 +266,11 @@ fun TabSwitcher(
         LocalFetchGlassBlurEnabled provides liveBlur,
     ) {
         val glass = FetchTheme.glass
+        val pull = transition?.pull
+        val showsTarget = pull != null && rememberShowsTarget(pull)
+        if (pull != null) FollowAim(pull)
+        // The target lies between the cards and the page in hand, which the dock's glass blurs together.
+        val underTarget = rememberHazeState()
         Box(
             modifier =
                 modifier
@@ -259,6 +287,7 @@ fun TabSwitcher(
                     .fillMaxSize()
                     .switcherTransition(transition)
                     .switcherBackdrop(transition)
+                    .aroundPage(transition)
                     .underNewTab(transition?.newTab)
                     .background(background),
             )
@@ -268,6 +297,7 @@ fun TabSwitcher(
                     .fillMaxSize()
                     .switcherTransition(transition)
                     .fetchGlassSource(glass)
+                    .aroundPage(transition)
                     // Inside the source, so the dock's glass sees the new tab's page there too.
                     .underNewTab(transition?.newTab),
             ) {
@@ -279,7 +309,15 @@ fun TabSwitcher(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .switcherZoom(transition)
+                            .then(
+                                if (showsTarget &&
+                                    glass.mode == FetchGlassMode.Blur
+                                ) {
+                                    Modifier.hazeSource(underTarget)
+                                } else {
+                                    Modifier
+                                },
+                            ).switcherZoom(transition)
                             .onPlaced { transition?.cardsPlaced(it) },
                 ) { private ->
                     TabGrid(
@@ -296,7 +334,14 @@ fun TabSwitcher(
                         undo = undo,
                         transition = transition,
                         leaving = leaving,
+                        pick = pick,
+                        room = room,
                     )
+                }
+                if (pull != null && showsTarget) {
+                    CompositionLocalProvider(LocalFetchGlassState provides underTarget) {
+                        DropZone(transition, pull, showingPrivate)
+                    }
                 }
                 if (transition != null && transition.flying) {
                     if (transition.heroes.size > 1) HandleStandIn(transition)
@@ -304,7 +349,9 @@ fun TabSwitcher(
                         key(hero) {
                             val id = hero.tabId
                             val privateCard = privateTabs.firstOrNull { it.id == id }
-                            val card = privateCard ?: normalTabs.firstOrNull { it.id == id }
+                            val card =
+                                privateCard ?: normalTabs.firstOrNull { it.id == id }
+                                    ?: pick?.page?.takeIf { it.id == id }
                             if (card != null) {
                                 // One far out of sight is not there to have read it.
                                 val own = if (!hero.isInSight) rememberTabPicture(id, pictures).value else null
@@ -312,7 +359,7 @@ fun TabSwitcher(
                                     transition = transition,
                                     hero = hero,
                                     card = card,
-                                    isPrivate = privateCard != null,
+                                    isPrivate = privateCard != null || (hero.lands && showingPrivate),
                                     isFocused = id == transition.heroTabId,
                                     picture = own?.image ?: transition.pictures[id],
                                     isAwaited = own?.isAwaited ?: (id in transition.awaited),
@@ -345,7 +392,7 @@ fun TabSwitcher(
             SwitcherTopBar(
                 selecting = selection.isActive,
                 selectedCount = shown.count { it.id in selection },
-                hasTabs = shown.isNotEmpty(),
+                hasTabs = shown.isNotEmpty() && pick == null,
                 isPrivate = showingPrivate,
                 cover = if (showingPrivate) privateCover else regularCover,
                 tooltips = tooltips,
@@ -358,17 +405,18 @@ fun TabSwitcher(
                         .windowInsetsPadding(
                             WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
                         ).padding(horizontal = spacing.gutter, vertical = spacing.sm)
-                        .graphicsLayer { alpha = transition?.overlayAlpha ?: 1f },
+                        .graphicsLayer { alpha = transition?.topBarAlpha ?: 1f },
             )
             if (transition?.bar != null) {
                 StripStandIn(transition)
                 NavigationStandIn(transition, pageGlass)
-                DockShell(transition)
+                DockShell(transition, pageGlass)
             }
             Box(
                 modifier =
                     Modifier
                         .align(Alignment.BottomCenter)
+                        .besidePage(room)
                         // Measured with the system bar and margin below it, all of which the
                         // cards must scroll clear of. Not on the way out: the keyboard a new tab
                         // brings up would push the cards off as they go.
@@ -390,9 +438,10 @@ fun TabSwitcher(
                     actions = actions,
                     transition = transition,
                     morph = morph,
+                    picks = pick != null,
                     tooltips = tooltips,
                     // Whichever is on its way out lies under the other, past touching.
-                    modifier = Modifier.align(Alignment.BottomCenter).zIndex(if (selection.isActive) 0f else 1f),
+                    modifier = Modifier.align(Alignment.BottomCenter).zIndex(if (morph.selecting) 0f else 1f),
                 )
                 if (morph.hasBar) {
                     BulkBar(
@@ -408,6 +457,22 @@ fun TabSwitcher(
                     )
                 }
             }
+            if (pick != null && !leaving) {
+                val label = stringResource(R.string.split_pick_page)
+                // Where the page rests, over all of it: it is a picture meanwhile, and touching it brings it back.
+                Box(
+                    Modifier
+                        .standsAt { transition?.picker?.pageAt(1f)?.boundingRect }
+                        .clickable(
+                            interactionSource = null,
+                            indication = null,
+                            role = Role.Button,
+                            onClick = actions.onDismiss,
+                        ).semantics { contentDescription = label }
+                        .testTag(TAB_PICK_PAGE_TAG),
+                )
+            }
+            if (pull != null && showsTarget) DropName(transition, pull)
             HoldTooltip(tooltips)
         }
     }
@@ -486,8 +551,9 @@ internal fun TabCardView(
     selected: Boolean?,
     tooltips: HoldTooltipState,
     onClick: () -> Unit,
-    onHold: () -> Unit,
-    onClose: (String) -> Unit,
+    /** Null, with [onClose], for a card that is only there to be chosen. */
+    onHold: (() -> Unit)?,
+    onClose: ((String) -> Unit)?,
     transition: TabSwitcherTransition?,
     modifier: Modifier = Modifier,
 ) {
@@ -528,7 +594,7 @@ internal fun TabCardView(
                     alpha = swiped * (transition?.cardAlpha(card.id) ?: 1f)
                 }.draggable(
                     orientation = Orientation.Horizontal,
-                    enabled = selected == null,
+                    enabled = selected == null && onClose != null,
                     state =
                         rememberDraggableState { delta ->
                             offset += delta
@@ -542,7 +608,7 @@ internal fun TabCardView(
                         val flung = abs(velocity) > FLING_VELOCITY && sign(velocity) == sign(offset)
                         val dismiss = width > 0 && (abs(offset) > threshold || flung)
                         pastThreshold = false
-                        if (dismiss) {
+                        if (dismiss && onClose != null) {
                             // At once: the grid fades the card out from where it was let go.
                             onClose(card.id)
                         } else {
@@ -553,17 +619,23 @@ internal fun TabCardView(
                 .background(colors.surface)
                 .then(ring)
                 .combinedClickable(
-                    role = if (selected == null) Role.Tab else Role.Checkbox,
+                    role =
+                        when {
+                            selected != null -> Role.Checkbox
+                            onClose == null -> Role.Button
+                            else -> Role.Tab
+                        },
+                    onClickLabel = if (onClose == null) stringResource(R.string.split_pick_tab) else null,
                     onLongClickLabel = stringResource(R.string.tab_select),
                     onLongClick = onHold,
                     // The switcher's own haptic marks the hold.
                     hapticFeedbackEnabled = false,
                     onClick = onClick,
                 ).semantics {
-                    if (selected == null) {
-                        this.selected = card.isActive
-                    } else {
+                    if (selected != null) {
                         toggleableState = ToggleableState(selected)
+                    } else if (onClose != null) {
+                        this.selected = card.isActive
                     }
                 }.testTag(TAB_CARD_TAG),
     ) {
@@ -580,7 +652,11 @@ internal fun TabCardView(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = spacing.sm),
             )
-            if (selected == null) {
+            if (selected != null) {
+                Box(Modifier.size(spacing.touchTarget), contentAlignment = Alignment.Center) {
+                    SelectionMark(selected = selected, isPrivate = isPrivate)
+                }
+            } else if (onClose != null) {
                 PillIconButton(
                     icon = FetchIcons.Close,
                     label = stringResource(R.string.tab_close, title),
@@ -588,9 +664,7 @@ internal fun TabCardView(
                     tooltips = tooltips,
                 )
             } else {
-                Box(Modifier.size(spacing.touchTarget), contentAlignment = Alignment.Center) {
-                    SelectionMark(selected = selected, isPrivate = isPrivate)
-                }
+                Spacer(Modifier.width(spacing.sm))
             }
         }
         val picture by rememberTabPicture(card.id, pictures)
@@ -837,7 +911,8 @@ private fun UndoBar(
 /**
  * The Tabs / Private toggle on thick glass, then New tab as a floating action button in the
  * set's accent, then Done (a caret down, back to the page) on its own glass, the two buttons at
- * the toggle's height with corners concentric to it.
+ * the toggle's height with corners concentric to it. While it [picks] the other tab of a split view, the toggle's glass
+ * says what to do, and Done is × ([PickFaces]).
  */
 @Composable
 private fun Dock(
@@ -847,6 +922,7 @@ private fun Dock(
     actions: TabSwitcherActions,
     transition: TabSwitcherTransition?,
     morph: DockMorph,
+    picks: Boolean,
     tooltips: HoldTooltipState,
     modifier: Modifier = Modifier,
 ) {
@@ -856,17 +932,22 @@ private fun Dock(
     val controlHeight = spacing.touchTarget + spacing.pillInset * 2
     val newTabSpot = rememberDockSpot(transition, morph, coveredFrom = NEW_TAB_COVERED)
     val doneSpot = rememberDockSpot(transition, morph, coveredFrom = DONE_COVERED)
+    val faces = rememberPickFaces(picks)
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
                 .then(
-                    if (morph.selecting) Modifier.clearAndSetSemantics {} else Modifier.testTag(TAB_DOCK_TAG),
+                    if (morph.selecting) {
+                        Modifier.clearAndSetSemantics {}
+                    } else {
+                        Modifier.testTag(if (picks) TAB_PICK_BAR_TAG else TAB_DOCK_TAG)
+                    },
                 ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.sm),
     ) {
-        Row(
+        Box(
             modifier =
                 Modifier
                     .weight(1f)
@@ -875,37 +956,54 @@ private fun Dock(
                     .onGloballyPositioned { transition?.togglePlaced(it) }
                     .toggleFace(morph)
                     .dockSegments(transition, shapes.radii.pill)
-                    .padding(spacing.pillInset)
-                    .selectableGroup(),
+                    .padding(spacing.pillInset),
         ) {
-            Segment(
-                label = stringResource(R.string.tabs_segment_regular),
-                count = normalCount,
-                description =
-                    pluralStringResource(
-                        R.plurals.tabs_segment_regular_description,
-                        normalCount,
-                        normalCount,
-                    ),
-                selected = !showingPrivate,
-                isPrivate = false,
-                onClick = { actions.onShowPrivate(false) },
-                modifier = Modifier.weight(1f).testTag(TAB_SEGMENT_REGULAR_TAG),
-            )
-            Segment(
-                label = stringResource(R.string.tabs_segment_private),
-                count = privateCount,
-                description =
-                    pluralStringResource(
-                        R.plurals.tabs_segment_private_description,
-                        privateCount,
-                        privateCount,
-                    ),
-                selected = showingPrivate,
-                isPrivate = true,
-                onClick = { actions.onShowPrivate(true) },
-                modifier = Modifier.weight(1f).testTag(TAB_SEGMENT_PRIVATE_TAG),
-            )
+            if (faces.hasOwn) {
+                Row(
+                    Modifier
+                        .dockFace { faces.own }
+                        .then(if (picks) Modifier.clearAndSetSemantics {} else Modifier.selectableGroup()),
+                ) {
+                    Segment(
+                        label = stringResource(R.string.tabs_segment_regular),
+                        count = normalCount,
+                        description =
+                            pluralStringResource(
+                                R.plurals.tabs_segment_regular_description,
+                                normalCount,
+                                normalCount,
+                            ),
+                        selected = !showingPrivate,
+                        isPrivate = false,
+                        onClick = { actions.onShowPrivate(false) },
+                        modifier = Modifier.weight(1f).testTag(TAB_SEGMENT_REGULAR_TAG),
+                    )
+                    Segment(
+                        label = stringResource(R.string.tabs_segment_private),
+                        count = privateCount,
+                        description =
+                            pluralStringResource(
+                                R.plurals.tabs_segment_private_description,
+                                privateCount,
+                                privateCount,
+                            ),
+                        selected = showingPrivate,
+                        isPrivate = true,
+                        onClick = { actions.onShowPrivate(true) },
+                        modifier = Modifier.weight(1f).testTag(TAB_SEGMENT_PRIVATE_TAG),
+                    )
+                }
+            }
+            if (faces.hasPick) {
+                // Over the toggle on its way out, which is past touching.
+                PickTitle(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = spacing.touchTarget)
+                        .dockFace { faces.pick }
+                        .then(if (picks) Modifier else Modifier.clearAndSetSemantics {}),
+                )
+            }
         }
         DockButton(
             label = stringResource(if (showingPrivate) R.string.menu_new_private_tab else R.string.menu_new_tab),
@@ -926,13 +1024,27 @@ private fun Dock(
             )
         }
         DockButton(
-            label = stringResource(R.string.tabs_done),
+            label = stringResource(if (picks) R.string.split_pick_cancel else R.string.tabs_done),
             onClick = actions.onDismiss,
             size = controlHeight,
             tooltips = tooltips,
-            modifier = Modifier.dockArrival(transition, doneSpot).testTag(TAB_DONE_TAG),
+            modifier =
+                Modifier
+                    .dockArrival(transition, doneSpot)
+                    .testTag(if (picks) TAB_PICK_CANCEL_TAG else TAB_DONE_TAG),
         ) {
-            Icon(imageVector = FetchIcons.ChevronDown, contentDescription = null, tint = colors.content)
+            Icon(
+                imageVector = FetchIcons.ChevronDown,
+                contentDescription = null,
+                tint = colors.content,
+                modifier = Modifier.dockFace { faces.own },
+            )
+            Icon(
+                imageVector = FetchIcons.Close,
+                contentDescription = null,
+                tint = colors.content,
+                modifier = Modifier.dockFace { faces.pick },
+            )
         }
     }
 }

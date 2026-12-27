@@ -13,6 +13,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import org.iloni.fetch.browser.SplitPair
@@ -60,6 +63,15 @@ internal class SplitView {
     var isStill by mutableStateOf(false)
 
     var lean by mutableStateOf<SplitLean?>(null)
+
+    /**
+     * How far the page on screen has drawn back to the first pane, from 0 to 1, while the tab to go beside it is still
+     * to be chosen. Null when none is. It is where this has it, as under a finger.
+     */
+    var drawnBack by mutableStateOf<(() -> Float)?>(null)
+
+    /** Whether pages are where a finger, or whatever else has them, says. */
+    val isLed: Boolean get() = isDividing || drawnBack != null
 
     /** The most of the area that the upper pane keeps in sight while the lower one is raised over it; null when it is not. */
     private var raisedTo by mutableStateOf<Float?>(null)
@@ -130,9 +142,14 @@ internal class SplitView {
         isClosing: Boolean,
     ): PanePose {
         val lean = lean
+        val drawnBack = drawnBack
         return when {
             isMaximized && isActive -> {
                 PanePose.Full
+            }
+
+            drawnBack != null && side != SplitSlot.Second && !isClosing -> {
+                drawingBack(drawnBack())
             }
 
             side == null -> {
@@ -154,6 +171,17 @@ internal class SplitView {
                 pane.copy(start = pane.start + inset, end = pane.end - inset)
             }
         }
+    }
+
+    private fun drawingBack(amount: Float): PanePose =
+        lerp(PanePose.Full, paneOf(SplitSlot.First, ratio), amount)
+            .copy(card = (amount * CARD_LEAD).coerceIn(0f, 1f))
+
+    /** Where the page on screen shows, drawn back by [amount]: with what it has of the system's bars, until it is a card. */
+    fun drawnBackBy(amount: Float): RoundRect {
+        val pose = drawingBack(amount)
+        val whole = Rect(0f, 0f, area.width, area.height)
+        return RoundRect(lerp(whole, area.bounds(pose), pose.card), CornerRadius(area.corner * pose.card))
     }
 
     private companion object {
@@ -189,7 +217,7 @@ internal class PaneMotion(
     ): PanePose {
         val moved = movedIn
         val isElsewhere = moved != null && moved != view.room
-        return if (view.isStill || view.isDividing || view.isMaximized || isElsewhere) target else pose.value
+        return if (view.isStill || view.isLed || view.isMaximized || isElsewhere) target else pose.value
     }
 
     /** On the way into composition: the page is laid out for [rest] in [view] from this frame on. */
@@ -221,7 +249,7 @@ internal class PaneMotion(
         val latestOnRest by rememberUpdatedState(onRest)
         LaunchedEffect(this, motion) {
             snapshotFlow {
-                Triple(latestTarget(), view.isStill || view.isDividing || view.isMaximized, view.room)
+                Triple(latestTarget(), view.isStill || view.isLed || view.isMaximized, view.room)
             }.collectLatest { (to, atOnce, room) ->
                 val isElsewhere = movedIn != null && movedIn != room
                 if (atOnce || isElsewhere || motion.reducedMotion) {
