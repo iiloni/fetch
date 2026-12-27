@@ -99,6 +99,10 @@ internal class DevConsoleState(
     internal lateinit var innerBack: BackPreview
     internal lateinit var scope: CoroutineScope
 
+    /** Whether the focus is in its window. */
+    var hasFocus by mutableStateOf(false)
+        internal set
+
     /** Whether it is in sight. */
     val isInFront: Boolean get() = isOpen && !isParked && window?.isAside == false
 

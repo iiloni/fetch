@@ -59,6 +59,17 @@ Every page on screen makes room for the keyboard by itself, whichever view got t
   covers the page. `PeekWindow` does it for a link preview, whose window ends above the keyboard.
 - `ToolbarGeometry` leaves the system's navigation bar out of what covers the page meanwhile, as that is behind the keyboard.
 
+## The keyboard's keys
+
+The page that the bar shows has the focus, and with it a hardware keyboard's keys, however it came up.
+
+- `PageStage` puts `Modifier.takesKeys` (`PageKeys.kt`) on the active tab's `EngineSurface`. It asks for the focus once, as the page becomes the one that
+  takes the keys, so the user can still move it to the bar.
+- `BrowserScreen` says when nothing else has a use for them (`takesKeys`). **Whatever new takes the focus in the same window goes in there**; a dialog has
+  a window of its own.
+- `releaseKeyboard` lets go of the focus for nothing in particular, after which the page takes it again (`focusReleases`).
+- It waits for a keyboard on the screen to go, and leaves the focus alone with TalkBack.
+
 ## Pulling down
 
 - `rememberPullToRefresh` (`PullToRefresh.kt`) works over the plain `PullRefreshState`. Held armed for 600 ms, counted by a ring around the
