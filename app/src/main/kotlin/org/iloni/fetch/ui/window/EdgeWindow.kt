@@ -241,7 +241,10 @@ internal class EdgeWindowPlan(
     private var screen by mutableStateOf(IntSize.Zero)
 
     /** The room above a [keyboard] that high, in pixels, and all there is without one. */
-    private fun roomOver(keyboard: Int): Rect =
+    private fun roomOver(
+        keyboard: Int,
+        screen: IntSize = this.screen,
+    ): Rect =
         with(density) {
             val left = clear.getLeft(this, direction).toFloat()
             val right = maxOf(screen.width - clear.getRight(this, direction).toFloat(), left)
@@ -260,13 +263,37 @@ internal class EdgeWindowPlan(
             state.place(
                 room = roomOver(keyboard.getBottom(this)),
                 clear = room.size,
-                breadth = if (state.edge.isSide) Float.MAX_VALUE else MAX_BREADTH.toPx(),
+                breadth = breadthAt(state.edge),
                 least = sizes.least.toPx(),
                 first = sizes.first.toPx(),
                 most = sizes.most.toPx(),
             )
             state.rest
         }
+
+    /**
+     * Where the window would rest at [edge] of a [screen] that large, for what goes there ahead of it. Of the two sides
+     * it can be either, but not the top for a window at a side, or the other way round. Nothing is settled by asking.
+     */
+    fun restAt(
+        edge: ScreenEdge,
+        screen: IntSize,
+    ): Rect =
+        with(density) {
+            val room = roomOver(0, screen)
+            val sizes = sizing(edge, DpSize(room.width.toDp(), room.height.toDp()))
+            state.restAt(
+                edge = edge,
+                room = roomOver(keyboard.getBottom(this), screen),
+                clear = room.size,
+                breadth = breadthAt(edge),
+                least = sizes.least.toPx(),
+                first = sizes.first.toPx(),
+                most = sizes.most.toPx(),
+            )
+        }
+
+    private fun Density.breadthAt(edge: ScreenEdge): Float = if (edge.isSide) Float.MAX_VALUE else MAX_BREADTH.toPx()
 
     /** What the contents of the window are laid out for over a [keyboard] that high ([EdgeWindowState.settledSize]). */
     fun settledSize(keyboard: Int = 0): Size = state.settledSize(roomOver(keyboard))

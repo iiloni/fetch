@@ -386,7 +386,7 @@ A **peek preview** shows where a link leads without leaving the page:
   back into it. On a phone it takes nearly all the room, on a wide screen it is as wide as a page needs to be
   **(default)**.
 - Its controls stand outside it, where a thumb is: close, park, the site's host with its security state, share (where there is
-  room), split view (wherever two pages fit) and expand. They are a row under the window, or a column beside it on a phone held
+  room), split view (wherever two pages fit), a [floating window](#floating-tabs) and expand. They are a row under the window, or a column beside it on a phone held
   sideways, which leaves the site out where the keyboard takes its room, and the browser's own bar makes way for them. A line along the window's top shows it loading.
 - **A tap on the site** opens a small menu over it, with the page's whole address, **Copy link** and **Share link**. A small arrow
   beside the host tells of it, and TalkBack has both as actions of the site **(default)**.
@@ -402,6 +402,11 @@ A **peek preview** shows where a link leads without leaving the page:
   grows: that turns to the page's color along with the window, and the clock and icons once the window is behind them **(default)**. **Open in split
   view** keeps the page beside or below the one it came from: the window makes way for it, and the bar stays with the page
   the link was in.
+- **Open in floating window** has the preview turn into the floating tab's window, exactly as it is, over the page it came from. It is
+  a tab after that one, has the focus, and its site turns into the bar's address. On a phone held upright one button stands for both:
+  a tap floats the preview, and holding it opens split view. Everywhere else each has a button. A tab that floats already, parked or
+  not, goes back among the tabs, still open, and the new window stands on its side. That is so for a link held in the floating window
+  too, which leaves the page under it where it is **(default)**. Where a floating tab has no room, there is no such button.
 - Expanding **opens a new tab (default)** or **replaces the current tab**, as chosen in Settings. Holding the button
   does the other one, and the button and its hold are named after what each does.
   - **A new tab** joins the others once the bar is in place: the tab count goes up, or its chip comes in, in sight
@@ -434,6 +439,9 @@ bar with the icon and the name of its site, and stays there until it is brought 
 - **A tap brings it back** as it was: loaded, scrolled and filled in. It grows out of the pill, over whatever tab is on screen by then, and one
   that is caught on its way into the pill turns around there. **A swipe to a side on the pill closes it**. A screen reader is offered both as
   actions, and announces the pill once, as the preview is parked.
+- **Holding it** opens a small menu over it, with the page's whole address: **Open in floating window**, **Open in split view** (each where there
+  is room), **Open in new tab** and **Close preview**. The page goes there at once, without the preview coming back first, as a tab
+  after the one on screen, and does not load again. A screen reader has them all as actions of the pill.
 - **Where it is**: across from Back and Forward on the same row (beside them while a floating tab's window is out at a side), at the end of the bar on a phone and over the address unfolded, with split view
   as without. An offer to reopen a tab stands between them, and the pill is only the icon where that leaves too little room for a name. The media
   controls are in the bar and take nothing from it **(default)**.
@@ -880,7 +888,8 @@ One tab of a set can stand in a window over the page, live, and be put away at t
 - **One for each set (default)**. Floating another puts the first back among the tabs, still open. Private tabs have their own, and neither shows over
   the other set.
 - **Ways in**: **Float** in the menu, which can stand on the bar too, floats the page on screen, or the focused pane, which
-  leaves the other one the whole screen. So does the handle between two panes. Any other tab floats from its card or chip through
+  leaves the other one the whole screen. So does the handle between two panes. A link's preview goes
+  there from its controls, or from the menu of its pill once it is parked. Any other tab floats from its card or chip through
   assistive technology. With a tab floating already, Float brings its window out or parks it.
 - **What it floats over** is the tab shown last before it, or a new tab page where there is no other. If the last other tab closes, the
   floating one fills the screen: a window never floats over nothing. A new tab page can't be floated **(default)**.

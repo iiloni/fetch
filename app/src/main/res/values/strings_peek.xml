@@ -33,6 +33,8 @@
     <!-- The pill a parked preview waits in, named after its site, and what a tap on it does. -->
     <string name="peek_parked">Parked preview, %1$s</string>
     <string name="peek_bring_back">Bring back</string>
+    <!-- The menu that holding the pill opens. -->
+    <string name="peek_parked_menu">Preview options</string>
     <!-- Read out for that pill while the page in it has a question for the user. -->
     <string name="peek_parked_asking">Waiting for your answer</string>
     <string name="peek_new_tab">Open in new tab</string>

@@ -14,8 +14,10 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.browser.FloatingTab
 import org.iloni.fetch.browser.ScreenSide
@@ -58,6 +60,13 @@ internal class FloatingTabWindow(
     var isMaximized by mutableStateOf(false)
         internal set
 
+    /**
+     * Something over the pages is bringing its page in, such as the preview it was until now. The window waits out of
+     * sight for that, its page live and drawn, and is then there at once.
+     */
+    var isCarried by mutableStateOf(false)
+        internal set
+
     /** How much of its foot the row takes, in pixels. */
     var rowHeight by mutableFloatStateOf(0f)
         internal set
@@ -74,7 +83,7 @@ internal class FloatingTabWindow(
     val isInFront: Boolean get() = edge.presence.targetState && !edge.park.parked && !isMaximized
 
     /** Whether its page is one to use, wherever it is on the screen. */
-    val isLive: Boolean get() = isInFront || isMaximized
+    val isLive: Boolean get() = isInFront || isMaximized || isCarried
 
     /** Whether any of its page is to be seen: it is there, or on its way in or out, or a finger is pulling it in. */
     val showsPage: Boolean by derivedStateOf { isMaximized || (edge.isThere && edge.park.drawnOut < 1f) }
@@ -83,6 +92,12 @@ internal class FloatingTabWindow(
 
     /** How far down it covers the page from the top, in pixels. */
     val coversFromTop: Float get() = if (isInFrontAt(ScreenEdge.Top)) edge.bounds.bottom else 0f
+
+    /** Where its page would be, without the row, were the window at [edge] of a [screen] that large ([EdgeWindowPlan.restAt]). */
+    fun pageAt(
+        edge: ScreenEdge,
+        screen: IntSize,
+    ): Rect = plan.restAt(edge, screen).let { it.copy(bottom = maxOf(it.top, it.bottom - rowHeight)) }
 
     /** The pane that takes its place best, when its tab goes into split view. */
     val slot: SplitSlot get() = if (edge.edge == ScreenEdge.Right) SplitSlot.Second else SplitSlot.First
@@ -103,7 +118,8 @@ internal class FloatingTabWindow(
 /**
  * The window of [floating], the floating tab of the set showing, or of none while that is null. It gives way to
  * something else for a moment while [aside], and [ducks] as if parked, with its handle in sight, for the keyboard of
- * the page under it. A page that had a pane of the [split] view on screen stays in sight as it becomes the window's.
+ * the page under it. A page that had a pane of the [split] view on screen stays in sight as it becomes the window's, and
+ * for as long as the tab is [carried] in by something else the window waits for that ([FloatingTabWindow.isCarried]).
  * [onPark] is told as the user parks it or brings it out.
  */
 @Composable
@@ -119,31 +135,38 @@ internal fun rememberFloatingTabWindow(
     maximized: Boolean,
     showsRow: Boolean,
     onPark: (Boolean) -> Unit,
+    carried: String? = null,
 ): FloatingTabWindow {
     // It goes out over the edge it stood at.
     var side by remember { mutableStateOf(ScreenSide.Left) }
     if (floating != null && floating.side != side) side = floating.side
     val back = rememberBackPreview()
     val parked = floating != null && (floating.isParked || ducks || !hasRoom)
+    val isCarried = floating != null && floating.tabId == carried
     val edge =
         rememberEdgeWindowState(
             edge = floatingEdge(window, side),
             open = floating != null,
             parked = parked,
-            aside = aside || maximized,
+            aside = aside || maximized || isCarried,
             onPark = onPark,
             back = back,
         )
     val before = remember { ShownBefore() }
-    if (floating != null && floating.tabId != before.floating && before.split?.contains(floating.tabId) == true) {
-        edge.opensInPlace = !parked && !aside && !maximized
+    if (floating != null && !isCarried) {
+        val wasInSight =
+            if (floating.tabId == before.floating) before.isCarried else before.split?.contains(floating.tabId) == true
+        if (wasInSight) edge.opensInPlace = !parked && !aside && !maximized
     }
     SideEffect {
         before.floating = floating?.tabId
         before.split = split
+        before.isCarried = isCarried
     }
     val tier = LayoutTierPolicy.tier(window)
     val state = remember(edge) { FloatingTabWindow(edge, back) }
+    // Not once it is applied: whether its page is one to use is asked for the same frame.
+    state.isCarried = isCarried
     state.plan = rememberEdgeWindowPlan(edge, floatingSizing(tier), barRoom, overKeyboard)
     val row = with(LocalDensity.current) { if (showsRow) FLOATING_ROW.toPx() else 0f }
     SideEffect {
@@ -159,6 +182,7 @@ internal fun rememberFloatingTabWindow(
 private class ShownBefore {
     var floating: String? = null
     var split: SplitPair? = null
+    var isCarried = false
 }
 
 /** Where a floating tab's window stands: at the top of an upright phone, else at its [side]. */

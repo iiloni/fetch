@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -141,7 +142,7 @@ internal class PeekActions(
     val onClose: () -> Unit,
     /** Puts it aside, its page as it is, for the pill over the bar to bring back. */
     val onPark: () -> Unit,
-    /** Keeps the page, live, in a tab of its own, in the place of the page it is over or beside that. */
+    /** Keeps the page, live, in a tab of its own, in the place of the page it is over, beside that or in a window over it. */
     val onKeep: (PeekPlace) -> Unit,
     /** Told when it is gone, and no tab has its page, while that had the focus: any keyboard that is up was for it. */
     val onFocusLeft: () -> Unit = {},
@@ -149,6 +150,8 @@ internal class PeekActions(
     val expansion: PreviewExpansion = PreviewExpansion.NewTab,
     /** Whether there is room for it in a split view with the page. */
     val canSplit: Boolean = false,
+    /** Whether there is room for it in a floating tab's window over the page. */
+    val canFloat: Boolean = false,
     /** Offers the page it shows to other apps, over the preview. */
     val onShare: (title: String, url: String) -> Unit = { _, _ -> },
     val onCopy: (url: String) -> Unit = {},
@@ -176,6 +179,14 @@ internal class PeekInSight {
     }
 }
 
+/** Where a kept page goes that does not fill the page area, and how round it is there, at its [foot] too. In pixels. */
+@Immutable
+internal data class KeptPlace(
+    val bounds: Rect,
+    val corner: Float,
+    val foot: Float = corner,
+)
+
 /** What the screen knows of a preview that its page becomes a tab of. */
 internal class PeekHandover(
     /** Whether the tab that has the kept page is the active one and has drawn it. Snapshot state. */
@@ -188,8 +199,10 @@ internal class PeekHandover(
     val onGrowing: (Boolean) -> Unit,
     /** Told once the page has its size, and the bar is in its place. */
     val onLanded: () -> Unit = {},
-    /** The split view's pane that has the page it is over, if there is one, and how round its corners are. */
-    val pane: () -> Pair<Rect, Float>? = { null },
+    /** The split view's pane that has the page it is over, or the floating tab's window, if one of them does. */
+    val pane: () -> KeptPlace? = { null },
+    /** Where the page would be in the floating tab's window, on a screen that large; null without room for one. */
+    val window: (IntSize) -> KeptPlace? = { null },
     /** Told the colors along the page's edges, for the tab it is about to be in. */
     val onColors: (PageEdgeColors) -> Unit = {},
     /** Told what is behind the status bar's icons while the growing window has reached them, and null once it has not. */
@@ -199,8 +212,8 @@ internal class PeekHandover(
 /**
  * A link's page in a window that floats over the page it is in (spec: Link peek), with its controls outside
  * it: close, park, the site, which is also what it is dragged by and has a [menu][PeekMenu], share where there is
- * room for it, split view and expand. It grows out of the link, and the page under it dims. The page is live: it
- * scrolls, and its links open in the window.
+ * room for it, split view, a floating window and expand. It grows out of the link, and the page under it dims. The page is live: it
+ * scrolls, and its links open in the window. It can also become a floating tab's, whose window it turns into.
  *
  * Close, a tap outside, [Back][back] or a drag on the controls to a side takes the window back
  * into its link, leaving nothing in the tabs or history. Park, a drag on the controls up or down, or a pull on a page
@@ -304,19 +317,24 @@ private fun PeekContent(
         onDispose { if (isDocking) dock.share = null }
     }
     var inPlace by remember { mutableStateOf(false) }
-    var replaces by remember { mutableStateOf(false) }
-    // The pane it opens to, rather than the whole page's area, and that one's corners.
-    var corner by remember { mutableStateOf<Float?>(null) }
+    var keptIn by remember { mutableStateOf(PeekPlace.NewTab) }
+    // The pane or the window it opens to, rather than the whole page's area.
+    var keptAt by remember { mutableStateOf<KeptPlace?>(null) }
     // The whole page's area, if it opens to that: then the status bar above is the page's too.
     var openedArea by remember { mutableStateOf<Rect?>(null) }
 
-    /** Where a page kept in the place of the one under it goes, and any other. */
-    fun placeOf(replaces: Boolean): Rect {
-        val pane = if (replaces) latestHandover.pane() else null
-        corner = pane?.second
+    /** Where a page kept in [place] goes. */
+    fun placeOf(place: PeekPlace): Rect {
+        val at =
+            when (place) {
+                PeekPlace.ThisTab -> latestHandover.pane()
+                PeekPlace.Floating -> latestHandover.window(screen.size)
+                PeekPlace.NewTab, PeekPlace.Beside -> null
+            }
+        keptAt = at
         val area = pageArea(screen.size, density)
-        openedArea = area.takeIf { pane == null }
-        return pane?.first ?: area
+        openedArea = area.takeIf { at == null }
+        return at?.bounds ?: area
     }
 
     fun land() {
@@ -329,6 +347,17 @@ private fun PeekContent(
     val hadFocus = remember(isOpen) { hasFocus }
     LaunchedEffect(isOpen) {
         if (!isOpen && hadFocus && peek.end != PeekEnd.Kept) latestActions.onFocusLeft()
+    }
+
+    // The floating window has moves of its own meanwhile: a fold has it at another edge, a keyboard makes it shorter.
+    val turnsIntoWindow = window.isFilling && keptIn == PeekPlace.Floating
+    LaunchedEffect(turnsIntoWindow) {
+        if (!turnsIntoWindow) return@LaunchedEffect
+        snapshotFlow { latestHandover.window(screen.size) }.collect { at ->
+            if (at == null || at == keptAt) return@collect
+            keptAt = at
+            window.refill(at.bounds)
+        }
     }
 
     BackPreviewSurface(back, isOpen)
@@ -449,8 +478,8 @@ private fun PeekContent(
                 }
             val colors = reading.await()
             if (!open || window.isLeaving) return@launch
-            replaces = place == PeekPlace.ThisTab
-            val bounds = if (staysInPlace) null else placeOf(replaces)
+            keptIn = place
+            val bounds = if (staysInPlace) null else placeOf(place)
             picture =
                 PagePicture(
                     image = pixels?.asImageBitmap(),
@@ -490,7 +519,7 @@ private fun PeekContent(
                 screen.settle(place.size, density)
                 morph.origin = place.positionInRoot()
                 // Folded or turned on its way.
-                if (window.isFilling && !inPlace && before != place.size) window.refill(placeOf(replaces))
+                if (window.isFilling && !inPlace && before != place.size) window.refill(placeOf(keptIn))
                 // After a fold or a turn the link is no longer where it was.
                 window.origin =
                     if (peek.isReturned) {
@@ -562,7 +591,7 @@ private fun PeekContent(
                 window,
                 picture,
                 ground,
-                corner ?: 0f,
+                keptAt,
                 openedArea,
                 Modifier.fetchGlassSource(FetchTheme.glass),
             )
@@ -595,6 +624,7 @@ private fun PeekContent(
                     tag = PEEK_MENU_SHARE_TAG,
                 ),
             )
+        val isRoomy = plan.controlsBeside || plan.controls.width >= with(density) { ROOMY_ROW.toPx() }
         PeekControls(
             peek = peek,
             page = page,
@@ -607,7 +637,9 @@ private fun PeekContent(
             expansion = actions.expansion,
             onKeep = ::keep,
             canSplit = actions.canSplit,
-            onShare = share.takeIf { plan.controlsBeside || plan.controls.width >= with(density) { ROOMY_ROW.toPx() } },
+            canFloat = actions.canFloat,
+            isRoomy = isRoomy,
+            onShare = share,
             siteItems = siteItems,
             onOpenMenu = { menuOpen = true },
             modifier =
@@ -733,8 +765,13 @@ private fun PeekControls(
     expansion: PreviewExpansion,
     onKeep: (PeekPlace) -> Unit,
     canSplit: Boolean,
-    /** Null where the site would be left with too little room beside a button for it: its menu has it then. */
-    onShare: (() -> Unit)?,
+    canFloat: Boolean,
+    /**
+     * Whether there is room for every button. Otherwise the site would be left with too little beside them: its menu then has
+     * share, and holding the button for a floating window opens split view.
+     */
+    isRoomy: Boolean,
+    onShare: () -> Unit,
     /** What the site's menu has, which assistive technology is offered without opening it. */
     siteItems: List<MenuItem>,
     onOpenMenu: () -> Unit,
@@ -760,19 +797,16 @@ private fun PeekControls(
         )
     }
 
-    val share: (@Composable () -> Unit)? =
-        onShare?.let {
-            {
-                PeekButton(
-                    icon = FetchIcons.Share,
-                    label = stringResource(R.string.link_share),
-                    onClick = it,
-                    enabled = isOpen && page.isOnWeb,
-                    tooltips = tooltips,
-                    tag = PEEK_SHARE_TAG,
-                )
-            }
-        }
+    val share: @Composable () -> Unit = {
+        PeekButton(
+            icon = FetchIcons.Share,
+            label = stringResource(R.string.link_share),
+            onClick = onShare,
+            enabled = isOpen && page.isOnWeb,
+            tooltips = tooltips,
+            tag = PEEK_SHARE_TAG,
+        )
+    }
 
     fun keepTapped(place: PeekPlace) {
         haptics.confirm()
@@ -786,6 +820,20 @@ private fun PeekControls(
             enabled = isOpen,
             tooltips = tooltips,
             tag = PEEK_SPLIT_TAG,
+        )
+    }
+    val sharesButton = canSplit && !isRoomy
+    val splitHold = GestureAction(stringResource(R.string.peek_split)) { onKeep(PeekPlace.Beside) }
+    val float: @Composable () -> Unit = {
+        PeekButton(
+            icon = FetchIcons.FloatingWindow,
+            label = stringResource(R.string.floating_open),
+            // The window has a haptic of its own as it opens.
+            onClick = { onKeep(PeekPlace.Floating) },
+            enabled = isOpen,
+            tooltips = tooltips,
+            tag = PEEK_FLOAT_TAG,
+            hold = splitHold.takeIf { isOpen && sharesButton },
         )
     }
     val other = expansion.other
@@ -812,7 +860,13 @@ private fun PeekControls(
     val quiet = if (isOpen) Modifier else Modifier.clearAndSetSemantics {}
     // Those before the site and those after it, for as many as fit a phone's width with something of the site left.
     val leading = listOf(close, park)
-    val trailing = listOfNotNull(share, split.takeIf { canSplit }, promote)
+    val trailing =
+        listOfNotNull(
+            share.takeIf { isRoomy },
+            split.takeIf { canSplit && !(canFloat && sharesButton) },
+            float.takeIf { canFloat },
+            promote,
+        )
     if (beside) {
         Column(
             modifier.then(quiet),
@@ -1063,8 +1117,8 @@ private fun KeptPage(
     window: FloatingWindow,
     picture: PagePicture?,
     ground: Color,
-    /** How round the place it goes to is. */
-    corner: Float,
+    /** Where it goes, if that is not the whole page. */
+    place: KeptPlace?,
     area: Rect?,
     modifier: Modifier = Modifier,
 ) {
@@ -1072,10 +1126,16 @@ private fun KeptPage(
         modifier
             .fillMaxSize()
             .graphicsLayer {
-                val radius = lerp(WINDOW_RADIUS.toPx(), corner, window.fillFraction)
+                val radius = lerp(WINDOW_RADIUS.toPx(), place?.corner ?: 0f, window.fillFraction)
+                val foot = lerp(WINDOW_RADIUS.toPx(), place?.foot ?: 0f, window.fillFraction)
                 alpha = window.pose.alpha
                 clip = true
-                shape = BoundsShape(area?.let { window.boundsAround(it, size.width) } ?: window.pose.bounds, radius)
+                shape =
+                    BoundsShape(
+                        area?.let { window.boundsAround(it, size.width) } ?: window.pose.bounds,
+                        radius.coerceAtLeast(0f),
+                        foot.coerceAtLeast(0f),
+                    )
             }.testTag(PEEK_KEPT_TAG)
             .drawBehind {
                 val bounds = window.pose.bounds
@@ -1258,6 +1318,7 @@ const val PEEK_CLOSE_TAG = "peek_close"
 const val PEEK_PARK_TAG = "peek_park"
 const val PEEK_PROMOTE_TAG = "peek_promote"
 const val PEEK_SPLIT_TAG = "peek_split"
+const val PEEK_FLOAT_TAG = "peek_float"
 const val PEEK_SITE_TAG = "peek_site"
 const val PEEK_SHARE_TAG = "peek_share"
 const val PEEK_PROGRESS_TAG = "peek_progress"

@@ -62,7 +62,7 @@ internal fun Modifier.floatingPage(
                 // Aside it is still laid out, and has to be out of the way of touches as well as of sight.
                 translationX = if (window.showsPage) away.x else constraints.maxWidth * 2f
                 translationY = away.y
-                alpha = window.alpha
+                alpha = window.pageAlpha
                 shape = CutShape(window.cutOf(page.width), round.toPx(), isWhole = window.rowHeight == 0f)
                 clip = true
             }
@@ -110,6 +110,9 @@ private val FloatingTabWindow.away: Offset get() = edge.park.offset + edge.slide
 
 private val FloatingTabWindow.alpha: Float
     get() = ((if (edge.opensInPlace) 1f else edge.sight) * edge.park.alpha).coerceIn(0f, 1f)
+
+/** That of its page alone, which draws where it waits as well, for whatever brings it in to know when it has. */
+private val FloatingTabWindow.pageAlpha: Float get() = if (isCarried) 1f else alpha
 
 /** Where the window begins in a page [width] wide. At the right the page stays at the screen's edge as the window grows away from it. */
 private fun FloatingTabWindow.cutLeft(width: Int): Float =
