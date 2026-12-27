@@ -60,7 +60,7 @@ data class TabSwitcherCallbacks(
     val onGroup: (tabIds: List<String>, name: String, color: TabGroupColor) -> Unit = { _, _, _ -> },
     val onAddToGroup: (tabIds: List<String>, groupId: String) -> Unit = { _, _ -> },
     val onRemoveFromGroup: (tabIds: List<String>) -> Unit = {},
-    /** Pins tabs of one set, or has pinned ones be ordinary ones again. */
+    /** Pins tabs of one set, or has pinned ones be ordinary ones again, the last of all: next to the pinned ones in the grid. */
     val onPin: (tabIds: List<String>, pin: Boolean) -> Unit = { _, _ -> },
     val onToggleGroup: (groupId: String) -> Unit = {},
     /** Opens a group's name and color. */

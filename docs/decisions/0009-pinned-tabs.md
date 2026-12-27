@@ -20,7 +20,7 @@ in `PinnedTabs.kt` and `TabGroups.kt`, and what is read from disk is tidied to t
 at the front and in sight. Whichever the user asked for last wins, so no action has to be refused.
 
 **What closes many tabs leaves pinned ones; what closes one does not.** Close all keeps them without asking, since that is what pinning is
-for. A selection was made by hand, tab by tab, so closing it asks, with keeping them as one answer. A pinned tab's own close control, a swipe and
+for. A selection was made by hand, tab by tab, so closing it asks, with keeping them as one answer. A swipe on its card, its menu and
 a gesture stay as they are, with the usual way to take it back: asking there would only add a step. Its chip in the strip, where it is
 only an icon, has no such control, as a touch meant for the tab would hit it. A page may not close a window that was pinned,
 and Back from its first page does not. The tab still knows its opener, as its page may be a sign-in's window that reports back.
@@ -29,9 +29,10 @@ and Back from its first page does not. The tab still knows its opener, as its pa
 the point of those, and a pinned one left behind would keep the private session alive unnoticed.
 
 **In the switcher they are the grid's last cards, and look like all others.** They were first small cards on a shelf that stayed in sight over the dock.
-The owner found it ugly: it looked like a second kind of tab. Now only a pin before the title and the place at the bottom tell them apart, and a
-tab that is pinned moves there as any card moves. The cost is that a long grid, which opens at the active tab, may have to be
-scrolled to its end to see them. They start a row of their own, or every tab that opens or closes would move them to another column.
+The owner found it ugly: it looked like a second kind of tab. All tabs are one pool, of which the pinned ones have the end by the dock, with no
+gap before them. A pin in the close button's place tells them apart and unpins the tab; a swipe or a selection still closes it. One unpinned there becomes the last of the others rather than the first, or
+its card would fly from under the finger to the top of the grid. The cost of one grid is that a long one, which opens at the active tab, may have to be
+scrolled to its end to see them.
 
 **The strip shows them as icons unless told otherwise.** Five of them take the room of two titles. They scroll along with the
 strip instead of sticking to its start, where many would leave a narrow strip no room for the active tab. Their width is the only thing the setting changes, so a chip morphs

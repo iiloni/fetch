@@ -3,6 +3,7 @@
     <!-- Pinned tabs. "Pin tab" rather than "Pin", which puts a page on the new tab page. -->
     <string name="tab_pin">Pin tab</string>
     <string name="tab_unpin">Unpin tab</string>
+    <string name="tab_unpin_named">Unpin %1$s</string>
     <string name="tab_pinned_state">Pinned</string>
 
     <!-- In the tab switcher -->

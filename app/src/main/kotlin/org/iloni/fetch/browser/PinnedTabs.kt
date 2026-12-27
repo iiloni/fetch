@@ -19,12 +19,18 @@ internal fun BrowserTabsState.pinning(ids: Set<String>): BrowserTabsState? {
     return withTabs(isPrivate, others.take(position) + pinned + others.drop(position))
 }
 
-/** The tabs with [ids] no longer pinned, the first of the others in the order they had. Null when nothing changes. */
-internal fun BrowserTabsState.unpinning(ids: Set<String>): BrowserTabsState? {
+/**
+ * The tabs with [ids] no longer pinned, in the order they had: the first of the others, or the last ones for the
+ * switcher ([asLast]), where those stand next to the pinned tabs. Null when nothing changes.
+ */
+internal fun BrowserTabsState.unpinning(
+    ids: Set<String>,
+    asLast: Boolean = false,
+): BrowserTabsState? {
     val isPrivate = isPrivateSetOf(ids) ?: return null
     val (moved, others) = tabsOf(isPrivate).partition { it.id in ids && it.isPinned }
     if (moved.isEmpty()) return null
-    val position = others.pinnedCount
+    val position = if (asLast) others.size else others.pinnedCount
     val tabs = others.take(position) + moved.map { it.copy(isPinned = false) } + others.drop(position)
     return withTabs(isPrivate, tabs)
 }

@@ -593,18 +593,19 @@ is no separate way to lock a tab. It is told apart from the menu's *Pin page*, w
 name, **Pin tab**, and an icon of its own.
 
 - **Where to pin**: hold a tab in the switcher, and more with it if wanted, then Pin; or hold it in the tab strip and let go.
-  The same places unpin it. Assistive technology has it among the tab's own actions. It is not in the menu.
-- **In the tab switcher** they are at the bottom, after all other tabs. Their cards are like the others', with a small pin before
-  the title. They start a row of their own, so other tabs that open or close do not move them to another column, and scroll with the grid
-  **(default)**.
+  The same places unpin it, and so does the pin on its card in the switcher. Assistive technology has it among the tab's own actions. It is
+  not in the menu.
+- **In the tab switcher** all tabs are one grid, with the pinned ones at the bottom, right after the others. Their cards are like the others', but
+  a pin has the close button's place, and a tap on it unpins the tab. A swipe closes the card as ever, and so does Close once it is selected.
 - **In the tab strip** they are at the left, before all others, and only their site's icon shows, without a close control.
   *Pinned tabs as icons* in Settings › Toolbar, on at first, gives them their titles back, after a small pin. They scroll along with the
   others, so that many of them leave a narrow strip its room **(default)**. In split view the icon has Exit split view beside it.
 - **They come first** wherever tabs have an order, such as a swipe on the pill. One newly pinned goes after the others that are, and one
-  unpinned before all that are not **(default)**. Tabs cannot be reordered by hand, so there is no dragging one across the border.
+  unpinned before all that are not, or after those from the switcher, where that is next to the pinned ones and the card stays under the
+  finger **(default)**. Tabs cannot be reordered by hand, so there is no dragging one across the border.
 - **They stay open** when many tabs close at once. Close all keeps them, and the undo bar says how many; with nothing else open it only
   says that they stay. Closing selected tabs with pinned ones among them asks first, naming how many, and can keep those. Closing one by
-  its own control, a swipe or a gesture is as with any tab, and so is bringing it back. A window that its page would close stays too
+  a swipe, its menu or a gesture is as with any tab, and so is bringing it back. A window that its page would close stays too
   **(default)**.
 - **In no group**: pinning takes a tab out of its group, and grouping a pinned tab unpins it **(default)**.
 - **A link opened from one** opens beside the others as an ordinary tab, before all that are not pinned, and Back from

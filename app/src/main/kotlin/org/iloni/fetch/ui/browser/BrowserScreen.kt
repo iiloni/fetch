@@ -1066,17 +1066,12 @@ fun BrowserScreen(
         )
     val stripTabs = tabs.tabs.map(::stripItem)
 
-    fun pinTabs(
-        ids: List<String>,
-        pin: Boolean,
-    ) = if (pin) controller.pinTabs(ids) else controller.unpinTabs(ids)
-
     fun pinInStrip(
         id: String,
         pin: Boolean,
     ) {
         haptics.confirm()
-        pinTabs(listOf(id), pin)
+        if (pin) controller.pinTabs(listOf(id)) else controller.unpinTabs(listOf(id))
     }
     // A preview's new tab is seen to join the others once the bar is there: until then it has them as they were.
     var newcomer by remember { mutableStateOf<String?>(null) }
@@ -1703,7 +1698,9 @@ fun BrowserScreen(
                             onGroup = { ids, name, color -> controller.groupTabs(ids, name, color) },
                             onAddToGroup = { ids, id -> controller.addToGroup(ids, id) },
                             onRemoveFromGroup = { ids -> controller.removeFromGroup(ids) },
-                            onPin = { ids, pin -> pinTabs(ids, pin) },
+                            onPin = { ids, pin ->
+                                if (pin) controller.pinTabs(ids) else controller.unpinTabs(ids, asLast = true)
+                            },
                             onToggleGroup = { id -> controller.toggleGroup(id) },
                             onEditGroup = { id -> editedGroup = id },
                             onSplit =

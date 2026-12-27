@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.iloni.fetch.browser.BrowserTabsState
 import org.iloni.fetch.browser.BrowsingMode
@@ -70,7 +71,12 @@ class PinnedSwitcherTest {
                             onShowPrivate = { showingPrivate = it },
                             onDismiss = { open = false },
                             onPin = { ids, pin ->
-                                tabs = if (pin) tabs.pinning(ids.toSet())!! else tabs.unpinning(ids.toSet())!!
+                                tabs =
+                                    if (pin) {
+                                        tabs.pinning(ids.toSet())!!
+                                    } else {
+                                        tabs.unpinning(ids.toSet(), asLast = true)!!
+                                    }
                             },
                         ),
                     title = { it.title },
@@ -132,13 +138,14 @@ class PinnedSwitcherTest {
 
     @Test
     fun pinnedTabsAreCardsLikeTheOthersAtTheGridsEnd() {
-        tabs = state(count = 5, pinned = 1, active = "t4")
+        tabs = state(count = 4, pinned = 1, active = "t3")
         show()
         val pinnedCard = cardBounds("Tab 0")
-        val other = cardBounds("Tab 4")
+        val other = cardBounds("Tab 3")
         assertEquals(other.width, pinnedCard.width, 1f)
         assertEquals(other.height, pinnedCard.height, 1f)
-        assertTrue("below all others", pinnedCard.top > other.bottom)
+        assertEquals("beside the last of the others", other.top, pinnedCard.top, 1f)
+        assertTrue(pinnedCard.left > other.right)
         assertTrue("above the dock", pinnedCard.bottom <= bounds(TAB_DOCK_TAG).top)
 
         // However many there are, it is what the grid ends with.
@@ -153,11 +160,36 @@ class PinnedSwitcherTest {
     }
 
     @Test
-    fun onePinnedTabClosesLikeAnyOther() {
+    fun thePinInTheCloseButtonsPlaceUnpins() {
+        tabs = state(count = 4, pinned = 2)
+        show()
+        compose.onNodeWithContentDescription("Close Tab 0").assertDoesNotExist()
+        val before = cardBounds("Tab 0")
+        compose.onNodeWithContentDescription("Unpin Tab 0").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("t1"), pinned())
+        assertEquals("it stays where it was, next to the pinned ones", before, cardBounds("Tab 0"))
+        compose.onNodeWithContentDescription("Close Tab 0").assertIsDisplayed()
+        assertTrue("nothing closed", closes.isEmpty())
+    }
+
+    @Test
+    fun assistiveTechnologyClosesAPinnedTabFromItsCard() {
+        tabs = state(count = 4, pinned = 1)
+        show()
+        val actions = card("Tab 0").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        compose.runOnIdle { actions.single { it.label == "Close tab" }.action() }
+        open = false
+        compose.waitForIdle()
+        assertEquals(listOf(listOf("t0")), closes)
+    }
+
+    @Test
+    fun aPinnedTabIsSwipedAwayLikeAnyOther() {
         tabs = state(count = 4, pinned = 2)
         show()
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithContentDescription("Close Tab 1").performClick()
+        card("Tab 1").performTouchInput { swipeRight() }
         compose.mainClock.advanceTimeBy(SETTLE_MS)
         assertFalse(present(TAB_CLOSE_PINNED_DIALOG_TAG))
         compose.onNodeWithText("Undo").performClick()

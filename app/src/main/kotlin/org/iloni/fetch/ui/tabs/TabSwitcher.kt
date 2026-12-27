@@ -134,7 +134,7 @@ data class TabCard(
     val url: String = "",
     /** The group it is in, if any. */
     val groupId: String? = null,
-    /** Whether the user pinned it. Its card has a pin before the title, and stands with the others' at the grid's end. */
+    /** Whether the user pinned it. Its card has a pin in the close button's place, and stands at the grid's end. */
     val isPinned: Boolean = false,
 )
 
@@ -567,13 +567,14 @@ internal fun TabCardView(
     onClose: ((String) -> Unit)?,
     transition: TabSwitcherTransition?,
     modifier: Modifier = Modifier,
-    /** Offered to assistive technology alone; others hold the card, which selects it. */
+    /** A pinned card's button unpins it. To pin one is offered to assistive technology alone; others hold the card, which selects it. */
     onPin: ((List<String>, Boolean) -> Unit)? = null,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
     val pinnedLabel = stringResource(R.string.tab_pinned_state)
-    val pinLabel = stringResource(if (card.isPinned) R.string.tab_unpin else R.string.tab_pin)
+    // What the card's button does not do.
+    val otherAction = stringResource(if (card.isPinned) R.string.menu_close_tab else R.string.tab_pin)
     val motion = FetchTheme.motion
     val haptics = FetchTheme.haptics
     val shape = FetchTheme.shapes.card
@@ -653,11 +654,11 @@ internal fun TabCardView(
                         this.selected = card.isActive
                     }
                     if (card.isPinned) stateDescription = pinnedLabel
-                    if (onPin != null && selected == null) {
+                    if (onPin != null && onClose != null && selected == null) {
                         customActions =
                             listOf(
-                                CustomAccessibilityAction(pinLabel) {
-                                    onPin(listOf(card.id), !card.isPinned)
+                                CustomAccessibilityAction(otherAction) {
+                                    if (card.isPinned) onClose(card.id) else onPin(listOf(card.id), true)
                                     true
                                 },
                             )
@@ -669,25 +670,32 @@ internal fun TabCardView(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SiteIcon(card, isPrivate, HEADER_ICON_SIZE, Modifier.padding(start = spacing.sm))
-            if (card.isPinned) {
-                Icon(
-                    imageVector = FetchIcons.PinFilled,
-                    contentDescription = null,
-                    tint = colors.contentMuted,
-                    modifier = Modifier.padding(start = spacing.sm).size(PIN_MARK_SIZE).testTag(TAB_CARD_PIN_TAG),
-                )
-            }
             Text(
                 text = title,
                 style = FetchTheme.typography.tabTitle,
                 color = colors.content,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = if (card.isPinned) spacing.xs else spacing.sm),
+                modifier = Modifier.weight(1f).padding(start = spacing.sm),
             )
             if (selected != null) {
                 Box(Modifier.size(spacing.touchTarget), contentAlignment = Alignment.Center) {
                     SelectionMark(selected = selected, isPrivate = isPrivate)
+                }
+            } else if (card.isPinned) {
+                // Where the card is only there to be chosen, it merely says so.
+                if (onPin == null) {
+                    Box(Modifier.size(spacing.touchTarget), contentAlignment = Alignment.Center) {
+                        Icon(FetchIcons.PinFilled, contentDescription = null, tint = colors.contentMuted)
+                    }
+                } else {
+                    PillIconButton(
+                        icon = FetchIcons.PinFilled,
+                        label = stringResource(R.string.tab_unpin_named, title),
+                        onClick = { onPin(listOf(card.id), false) },
+                        modifier = Modifier.testTag(TAB_CARD_PIN_TAG),
+                        tooltips = tooltips,
+                    )
                 }
             } else if (onClose != null) {
                 PillIconButton(
@@ -1212,7 +1220,6 @@ private const val FLING_VELOCITY = 1_800f
 private val ACTIVE_RING = 2.5.dp
 private val MONOGRAM_SIZE = 48.dp
 private val HEADER_ICON_SIZE = 24.dp
-private val PIN_MARK_SIZE = 14.dp
 private val DOCK_MAX_WIDTH = 480.dp
 
 /** How far the glass can be on its way over New tab and Done for each still to stand there. */

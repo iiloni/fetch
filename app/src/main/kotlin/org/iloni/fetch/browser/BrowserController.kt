@@ -682,8 +682,14 @@ class BrowserController(
     /** Pins the tabs with [ids], all of one set, after those pinned already (ADR 0009). They leave their groups. */
     fun pinTabs(ids: Collection<String>): Boolean = regroup(mutableTabs.value.pinning(ids.toSet()))
 
-    /** Has the tabs with [ids], all of one set, be ordinary ones again, right after those that stay pinned. */
-    fun unpinTabs(ids: Collection<String>): Boolean = regroup(mutableTabs.value.unpinning(ids.toSet()))
+    /**
+     * Has the tabs with [ids], all of one set, be ordinary ones again: right after those that stay pinned, or [asLast]
+     * of all.
+     */
+    fun unpinTabs(
+        ids: Collection<String>,
+        asLast: Boolean = false,
+    ): Boolean = regroup(mutableTabs.value.unpinning(ids.toSet(), asLast))
 
     /** False when there is nothing to change. A change to private groups alone is not one to save. */
     private fun regroup(state: BrowserTabsState?): Boolean {

@@ -115,30 +115,18 @@ class SwitcherPlanTest {
     }
 
     @Test
-    fun pinnedTabsAreOrdinaryCardsOnTheLastRows() {
+    fun pinnedTabsFollowTheOthersWithoutAGap() {
         val tabs =
-            listOf("p", "q", "r").map { TabCard(it, it, "", isActive = it == "r", isPinned = true) } +
+            listOf("p", "q").map { TabCard(it, it, "", isActive = it == "q", isPinned = true) } +
                 listOf("a", "b", "c").map { TabCard(it, it, "", isActive = false) }
         val ordered = tabs.inGridOrder()
-        assertEquals("abcpqr", ordered.joinToString("") { it.id })
+        assertEquals("abcpq", ordered.joinToString("") { it.id })
         val plan = switcherPlan(switcherEntries(ordered, emptyList(), shown = emptySet()), METRICS)
-        assertEquals(
-            "as large as the others",
-            1,
-            plan.places
-                .map { it.bounds.height }
-                .distinct()
-                .size,
-        )
-        assertTrue("on rows of their own", plan.of("p").top > plan.of("c").bottom)
-        assertEquals(listOf(0, plan.of("b").left, 0), listOf("p", "q", "r").map { plan.of(it).left })
-        assertEquals("nothing is below them", plan.height, plan.of("r").bottom)
-        assertEquals(plan.of("r").top, plan.openingOn())
-        assertEquals(listOf("p"), plan.tabsAt(1f, plan.of("p").top + 1f))
-
-        val alone = switcherPlan(switcherEntries(tabs.take(3), emptyList(), shown = emptySet()), METRICS)
-        assertEquals("no empty row above", 0, alone.of("p").top)
+        assertEquals("laid out as any five tabs", plan("a b c p q", columns = 2).bounds(), plan.bounds())
+        assertEquals("beside the last of them", plan.of("c").top, plan.of("p").top)
     }
+
+    private fun SwitcherPlan.bounds() = places.associate { it.key to it.bounds }
 
     private fun plan(
         tabs: String,

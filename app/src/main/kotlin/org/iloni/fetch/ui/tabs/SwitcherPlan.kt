@@ -123,8 +123,7 @@ internal class SwitcherPlan(
 
 /**
  * Lays [entries] out from the top: loose cards in rows, and each group across the whole width with its own
- * cards in as many columns. What follows a group starts a row of its own, and so do the pinned tabs, which no other tab
- * that opens or closes then moves to another column.
+ * cards in as many columns. What follows a group starts a row of its own.
  */
 internal fun switcherPlan(
     entries: List<SwitcherEntry>,
@@ -139,7 +138,6 @@ internal fun switcherPlan(
     val places = mutableListOf<SwitcherPlace>()
     var top = 0
     var column = 0
-    var inPinned = false
 
     fun endRow() {
         if (column > 0) top += cardHeight + gap
@@ -149,8 +147,6 @@ internal fun switcherPlan(
     for (entry in entries) {
         when (entry) {
             is SwitcherEntry.Single -> {
-                if (entry.card.isPinned && !inPinned) endRow()
-                inPinned = entry.card.isPinned
                 val left = (column * step).roundToInt()
                 val right = ((column + 1) * step).roundToInt() - gap
                 places += SwitcherPlace.Card(entry.card, IntRect(left, top, right, top + cardHeight))

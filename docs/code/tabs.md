@@ -86,7 +86,7 @@ In `ui/tabs`:
   (`DockMorph`, holding `BulkBar`: Select all, Group, Pin or Unpin, Bookmark, Split view for exactly two, Close). `inOrder` has the tabs as they were chosen.
 - `TabGroupDialogs.kt` has the group's name and color, the group picker and the confirmation before several private tabs close. `ClosePinnedTabsDialog` asks
   before a selection with pinned tabs does.
-- **Pinned tabs** are first among the tabs and last in the grid (`inGridOrder`), on rows of their own (`switcherPlan`). A selection dragged over the grid follows the grid's order.
+- **Pinned tabs** are first among the tabs and last in the grid (`inGridOrder`), so one unpinned there goes to the end of the others (`unpinTabs` with `asLast`). A selection dragged over the grid follows the grid's order.
 - **Undo** lasts a few seconds for closed regular tabs, which stay open but hidden until it is over. A card goes as the button is
   tapped or the swipe let go. The undo bar and the room the cards make for it move on one progress (`UndoRoom`), which stops while the
   switcher leaves. A long list makes room only at its end, and with reduced motion the bar fades in place.

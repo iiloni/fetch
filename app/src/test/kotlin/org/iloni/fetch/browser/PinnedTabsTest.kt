@@ -75,6 +75,7 @@ class PinnedTabsTest {
         assertEquals("b* a c", state("a* b* c").unpinning(setOf("a")).text())
         assertEquals("a b c", state("a* b* c").unpinning(setOf("b", "a")).text())
         assertNull(state("a* b").unpinning(setOf("b")))
+        assertEquals("or the last", "b* c a", state("a* b* c").unpinning(setOf("a"), asLast = true).text())
     }
 
     @Test
