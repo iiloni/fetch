@@ -11,6 +11,15 @@ internal data class DeclaredIcon(
     /** The `sizes` attribute as written: `32x32`, several of them, `any`, or empty. */
     val sizes: String = "",
     val type: String = "",
+    /** The `media` attribute: some sites have an icon for each theme. */
+    val media: String = "",
+)
+
+/** An address to try for a page's icon. */
+internal data class IconChoice(
+    val url: String,
+    /** Android cannot decode it: it has to be drawn first ([SvgIconDrawer]). */
+    val isSvg: Boolean = false,
 )
 
 /**
@@ -30,31 +39,38 @@ internal fun declaredIcons(message: Any?): List<DeclaredIcon>? {
             rel = icon.optString("rel").take(MAX_ATTRIBUTE_LENGTH),
             sizes = icon.optString("sizes").take(MAX_ATTRIBUTE_LENGTH),
             type = icon.optString("type").take(MAX_ATTRIBUTE_LENGTH),
+            media = icon.optString("media").take(MAX_ATTRIBUTE_LENGTH),
         )
     }
 }
 
 /**
  * Which addresses to try for [pageUrl]'s icon, best first: the few [declared] icons closest to
- * the size Fetch shows, then the site's `/favicon.ico`, as every browser asks for. Android
- * cannot decode SVG, so those are left out. Empty for anything but a web page.
+ * the size Fetch shows, then the site's `/favicon.ico`, as every browser asks for, and only then
+ * the SVGs, which take a process of their own to draw. Empty for anything but a web page.
  */
 internal fun iconChoices(
     pageUrl: String,
     declared: List<DeclaredIcon>,
-): List<String> {
+): List<IconChoice> {
     val page = Uri.parse(pageUrl)
     if (!page.isWeb || page.host.isNullOrEmpty()) return emptyList()
     val fallback = "${page.scheme!!.lowercase()}://${page.encodedAuthority!!.substringAfterLast('@')}/favicon.ico"
-    return declared
-        .filter { !it.isSvg && isLoadableIcon(it.url, pageUrl) }
-        // Stable, so among equals the page's last one is tried first, as browsers do.
-        .reversed()
-        .sortedWith(compareByDescending<DeclaredIcon> { it.tier }.thenBy { abs(it.size - WANTED_SIZE) })
-        .map { it.url }
-        .distinct()
+    val (svgs, images) =
+        declared
+            .filter { isLoadableIcon(it.url, pageUrl) }
+            // Stable, so among equals the page's last one is tried first, as browsers do.
+            .reversed()
+            .sortedWith(compareByDescending<DeclaredIcon> { it.tier }.thenBy { abs(it.size - WANTED_SIZE) })
+            .distinctBy { it.url }
+            .partition { it.isSvg }
+    return images
         .take(MAX_DECLARED_TRIES)
-        .plus(fallback)
+        .map { IconChoice(it.url) }
+        .plus(IconChoice(fallback))
+        // One for a dark theme is often white, and icons stand on a light plate in either theme.
+        .plus(svgs.sortedBy { it.isForDark }.take(MAX_DECLARED_TRIES).map { IconChoice(it.url, isSvg = true) })
+        // Not by address alone: an SVG may be at `/favicon.ico`.
         .distinct()
 }
 
@@ -124,6 +140,8 @@ private val DeclaredIcon.isSvg: Boolean
             url.startsWith("data:image/svg", ignoreCase = true) ||
             url.substringBefore('?').substringBefore('#').endsWith(".svg", ignoreCase = true)
 
+private val DeclaredIcon.isForDark: Boolean get() = DARK_THEME.containsMatchIn(media)
+
 private val DeclaredIcon.isTouchIcon: Boolean get() = rel.contains("apple-touch-icon", ignoreCase = true)
 
 /** The declared size nearest the one wanted, or what such an icon usually is. */
@@ -148,6 +166,7 @@ private val DeclaredIcon.tier: Int
         }
 
 private val SIZE = Regex("(\\d{1,4})[xX]\\d{1,4}")
+private val DARK_THEME = Regex("prefers-color-scheme\\s*:\\s*dark", RegexOption.IGNORE_CASE)
 private val LINK_LOCAL_V6 = Regex("^fe[89ab]")
 
 /** Reserved for, or commonly given to, names on a private network. */

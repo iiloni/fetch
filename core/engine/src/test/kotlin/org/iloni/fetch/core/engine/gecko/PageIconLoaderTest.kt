@@ -33,11 +33,21 @@ class PageIconLoaderTest {
     private val answers = mutableMapOf<String, IconResponse>()
     private val requests = mutableListOf<Pair<String, Boolean>>()
 
+    /** What is given to be drawn, and what comes of it. */
+    private val drawn = mutableListOf<String>()
+    private var drawing: ByteArray? = null
+
+    private fun choices(vararg urls: String) = urls.map { IconChoice(it) }
+
     private fun TestScope.loader() =
         PageIconLoader(
             fetcher = { url, isPrivate ->
                 requests += url to isPrivate
                 answers[url]
+            },
+            svgDrawer = { svg ->
+                drawn += svg.decodeToString()
+                drawing
             },
             worker = StandardTestDispatcher(testScheduler),
         )
@@ -59,7 +69,7 @@ class PageIconLoaderTest {
             val icon =
                 loader().load(
                     PAGE,
-                    listOf(
+                    choices(
                         "https://example.com/missing.png",
                         "https://example.com/broken.png",
                         "https://example.com/favicon.ico",
@@ -75,7 +85,7 @@ class PageIconLoaderTest {
         runTest {
             answers["https://example.com/a.png"] = IconResponse(redirect = "/b.png")
             answers["https://example.com/b.png"] = IconResponse(body = png())
-            assertNotNull(loader().load(PAGE, listOf("https://example.com/a.png"), isPrivate = true))
+            assertNotNull(loader().load(PAGE, choices("https://example.com/a.png"), isPrivate = true))
             assertEquals(
                 listOf("https://example.com/a.png" to true, "https://example.com/b.png" to true),
                 requests,
@@ -107,7 +117,7 @@ class PageIconLoaderTest {
                 requests.clear()
                 answers["https://example.com/a.png"] = IconResponse(redirect = target)
                 answers[target] = IconResponse(body = png())
-                assertNull(target, loader().load(PAGE, listOf("https://example.com/a.png"), isPrivate = false))
+                assertNull(target, loader().load(PAGE, choices("https://example.com/a.png"), isPrivate = false))
                 assertEquals(target, 1, requests.size)
             }
         }
@@ -116,7 +126,7 @@ class PageIconLoaderTest {
     fun aRedirectLoopEnds() =
         runTest {
             answers["https://example.com/a.png"] = IconResponse(redirect = "https://example.com/a.png")
-            assertNull(loader().load(PAGE, listOf("https://example.com/a.png"), isPrivate = false))
+            assertNull(loader().load(PAGE, choices("https://example.com/a.png"), isPrivate = false))
             assertEquals(4, requests.size)
         }
 
@@ -124,11 +134,52 @@ class PageIconLoaderTest {
     fun anInlineIconNeedsNoRequest() =
         runTest {
             val uri = "data:image/png;base64," + Base64.encodeToString(png(), Base64.NO_WRAP)
-            assertEquals(32, loader().load(PAGE, listOf(uri), isPrivate = false)?.width)
+            assertEquals(32, loader().load(PAGE, choices(uri), isPrivate = false)?.width)
             assertEquals(0, requests.size)
-            assertNull(dataUriBytes("data:image/png,plain"))
             assertNull("cut short", dataUriBytes("data:image/png;base64,A"))
         }
+
+    @Test
+    fun aSiteWithAWorkingIconIsNeverAskedForItsSvg() =
+        runTest {
+            answers["https://example.com/favicon.ico"] = IconResponse(body = png())
+            drawing = png(96)
+            val choices = iconChoices(PAGE, listOf(DeclaredIcon("https://example.com/icon.svg")))
+            assertEquals(32, loader().load(PAGE, choices, isPrivate = false)?.width)
+            assertEquals(listOf("https://example.com/favicon.ico" to false), requests)
+            assertEquals(emptyList<Any>(), drawn)
+        }
+
+    @Test
+    fun anSvgIsDrawnWhenNothingElseWorks() =
+        runTest {
+            answers["https://example.com/icon.svg"] = IconResponse(body = "<svg/>".toByteArray())
+            drawing = png(96)
+            val choices = iconChoices(PAGE, listOf(DeclaredIcon("https://example.com/icon.svg")))
+            assertEquals(96, loader().load(PAGE, choices, isPrivate = true)?.width)
+            assertEquals(listOf("<svg/>"), drawn)
+            drawing = null
+            assertNull("one that cannot be drawn", loader().load(PAGE, choices, isPrivate = true))
+            drawing = png(96, color = Color.TRANSPARENT)
+            assertNull("one that shows nothing", loader().load(PAGE, choices, isPrivate = true))
+        }
+
+    @Test
+    fun anInlineSvgMayBeWrittenAsText() {
+        val svg = "<svg xmlns='http://www.w3.org/2000/svg'><path fill='#fff' d='M1+1'/></svg>"
+        val written = svg.replace("<", "%3C").replace(">", "%3E").replace("#", "%23")
+        assertEquals(svg, dataUriBytes("data:image/svg+xml,$written")?.decodeToString())
+        assertEquals(svg, dataUriBytes("data:image/svg+xml;charset=utf-8,$written#icon")?.decodeToString())
+        val encoded = Base64.encodeToString(svg.toByteArray(), Base64.NO_WRAP)
+        assertEquals(svg, dataUriBytes("data:image/svg+xml;base64,$encoded")?.decodeToString())
+        assertNull(dataUriBytes("data:image/svg+xml"))
+        val loose = "<rect width='100%' height='5%zz' x='%C3%A9'/>%4"
+        assertEquals(
+            "a stray % stays, as in browsers",
+            "<rect width='100%' height='5%zz' x='\u00e9'/>%4",
+            dataUriBytes("data:image/svg+xml,$loose")?.decodeToString(),
+        )
+    }
 
     @Test
     fun iconsAreScaledDownToTheSizeShownKeepingTheirShape() {
@@ -148,10 +199,10 @@ class PageIconLoaderTest {
 
     @Test
     fun aSitesIconIsAskedForOnceButAFailureIsTriedAgain() {
-        val choices = listOf("https://example.com/a.png")
+        val choices = choices("https://example.com/a.png")
         val found = IconLookup(choices, decodeIcon(png()), at = 1_000)
         assertTrue(found.answers(choices, now = 10_000_000))
-        assertFalse(found.answers(listOf("https://example.com/b.png"), now = 1_000))
+        assertFalse(found.answers(choices("https://example.com/b.png"), now = 1_000))
         val failed = IconLookup(choices, icon = null, at = 1_000)
         assertTrue("not for every page while a site has none", failed.answers(choices, now = 30_000))
         assertFalse(failed.answers(choices, now = 62_000))

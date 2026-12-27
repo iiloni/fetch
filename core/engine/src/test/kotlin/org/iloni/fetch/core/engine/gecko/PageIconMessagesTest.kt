@@ -14,7 +14,7 @@ private const val FALLBACK = "https://example.com/favicon.ico"
 
 @RunWith(AndroidJUnit4::class)
 class PageIconMessagesTest {
-    private fun choices(vararg icons: DeclaredIcon) = iconChoices(PAGE, icons.toList())
+    private fun choices(vararg icons: DeclaredIcon) = iconChoices(PAGE, icons.toList()).map { it.url }
 
     @Test
     fun readsTheIconsAPageDeclares() {
@@ -53,7 +53,7 @@ class PageIconMessagesTest {
         assertEquals(listOf(FALLBACK), choices())
         assertEquals(
             listOf("http://example.com:8080/favicon.ico"),
-            iconChoices("http://user:secret@example.com:8080/x", emptyList()),
+            iconChoices("http://user:secret@example.com:8080/x", emptyList()).map { it.url },
         )
     }
 
@@ -62,7 +62,7 @@ class PageIconMessagesTest {
         for (page in listOf("", "about:blank", "file:///sdcard/a.html", "resource://android/x", "data:text/html,x")) {
             assertEquals(
                 page,
-                emptyList<String>(),
+                emptyList<IconChoice>(),
                 iconChoices(page, listOf(DeclaredIcon("https://example.com/a.png"))),
             )
         }
@@ -84,14 +84,48 @@ class PageIconMessagesTest {
     }
 
     @Test
-    fun svgIconsAreLeftOutBecauseAndroidCannotDecodeThem() {
+    fun anSvgIsTheLastThingTriedHoweverItSaysItIsOne() {
+        val file = "https://example.com/icon.svg?v=2"
+        val typed = "https://example.com/icon"
+        val inline = "data:image/svg+xml,%3Csvg/%3E"
+        val image = "https://example.com/16.png"
+        for (svg in listOf(
+            DeclaredIcon(file, sizes = "any"),
+            DeclaredIcon(typed, type = "image/svg+xml"),
+            DeclaredIcon(inline),
+        )) {
+            assertEquals(
+                listOf(IconChoice(image), IconChoice(FALLBACK), IconChoice(svg.url, isSvg = true)),
+                iconChoices(PAGE, listOf(svg, DeclaredIcon(image, sizes = "16x16"))),
+            )
+        }
+    }
+
+    @Test
+    fun anSvgForADarkThemeComesAfterTheOthers() {
+        val light = DeclaredIcon("https://example.com/light.svg", media = "(prefers-color-scheme: light)")
+        val dark = DeclaredIcon("https://example.com/dark.svg", media = "(prefers-color-scheme:dark)")
+        assertEquals(listOf(FALLBACK, light.url, dark.url), choices(light, dark))
+        assertEquals(listOf(FALLBACK, light.url, dark.url), choices(dark, light))
+        val message = JSONObject("""{"icons":[{"href":"${dark.url}","rel":"icon","media":"${dark.media}"}]}""")
+        assertEquals(listOf(dark), declaredIcons(message))
+    }
+
+    @Test
+    fun anSvgAtTheUsualPlaceIsTriedAsBoth() {
+        assertEquals(
+            listOf(IconChoice(FALLBACK), IconChoice(FALLBACK, isSvg = true)),
+            iconChoices(PAGE, listOf(DeclaredIcon(FALLBACK, type = "image/svg+xml"))),
+        )
+    }
+
+    @Test
+    fun svgsAreFewAndHeldToTheSameRulesAsOtherIcons() {
+        val many = (1..9).map { DeclaredIcon("https://example.com/$it.svg") }
+        assertEquals(2, iconChoices(PAGE, many).count { it.isSvg })
         assertEquals(
             listOf(FALLBACK),
-            choices(
-                DeclaredIcon("https://example.com/icon.svg?v=2"),
-                DeclaredIcon("https://example.com/icon", type = "image/svg+xml"),
-                DeclaredIcon("data:image/svg+xml;base64,AAAA"),
-            ),
+            choices(DeclaredIcon("http://example.com/a.svg"), DeclaredIcon("https://192.168.1.1/a.svg")),
         )
     }
 
