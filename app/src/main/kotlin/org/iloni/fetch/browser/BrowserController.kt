@@ -1132,6 +1132,20 @@ class BrowserController(
     }
 
     /**
+     * Shows the new tab page in the active tab (spec: New tab page), whose page is then a step back. Not from a new tab
+     * page, which it is already.
+     */
+    fun goHome() {
+        val liveTab = mutableTabs.value.activeTabId?.let(live::get) ?: return
+        if (liveTab.session.state.value.isBlank) return
+        // As with an address of the user's own, the tab is theirs from here on, and nothing is on its way to it.
+        liveTab.isPagesWindow = false
+        liveTab.choice = null
+        liveTab.wasAskedToLoad = false
+        liveTab.session.loadBlank()
+    }
+
+    /**
      * Back from the active tab's first page (spec: Gestures): shows the page it took the place of in the tab, or
      * closes the tab and shows the one that opened it, or closes it for the app that sent it, which the caller then returns to.
      */

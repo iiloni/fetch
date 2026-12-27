@@ -342,7 +342,8 @@ fun OverflowMenu(
                         captioned = false,
                         snug,
                         live = open,
-                        Modifier.padding(horizontal = inset, vertical = spacing.xs),
+                        // Six icons without words need all of the narrowest menu for their touch targets.
+                        Modifier.padding(horizontal = if (snug) 0.dp else inset, vertical = spacing.xs),
                     )
                 }
             }
@@ -795,6 +796,7 @@ const val MENU_DARK_PAGE_TAG = "menu_dark_page"
 const val MENU_SPLIT_TAG = "menu_split"
 const val MENU_SITE_TAG = "menu_site"
 const val MENU_TABS_TAG = "menu_tabs"
+const val MENU_HOME_TAG = "menu_home"
 const val MENU_NEW_TAB_TAG = "menu_new_tab"
 const val MENU_NEW_PRIVATE_TAB_TAG = "menu_new_private_tab"
 const val MENU_REOPEN_TAB_TAG = "menu_reopen_tab"

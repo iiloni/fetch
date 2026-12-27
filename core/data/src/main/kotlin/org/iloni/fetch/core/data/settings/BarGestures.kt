@@ -107,14 +107,14 @@ enum class ButtonHold(
 
 /**
  * What holding this button can do, the default first and Off last. Empty for one with nothing to choose
- * here: the tab count and the menu, and Pin page, Add to Home screen, Reopen closed tab, Find in page and Split view, which have nothing
- * more to do.
+ * here: the tab count and the menu, and Pin page, Add to Home screen, Reopen closed tab, Find in page, Split view and
+ * Home, which have nothing more to do.
  */
 val BarAction.holds: List<ButtonHold>
     get() =
         when (this) {
             BarAction.Tabs, BarAction.Menu, BarAction.PinPage, BarAction.HomeScreen, BarAction.ReopenTab,
-            BarAction.FindInPage, BarAction.SplitView,
+            BarAction.FindInPage, BarAction.SplitView, BarAction.Home,
             -> {
                 emptyList()
             }
@@ -183,6 +183,7 @@ enum class BarShortcut(
     History("history"),
     Share("share"),
     DesktopSite("desktop_site"),
+    Home("home"),
 }
 
 /**
@@ -200,6 +201,7 @@ enum class MiniPillHold(
     History(BarShortcut.History),
     Share(BarShortcut.Share),
     DesktopSite(BarShortcut.DesktopSite),
+    Home(BarShortcut.Home),
     ;
 
     override val id: String get() = shortcut?.id ?: "edit_address"
@@ -223,6 +225,7 @@ enum class MenuHold(
     History(BarShortcut.History),
     Share(BarShortcut.Share),
     DesktopSite(BarShortcut.DesktopSite),
+    Home(BarShortcut.Home),
     ;
 
     constructor(shortcut: BarShortcut) : this(shortcut.id, shortcut)
