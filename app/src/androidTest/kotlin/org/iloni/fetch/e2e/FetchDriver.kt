@@ -40,15 +40,18 @@ import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.ui.browser.LEAVING_PAGE_TAG
+import org.iloni.fetch.ui.browser.NEW_TAB_TAG
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import java.io.File
+import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Drives the installed Fetch as a user does: real touches on the real screen, found through
@@ -58,8 +61,13 @@ import kotlin.math.abs
  *
  * Nothing here sleeps for a fixed time: [await] polls for a condition up to a limit. A failure
  * leaves a screenshot, the accessibility tree and the browser's state for `dev.sh e2e` to collect.
+ *
+ * [installsAdBlocker] is for the test of uBlock Origin itself. For the others it goes on downloading
+ * ([holdAdBlocker]).
  */
-class FetchDriver : TestWatcher() {
+class FetchDriver(
+    private val installsAdBlocker: Boolean = false,
+) : TestWatcher() {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context: Context = instrumentation.targetContext
     private val device: UiDevice = UiDevice.getInstance(instrumentation)
@@ -80,7 +88,29 @@ class FetchDriver : TestWatcher() {
         // UI Automator otherwise waits up to ten seconds for a quiet screen before every step,
         // which a page or a progress bar may never give it. Waiting is [await]'s.
         Configurator.getInstance().waitForIdleTimeout = 0
+        if (!installsAdBlocker) holdAdBlocker()
     }
+
+    /**
+     * Keeps uBlock Origin's download from ever ending, as on a very slow connection. Offline, as the tests are,
+     * it fails some seconds after Fetch has started, and a banner that says so comes up over whatever a test
+     * is looking at. Reflection, so that no build of Fetch has a way to do this: `amo` is UBlockOriginInstaller's.
+     */
+    private fun holdAdBlocker() =
+        instrumentation.runOnMainSync {
+            val engine = container.engine
+            val installer =
+                checkNotNull(
+                    engine.javaClass
+                        .getDeclaredField("installer")
+                        .apply { isAccessible = true }
+                        .get(engine),
+                )
+            val amo = installer.javaClass.getDeclaredField("amo").apply { isAccessible = true }
+            val silent =
+                Proxy.newProxyInstance(amo.type.classLoader, arrayOf(amo.type)) { _, _, _ -> CountDownLatch(1).await() }
+            amo.set(installer, silent)
+        }
 
     override fun failed(
         e: Throwable,
@@ -155,21 +185,50 @@ class FetchDriver : TestWatcher() {
         listOfNotNull(this as? RootForTest) +
             (this as? ViewGroup)?.children.orEmpty().flatMap { it.composeRoots() }
 
+    /**
+     * Opens a private tab, which has its address field open and the keyboard on its way. The field is there
+     * from the start, while the page still grows out of the bar and takes no taps where it has not got to.
+     */
     fun openPrivateTab() {
         tap(described(R.string.bar_menu))
         tap(described(R.string.menu_new_private_tab))
         awaitShown(labelled(R.string.new_tab_private_title))
+        awaitShown(focusedField(described(R.string.address_field)))
+        await("the new tab page is all over the screen") { isNewTabPageIn() }
     }
 
-    /** Types [url], a page of [site], into the address bar of the tab showing. */
+    /** Whether the new tab page has grown to its size: what is on it is drawn smaller until then. */
+    private fun isNewTabPageIn(): Boolean {
+        var isIn = false
+        instrumentation.runOnMainSync {
+            isIn =
+                WindowInspector.getGlobalWindowViews().flatMap { it.composeRoots() }.any { root ->
+                    root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false).any {
+                        it.config.getOrNull(SemanticsProperties.TestTag) == NEW_TAB_TAG &&
+                            it.boundsInRoot.width.roundToInt() == it.size.width
+                    }
+                }
+        }
+        return isIn
+    }
+
+    /**
+     * Types [url], a page of [site], into the address bar of the tab showing. A field that is open already is
+     * not tapped: the bar may be leaving with the keyboard, and a tap where it was is one on the page, which
+     * closes the field. It is sent without the keyboard ([send]): Android can drop the request for one, right
+     * after the last one went away.
+     */
     fun goTo(
         site: FixtureSite,
         url: String,
     ) {
         val visits = site.requests.size
-        tap(if (page.isBlank) labelled(R.string.address_placeholder) else labelled("localhost"))
-        type(described(R.string.address_field), url)
-        tap(described(R.string.address_go))
+        val field = described(R.string.address_field)
+        if (!shows(focusedField(field))) {
+            tap(if (page.isBlank) labelled(R.string.address_placeholder) else labelled("localhost"))
+        }
+        fill(field, url)
+        send(field)
         await("$url is asked for") { site.requests.size > visits }
         awaitPage(url)
     }
@@ -460,15 +519,36 @@ class FetchDriver : TestWatcher() {
         label: BySelector,
         text: String,
     ) {
-        // Compose describes a field on a node inside the one that can be typed in.
-        val field = By.clazz("android.widget.EditText").focused(true).hasDescendant(label)
-        await("$label takes text") {
-            val found = device.findObject(field)
-            found?.text = text
-            found != null
-        }
+        fill(label, text)
         awaitKeyboard()
     }
+
+    /** Puts [text] in the field called [label], once it has the focus. */
+    private fun fill(
+        label: BySelector,
+        text: String,
+    ) = await("$label takes text") {
+        val found = device.findObject(focusedField(label))
+        found?.text = text
+        found != null
+    }
+
+    /**
+     * Sends what is in the field called [label], as the keyboard's own key for it does, but through accessibility.
+     * A press of Enter goes to the keyboard first, which can still take the text from before [fill] for selected
+     * and delete that much of the new one.
+     */
+    private fun send(label: BySelector) =
+        await("$label is sent") {
+            shows(focusedField(label)) &&
+                instrumentation.uiAutomation
+                    .findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                    ?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id) == true
+        }
+
+    /** The field called [label], ready to type in. Compose describes it on a node inside that one. */
+    private fun focusedField(label: BySelector): BySelector =
+        By.clazz("android.widget.EditText").focused(true).hasDescendant(label)
 
     /** The keyboard comes a while after a field has the focus, and what is under it moves out of its way. */
     fun awaitKeyboard() = awaitShown(keyboard)
@@ -643,10 +723,7 @@ class FetchDriver : TestWatcher() {
         const val LOOKS_AT_REST = 5
         const val COLOR_TOLERANCE = 12
 
-        /**
-         * Above the bar and the banner over it: offline, as the tests are, Fetch says that uBlock
-         * Origin is waiting for a connection.
-         */
+        /** Above the bar. */
         val PAGE_POINTS = listOf(0.1f to 0.2f, 0.9f to 0.2f, 0.5f to 0.35f, 0.1f to 0.5f, 0.9f to 0.5f)
     }
 }
