@@ -378,9 +378,14 @@ A **peek preview** shows where a link leads without leaving the page:
 - It is a window floating over the page, which stays in sight, dimmed. It grows out of the link and shrinks
   back into it. On a phone it takes nearly all the room, on a wide screen it is as wide as a page needs to be
   **(default)**.
-- Its controls stand outside it, where a thumb is: close, park, the site's host with its security state, split
-  view (wherever two pages fit) and expand. They are a row under the window, or a column beside it on a phone held
+- Its controls stand outside it, where a thumb is: close, park, the site's host with its security state, share (where there is
+  room), split view (wherever two pages fit) and expand. They are a row under the window, or a column beside it on a phone held
   sideways, which leaves the site out where the keyboard takes its room, and the browser's own bar makes way for them. A line along the window's top shows it loading.
+- **A tap on the site** opens a small menu over it, with the page's whole address, **Copy link** and **Share link**. A small arrow
+  beside the host tells of it, and TalkBack has both as actions of the site **(default)**.
+- **Share** hands Android's share sheet the address and title of the page the preview shows by then, and the preview stays open under it. It
+  is a button of its own on a large screen and on a phone held sideways. On a phone held upright a fifth button would leave too
+  little of the site to read, so it is in the site's menu alone **(default)**. On a page that is not on the web, both are dimmed.
 - The page in it is live: it scrolls, and every link in it opens in it, those for a new tab too **(default)**.
 - **A page that opens a window of its own**, as for signing in, needs to stay for it to report back to. So the preview becomes a new
   tab, just as if expanded, and the window opens from there **(default)**. That is so whatever expanding is set to do: the page
