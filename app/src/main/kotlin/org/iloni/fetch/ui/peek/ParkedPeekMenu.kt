@@ -81,8 +81,8 @@ internal fun ParkedPeekMenu(
     )
 }
 
-/** Only used while laying out. */
-private class LastPlace {
+/** Where a menu's anchor is, or was before it went. Only used while laying out. */
+internal class LastPlace {
     private var last = Rect.Zero
 
     fun of(now: Rect): Rect {

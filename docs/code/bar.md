@@ -131,7 +131,10 @@ the highlights. The engine's side is `PageFinder`.
 - Back takes system Back's steps in the tab. The ad blocker banner moves up above the pill, and the toolbar height the
   engine is told counts it. It steps aside with the bar's pill and for the menu, sheets and switcher.
 - `ReopenPill`, from `ReopenChrome`, stands beside it for a few seconds with the tab the user closed last, or in its place where there is
-  none. `rememberReopenableTab` (`ui/browser`) keeps its time: longer by Android's own setting or with a screen reader.
+  none. `rememberReopenableTab` (`ui/browser`) keeps its time: longer by Android's own setting or with a screen reader,
+  and standing still while the pill is held.
+- `ReopenChrome.hold` opens `ReopenMenu` (`ui/browser`), a `PeekMenu` over `BarAnchor.reopenBounds` like the parked preview's. Its `reopenItems` are also the pill's
+  `moreActions`, and go by `BrowserController.canReopenIn`.
 
 ## The parked preview
 

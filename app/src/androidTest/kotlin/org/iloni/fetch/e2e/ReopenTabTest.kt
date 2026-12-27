@@ -1,12 +1,15 @@
 package org.iloni.fetch.e2e
 
 import android.Manifest
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.audiofx.Visualizer
+import androidx.annotation.StringRes
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import org.iloni.fetch.R
+import org.iloni.fetch.core.engine.EngineSession
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
@@ -70,6 +73,88 @@ class ReopenTabTest {
 
         fetch.goBack()
         fetch.await("its history is there") { fetch.page.title == "First" }
+    }
+
+    @Test
+    fun heldThePillBringsItBackInAWindow() {
+        val at = openAndCloseScrolled()
+        val session = closedSession
+        chooseHeld(R.string.floating_window)
+        fetch.await("it floats over the other page") { shows(0.2f, GREEN) && shows(0.75f, BLUE) }
+        assertSame("the very same page", session, browser.floatingSession.value)
+        assertLiveAt(at, checkNotNull(session))
+    }
+
+    @Test
+    fun andInSplitView() {
+        val at = openAndCloseScrolled()
+        val session = closedSession
+        chooseHeld(R.string.split_menu)
+        fetch.await("it is below the other page") { shows(0.2f, BLUE) && shows(0.65f, GREEN) }
+        assertSame("the very same page", session, fetch.session)
+        assertLiveAt(at, checkNotNull(session), y = 0.65f)
+    }
+
+    private val browser get() = fetch.container.browser
+    private var closedSession: EngineSession? = null
+
+    /** A green page with history, tapped once and scrolled, closed over a blue one. Returns where it was. */
+    private fun openAndCloseScrolled(): Int {
+        fetch.open(site.page("/other", "Other", "Other page", style = "body { background: #2850C8 }"))
+        fetch.open(site.page("/first", "First", "First page"))
+        fetch.goTo(site, site.page("/second", "Second", TALL, style = "body { height: 12000px; background: #1E8C50 }"))
+        fetch.tapPage(0.5f, 0.35f)
+        fetch.await("the page counted a tap") { fetch.page.title == "1" }
+        val at = scrollDown()
+        closedSession = fetch.session
+        closeTab()
+        fetch.await("the other tab is showing") { fetch.page.title == "Other" }
+        fetch.awaitPageShows(BLUE)
+        return at
+    }
+
+    /** Holds the pill and chooses [label]. The page on screen stays in sight all the while. */
+    private fun chooseHeld(
+        @StringRes label: Int,
+    ) {
+        val choice = fetch.labelled(label)
+        fetch.atRest(fetch.described(R.string.bar_reopen_tab_named, "1")).let {
+            fetch.holdPage(it.exactCenterX() / fetch.width, it.exactCenterY() / fetch.height, choice)
+        }
+        fetch.alwaysShows("the other page is in sight", {
+            fetch.tap(choice)
+            fetch.await("the tab is back") { browser.tabs.value.tabs.size == 2 }
+            fetch.staysTrue("and in its place", 1_000) { browser.tabs.value.run { floating != null || split != null } }
+        }) { screen -> screen.shows(0.2f, BLUE) || screen.shows(0.75f, BLUE) }
+    }
+
+    private fun assertLiveAt(
+        at: Int,
+        session: EngineSession,
+        y: Float = 0.2f,
+    ) {
+        fetch.await("it is where it was: $at, ${session.scroll.value.scrollY}") {
+            abs(session.scroll.value.scrollY - at) <= 2
+        }
+        fetch.tapPage(0.5f, y)
+        fetch.await("the page counted on") { fetch.page.title == "2" }
+        assertEquals("it never loaded again", 1, site.requestsFor("/second").size)
+        fetch.goBack()
+        fetch.await("its history is there") { session.state.value.title == "First" }
+    }
+
+    private fun shows(
+        y: Float,
+        color: Int,
+    ) = fetch.screenshot().copy(Bitmap.Config.ARGB_8888, false).shows(y, color)
+
+    /** Whether the middle of the screen, [y] of the way down, is in [color]. */
+    private fun Bitmap.shows(
+        y: Float,
+        color: Int,
+    ): Boolean {
+        val there = getPixel(width / 2, (height * y).toInt())
+        return listOf<(Int) -> Int>(Color::red, Color::green, Color::blue).all { abs(it(there) - it(color)) <= 8 }
     }
 
     @Test

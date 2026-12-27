@@ -49,7 +49,8 @@ import kotlin.math.roundToInt
 /**
  * What to do with the address of a preview's page: a menu that rises out of the site in the preview's controls, under the
  * whole [url]. Lay it over the window and its controls. It is in their window rather than one of its own, which
- * would take the keyboard from the page. A parked preview's pill has one like it ([ParkedPeekMenu]).
+ * would take the keyboard from the page. A parked preview's pill has one like it ([ParkedPeekMenu]),
+ * and so has a closed tab's.
  */
 @Composable
 internal fun PeekMenu(
