@@ -15,6 +15,7 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inspector.WindowInspector
 import androidx.annotation.PluralsRes
@@ -563,6 +564,18 @@ class FetchDriver(
 
     /** The keyboard comes a while after a field has the focus, and what is under it moves out of its way. */
     fun awaitKeyboard() = awaitShown(keyboard)
+
+    /** How many pixels at the display's foot the keyboard has, as Fetch's window is told. */
+    fun keyboardHeight(): Int {
+        var height = 0
+        instrumentation.runOnMainSync {
+            height =
+                WindowInspector.getGlobalWindowViews().maxOfOrNull {
+                    it.rootWindowInsets?.getInsets(WindowInsets.Type.ime())?.bottom ?: 0
+                } ?: 0
+        }
+        return height
+    }
 
     /** Closes the keyboard with Back, and waits until it takes no touches meant for the page any more. */
     fun closeKeyboard() {
