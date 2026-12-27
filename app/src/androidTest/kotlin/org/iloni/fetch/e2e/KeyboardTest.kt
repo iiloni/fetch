@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.View
 import android.view.WindowInsets
 import android.view.inspector.WindowInspector
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -299,8 +300,11 @@ class KeyboardTest {
         onMain { check(browser.openPair(two, three)) }
         fetch.await("both panes are there") { browser.pairedSession.value != null }
         for (pane in listOf(two, three, two)) {
+            val before = focusedView()
             onMain { browser.selectTab(pane) }
-            fetch.await("the pane has the bar") { activeTab() == pane }
+            // The bar's tab changes some frames ahead of the focus: a key in between is still the last pane's.
+            fetch.await("the focus has moved") { focusedView().let { it != null && it !== before } }
+            assertEquals("the pane has the bar", pane, activeTab())
             awaitKeysScroll("the focus moving between panes")
         }
     }
@@ -357,6 +361,13 @@ class KeyboardTest {
         fetch.await("the page is at its top again, with its bar") {
             fetch.scrollY == 0 && fetch.shows(fetch.described(R.string.bar_menu))
         }
+    }
+
+    /** What has the focus in Fetch's own window. */
+    private fun focusedView(): View? {
+        var focused: View? = null
+        onMain { focused = WindowInspector.getGlobalWindowViews().firstNotNullOfOrNull { it.findFocus() } }
+        return focused
     }
 
     private fun press(key: Int) = InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(key)
