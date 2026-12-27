@@ -7,6 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -138,6 +139,13 @@ internal class PageStack(
      * opening to its size. The page waits under the last one until then, and is there at once, without a fade.
      */
     var isCovered by mutableStateOf(false)
+
+    /**
+     * How many pages were there at once like that. The status bar over the last page must not fade to the color of such a
+     * page: what brought it in has shown that already.
+     */
+    var broughtIn by mutableIntStateOf(0)
+        private set
 
     /** The tab a swipe let go toward, until it is the active one. */
     private var landing: Landing? = null
@@ -362,6 +370,7 @@ internal class PageStack(
             if (covered) snapshotFlow { isCovered }.first { !it }
             withTimeoutOrNull(HOLD_MS) { snapshotFlow { layer.isReady }.first { it } }
             layer.alpha.snapTo(if (covered) 1f else 0f)
+            if (covered && !motion.reducedMotion) broughtIn++
             layer.isRevealed = true
             layers = layers - layer + layer
         }
