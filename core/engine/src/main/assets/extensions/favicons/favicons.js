@@ -19,6 +19,7 @@
         rel: link.rel,
         sizes: link.getAttribute("sizes") || "",
         type: link.type || "",
+        media: link.media || "",
       }));
   }
 

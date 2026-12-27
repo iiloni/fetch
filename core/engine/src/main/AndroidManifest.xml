@@ -23,4 +23,16 @@
                 android:scheme="http" />
         </intent>
     </queries>
+
+    <application>
+        <!--
+            Draws a site's icon that is only an SVG. The file can be made to take forever or all memory,
+            so it gets a process that has access to nothing and is ended after each drawing.
+        -->
+        <service
+            android:name=".gecko.SvgIconService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":svgicons" />
+    </application>
 </manifest>
