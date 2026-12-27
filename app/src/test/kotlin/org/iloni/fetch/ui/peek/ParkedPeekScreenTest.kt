@@ -73,6 +73,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.TimeUnit
+import kotlin.math.hypot
 
 /** A preview put aside in the pill over the bar, and brought back out of it (spec: Links and peek previews). */
 @RunWith(AndroidJUnit4::class)
@@ -424,14 +425,27 @@ class ParkedPeekScreenTest {
         assertEquals("in the other corner", 411f - alone.right, left.left, 1f)
     }
 
-    /** It has the bar's own pace, and yet never passes over what is still the bar. */
+    /** What is between two pills, with their round ends. */
+    private fun roomBetween(
+        one: Rect,
+        other: Rect,
+    ): Float {
+        fun ends(pill: Rect) = pill.left + pill.height / 2 to pill.right - pill.height / 2
+        val (left, right) = ends(one)
+        val (otherLeft, otherRight) = ends(other)
+        val across = maxOf(0f, left - otherRight, otherLeft - right)
+        return hypot(across, one.center.y - other.center.y) - (one.height + other.height) / 2
+    }
+
+    /** It goes along in one curve at the bar's own pace, and yet never passes over what is still the bar. */
     private fun assertCollapsesWithTheBar(
         strategy: CollapseStrategy,
         onRight: Boolean,
+        link: String = LINK,
     ) {
         show(settings = BrowserSettings(collapseStrategy = strategy, urlPillSide = UrlPillSide.Right))
         open("One")
-        peek()
+        peek(link)
         tap(PEEK_PARK_TAG)
         assertTrue(bounds(PARKED_PILL_TAG).right > 380f)
         compose.mainClock.autoAdvance = false
@@ -445,18 +459,26 @@ class ParkedPeekScreenTest {
                 compose.mainClock.advanceTimeByFrame()
                 bounds(BAR_TAG) to bounds(PARKED_PILL_TAG)
             }
-        places.forEachIndexed { frame, (bar, pill) ->
-            assertFalse("$pill on $bar in frame $frame", pill.deflate(0.5f).overlaps(bar))
-        }
-        for ((before, after) in places.map { it.second }.zipWithNext()) {
-            assertTrue("no jump from $before to $after", (after.center - before.center).getDistance() < 60f)
+        val path = places.joinToString("\n") { (bar, pill) -> "$bar $pill" }
+        for ((bar, pill) in places) {
+            // Shrunk, its glass is smaller than what can be touched, and at the mini-pill's end of that.
+            val size = places.last().first.height
+            val left = if (onRight) pill.left else pill.right - size
+            val glass = if (pill.width > 50f) pill else Rect(left, pill.bottom - size, left + size, pill.bottom)
+            assertTrue("$pill on $bar in\n$path", roomBetween(glass, bar) > -1f)
         }
 
         fun arrival(rects: List<Rect>) =
             rects.indexOfLast { (it.topLeft - rects.last().topLeft).getDistance() > 4f } + 1
         val bar = arrival(places.map { it.first })
         val pill = arrival(places.map { it.second })
-        assertTrue("the bar is there in frame $bar, the pill in $pill", pill <= bar + 5)
+        assertTrue("the bar is there in frame $bar, the pill in $pill:\n$path", pill <= bar + 5)
+        val steps = places.map { it.second }.zipWithNext()
+        val setsOff = steps.indexOfFirst { (from, to) -> to.bottom - from.bottom > 0.5f }
+        for ((from, to) in steps.subList(setsOff, pill - 1)) {
+            assertTrue("it goes down all the way, but from $from to $to:\n$path", to.bottom - from.bottom > 0.4f)
+            assertTrue("and in small steps:\n$path", to.bottom - from.bottom < 12f)
+        }
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         assertBesideTheMiniPill(onRight)
@@ -465,6 +487,15 @@ class ParkedPeekScreenTest {
     @Test
     fun itComesDownBesideAMiniPillAtItsSideAsFastAsThatShrinks() =
         assertCollapsesWithTheBar(CollapseStrategy.Side, onRight = false)
+
+    @Test
+    fun withALongNameItComesDownStraightToTheMiniPillAtItsSide() =
+        assertCollapsesWithTheBar(
+            CollapseStrategy.Side,
+            onRight = false,
+            // Without native graphics a letter is a pixel wide.
+            link = "https://${"a-long-name.".repeat(12)}example/",
+        )
 
     @Test
     fun itComesDownBesideAMiniPillInTheMiddleAsFastAsThatShrinks() =

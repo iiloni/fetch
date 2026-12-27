@@ -136,7 +136,7 @@ the highlights. The engine's side is `PageFinder`.
 
 - `ParkedPill`, from `ParkedChrome`, is across from `NavigationPill`, or beside it with `clearOf`, and `ReopenPill` leaves it room. `ParkedPlace` says whether
   it is the icon alone. `BrowserBar` places it over the full bar, or beside the mini-pill (`ParkedPlace.beside`), on the inner side of one that is at a side. That leaves it room
-  (`miniPillMaxWidth`), and it comes down just ahead of the bar's edge as that shrinks (`PARKED_AHEAD`), never over it.
+  (`miniPillMaxWidth`), and it goes there in one curve (`FetchMotion.land`) that stays clear of the shrinking bar, and is held above its round end if that is ever late.
 - It is composed for as long as there is a parked preview, shown or not, so that `PeekDock.bounds` always says where the window has to go.
 - `ParkedChrome.hold` and `moreActions` are for what else it may do one day.
 - The toolbar height the engine is told leaves it out: the page under it would be laid out anew each time a preview is parked.
