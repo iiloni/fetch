@@ -162,6 +162,8 @@ data class FetchColors(
     val glassGroup: Color,
     /** Over what is being pressed on thick glass or in a [glassGroup], under its text and icon. */
     val glassPress: Color,
+    /** Over a pressed button that is filled with [accent], on which [glassPress] would not show. */
+    val accentPress: Color,
     /** The soft drop shadow that lifts glass off the page. */
     val glassShadow: Color,
     /** Dims the page under a window that floats over it, which stays recognizable. */
@@ -201,6 +203,7 @@ val LightFetchColors =
         glassField = FetchPalette.InkLight.copy(alpha = 0.08f),
         glassGroup = FetchPalette.StoneLight.copy(alpha = 0.40f),
         glassPress = FetchPalette.InkLight.copy(alpha = 0.06f),
+        accentPress = FetchPalette.Cream.copy(alpha = 0.10f),
         glassShadow = FetchPalette.ShadowLight.copy(alpha = 0.18f),
         scrim = FetchPalette.ShadowLight.copy(alpha = 0.42f),
         privateSurface = FetchPalette.IrisPaperLight,
@@ -243,6 +246,7 @@ val DarkFetchColors =
         glassField = Color.Black.copy(alpha = 0.30f),
         glassGroup = Color.Black.copy(alpha = 0.14f),
         glassPress = FetchPalette.InkDark.copy(alpha = 0.06f),
+        accentPress = FetchPalette.PaperDark.copy(alpha = 0.10f),
         glassShadow = FetchPalette.ShadowDark.copy(alpha = 0.55f),
         scrim = FetchPalette.ShadowDark.copy(alpha = 0.6f),
         privateSurface = FetchPalette.IrisGraphiteDark,

@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.platform.LocalDensity
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.allViews
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -117,6 +119,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.util.ReflectionHelpers
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -1453,6 +1456,109 @@ class DevConsoleScreenTest {
         compose.onNodeWithText("The browser didn't accept this.").assertIsDisplayed()
         press("Refresh")
         compose.onNodeWithText("The browser didn't accept this.").assertDoesNotExist()
+    }
+
+    private fun picture(node: SemanticsNodeInteraction): PixelMap {
+        // Robolectric can hand back a stale picture until a redraw.
+        compose.runOnUiThread {
+            compose.activity.window.decorView.allViews
+                .forEach(View::invalidate)
+        }
+        return node.captureToImage().toPixelMap()
+    }
+
+    /** At the middle of the left and the right side, clear of icons and names. */
+    private fun PixelMap.sides(): List<Color> = listOf(this[2, height / 2], this[width - 3, height / 2])
+
+    /** How much each side has changed at a time early in a press near the left one, and while it is held. */
+    private fun pressOn(node: SemanticsNodeInteraction): Pair<List<Float>, List<Float>> {
+        val before = picture(node).sides()
+
+        fun change() =
+            picture(node).sides().zip(before) { now, then ->
+                maxOf(abs(now.red - then.red), abs(now.green - then.green), abs(now.blue - then.blue))
+            }
+        compose.mainClock.autoAdvance = false
+        node.performTouchInput { down(Offset(width * 0.1f, height / 2f)) }
+        var early: List<Float>? = null
+        repeat(24) {
+            compose.mainClock.advanceTimeByFrame()
+            if (early == null) early = change().takeIf { it.max() > 0.01f }
+        }
+        val held = change()
+        // Not let go of, which would do what it is for.
+        node.performTouchInput { cancel() }
+        compose.mainClock.autoAdvance = true
+        settle()
+        return early.orEmpty() to held
+    }
+
+    private fun assertPressed(
+        name: String,
+        node: SemanticsNodeInteraction,
+    ) {
+        val before = picture(node).sides()
+        val (early, held) = pressOn(node)
+        assertTrue("$name never showed its press", early.isNotEmpty())
+        assertTrue("$name shows it from the finger on: $early", early.max() - early.min() < 0.015f)
+        assertTrue("$name held: $held", held.min() > 0.03f)
+        val after = picture(node).sides()
+        assertTrue(
+            "$name let go: $before, $after",
+            after.zip(before).all { (now, then) ->
+                abs(now.red - then.red) <
+                    0.01f
+            },
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun whateverIsTappedInItShowsThatAsTheMenuDoes() {
+        cookies += StoredCookie("id", "1", "example.com")
+        showOpen()
+        log("It broke", ConsoleLevel.Error)
+        log("Careful", ConsoleLevel.Warning)
+        ask(request("one", code = 200))
+        val rows = compose.onAllNodesWithTag(DEV_CONSOLE_ROW_TAG)
+        assertPressed("an error", rows[0])
+        assertPressed("a warning", rows[1])
+        for (name in listOf("Console", "Network", "All", "Logs")) {
+            assertPressed(name, compose.onNode(hasText(name) and inConsole))
+        }
+        for (name in listOf("Dev console options", "Close", "Search messages")) {
+            assertPressed(name, compose.onNode(hasContentDescription(name) and inConsole))
+        }
+        compose.onNodeWithTag(DEV_CONSOLE_INPUT_TAG).performTextInput("1")
+        assertPressed("what runs code", compose.onNodeWithTag(DEV_CONSOLE_RUN_TAG))
+        rows[0].performClick()
+        settle()
+        assertPressed("a row's button", compose.onNode(hasText("Copy") and inConsole))
+
+        compose.onNodeWithText("Network").performClick()
+        settle()
+        assertPressed("a request", compose.onNodeWithTag(DEV_CONSOLE_REQUEST_TAG))
+
+        compose.onNodeWithText("Storage").performClick()
+        settle()
+        assertPressed("Refresh", compose.onNodeWithContentDescription("Refresh"))
+        assertPressed("an entry", compose.onNodeWithTag(DEV_CONSOLE_STORED_TAG))
+        compose.onNodeWithTag(DEV_CONSOLE_STORED_TAG).performClick()
+        settle()
+        assertPressed("what deletes", compose.onNodeWithTag(DEV_CONSOLE_DELETE_TAG))
+        compose.onNodeWithTag(DEV_CONSOLE_VALUE_TAG).performTextReplacement("2")
+        settle()
+        assertPressed("Save", compose.onNodeWithTag(DEV_CONSOLE_SAVE_TAG))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theMenuItOpensKeepsItsOwnWayToShowAPress() {
+        showOpen()
+        compose.onNodeWithContentDescription("Dev console options").performClick()
+        settle()
+        val (_, held) = pressOn(compose.onNodeWithText("Preserve log"))
+        assertTrue("a ripple spreads from the finger: $held", held[0] > 0.03f && held[1] < 0.01f)
     }
 
     private companion object {
