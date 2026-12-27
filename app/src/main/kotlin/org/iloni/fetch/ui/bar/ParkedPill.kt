@@ -167,7 +167,7 @@ internal fun ParkedPill(
     val name = webHost(url)?.removePrefix("www.") ?: displayUrl(url)
     val height by animateDpAsState(
         if (place.isMini) MINI_PILL_HEIGHT else spacing.touchTarget,
-        motion.pane(),
+        motion.quick(),
         "parkedHeight",
     )
     val placed = remember { GlassPlace() }
@@ -271,7 +271,7 @@ internal fun ParkedPill(
             ) {
                 val inset by animateDpAsState(
                     if (place.isMini) (MINI_PILL_HEIGHT - ICON_SIZE) / 2 else (spacing.touchTarget - ICON_SIZE) / 2,
-                    motion.pane(),
+                    motion.quick(),
                     "parkedInset",
                 )
                 SiteBadge(name, url, peek.isPrivate, favicon?.icon?.asImageBitmap(), Modifier.padding(inset))
@@ -280,7 +280,7 @@ internal fun ParkedPill(
                     // Only as much as there is room for: the end of a host says whose it is.
                     modifier = Modifier.weight(1f, fill = false),
                     enter = fadeIn(motion.quick()) + expandHorizontally(motion.pane(), Alignment.Start),
-                    exit = fadeOut(motion.quick()) + shrinkHorizontally(motion.pane(), Alignment.Start),
+                    exit = fadeOut(motion.quick()) + shrinkHorizontally(motion.quick(), Alignment.Start),
                 ) {
                     Text(
                         text = name,

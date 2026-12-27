@@ -424,10 +424,12 @@ class ParkedPeekScreenTest {
         assertEquals("in the other corner", 411f - alone.right, left.left, 1f)
     }
 
-    /** It stands over the bar's right end, and comes to the mini-pill's left without passing over what is still the bar. */
-    @Test
-    fun itComesDownBesideAMiniPillAtItsSideOnceTheBarIsPast() {
-        show(settings = BrowserSettings(collapseStrategy = CollapseStrategy.Side, urlPillSide = UrlPillSide.Right))
+    /** It has the bar's own pace, and yet never passes over what is still the bar. */
+    private fun assertCollapsesWithTheBar(
+        strategy: CollapseStrategy,
+        onRight: Boolean,
+    ) {
+        show(settings = BrowserSettings(collapseStrategy = strategy, urlPillSide = UrlPillSide.Right))
         open("One")
         peek()
         tap(PEEK_PARK_TAG)
@@ -437,21 +439,36 @@ class ParkedPeekScreenTest {
             val session = controller.session.value as FakeEngineSession
             for (y in listOf(200, 400, 800, 1_200)) session.scrollTo(y)
         }
-        var before = bounds(PARKED_PILL_TAG)
-        repeat(90) {
-            compose.waitForIdle()
-            compose.mainClock.advanceTimeByFrame()
-            val bar = bounds(BAR_TAG)
-            val pill = bounds(PARKED_PILL_TAG)
-            assertFalse("$pill on $bar in frame $it", pill.overlaps(bar))
-            val step = (pill.center - before.center).getDistance()
-            assertTrue("no jump from $before to $pill in frame $it", step < 60f)
-            before = pill
+        val places =
+            List(60) {
+                compose.waitForIdle()
+                compose.mainClock.advanceTimeByFrame()
+                bounds(BAR_TAG) to bounds(PARKED_PILL_TAG)
+            }
+        places.forEachIndexed { frame, (bar, pill) ->
+            assertFalse("$pill on $bar in frame $frame", pill.deflate(0.5f).overlaps(bar))
         }
+        for ((before, after) in places.map { it.second }.zipWithNext()) {
+            assertTrue("no jump from $before to $after", (after.center - before.center).getDistance() < 60f)
+        }
+
+        fun arrival(rects: List<Rect>) =
+            rects.indexOfLast { (it.topLeft - rects.last().topLeft).getDistance() > 4f } + 1
+        val bar = arrival(places.map { it.first })
+        val pill = arrival(places.map { it.second })
+        assertTrue("the bar is there in frame $bar, the pill in $pill", pill <= bar + 5)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
-        assertBesideTheMiniPill(onRight = false)
+        assertBesideTheMiniPill(onRight)
     }
+
+    @Test
+    fun itComesDownBesideAMiniPillAtItsSideAsFastAsThatShrinks() =
+        assertCollapsesWithTheBar(CollapseStrategy.Side, onRight = false)
+
+    @Test
+    fun itComesDownBesideAMiniPillInTheMiddleAsFastAsThatShrinks() =
+        assertCollapsesWithTheBar(CollapseStrategy.Center, onRight = true)
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp")

@@ -701,27 +701,56 @@ fun BrowserBar(
                 behindSwitcher = navigation.behindSwitcher,
             )
         }
-        // Across from those, on a place of its own that comes down as the bar collapses, to stand beside the mini-pill.
-        // At a side that is the inner one, where the bar has been until now: it comes down once that has shrunk past it.
+        // Across from those, on a place of its own that comes down as the bar collapses, to stand beside the mini-pill: at
+        // the inner side of one that is at a side.
         val miniWidth = remember { mutableIntStateOf(0) }
         val barWidth = remember { mutableIntStateOf(0) }
         val miniBias = pillPlacement(tier, BarMode.Collapsed, strategy, side, form).bias
-        val slack = with(LocalDensity.current) { spacing.sm.roundToPx() }
+        val isRightOfMini = if (miniBias == 0f) navUsuallyOnLeft else miniBias < 0f
+
+        // How far the bar's edge on that side has yet to go to be the mini-pill's, in a row that wide.
+        val edgeLeft =
+            remember(miniBias, isRightOfMini) {
+                { row: Int ->
+                    val miniLeft = (row - miniWidth.intValue) * (1f + miniBias) / 2f
+                    val barLeft = (row - barWidth.intValue) * (1f + bias) / 2f
+                    val toGo =
+                        if (isRightOfMini) {
+                            barLeft + barWidth.intValue - miniLeft - miniWidth.intValue
+                        } else {
+                            miniLeft - barLeft
+                        }
+                    toGo.coerceAtLeast(0f)
+                }
+            }
+        // It waits right above the shrinking bar until it can go down ahead of that edge, and goes the last bit with it.
+        val density = LocalDensity.current
+        val ahead = with(density) { PARKED_AHEAD.toPx() }
+        val rowWidth = with(density) { maxWidth.roundToPx() }
         var isPast by remember { mutableStateOf(placement.mini) }
-        LaunchedEffect(placement.mini, slack) {
-            if (placement.mini) snapshotFlow { barWidth.intValue <= miniWidth.intValue + slack }.first { it }
+        LaunchedEffect(placement.mini, rowWidth, edgeLeft) {
+            if (placement.mini) snapshotFlow { edgeLeft(rowWidth) <= ahead }.first { it }
             isPast = placement.mini
         }
-        val isDown = placement.hidden || (placement.mini && (miniBias == 0f || isPast))
+        val hides = strategy == CollapseStrategy.Hide
         val parkedLift by animateDpAsState(
-            if (isDown) 0.dp else barHeight + spacing.pillMargin,
-            motion.pane(),
+            when {
+                placement.hidden || (placement.mini && isPast) -> 0.dp
+                placement.mini -> MINI_PILL_HEIGHT + spacing.sm
+                else -> barHeight + spacing.pillMargin
+            },
+            // A bar that hides takes it along; otherwise it has to be quicker than the bar to keep up with it.
+            if (hides) motion.pane() else motion.quick(),
             label = "parkedLift",
         )
-        val parkedBeside = animateFractionAsState(if (placement.mini) 1f else 0f, motion.pane, label = "parkedBeside")
+        val parkedBeside =
+            animateFractionAsState(
+                if (placement.mini) 1f else 0f,
+                if (placement.mini) motion.quick else motion.pane,
+                label = "parkedBeside",
+            )
         val takenByParked = if (parked.peek != null) MINI_PILL_HEIGHT + spacing.sm else 0.dp
         val miniMaxWidth = miniPillMaxWidth(maxWidth, miniBias, takenByParked)
-        val isRightOfMini = if (miniBias == 0f) navUsuallyOnLeft else miniBias < 0f
         val miniSide by animateFractionAsState(if (isRightOfMini) 1f else 0f, motion.bar, label = "miniSide")
         val floatingBeside =
             listOf(BarAction.Back, BarAction.Forward).count {
@@ -763,7 +792,14 @@ fun BrowserBar(
                         val inward = atEnd + parkedInward.toPx()
                         val gap = spacing.sm.toPx()
                         val overBar = lerp(inward, row - inward - pill.width, parkedSide)
-                        val overMini = lerp(miniLeft - gap - pill.width, miniLeft + mini + gap, miniSide)
+                        val aheadOfBar = edgeLeft(row).coerceAtMost(ahead)
+                        // Ahead of it no further than the end of the row, where there is room for that.
+                        val besideLeft = miniLeft - gap - pill.width
+                        val atLeft = (besideLeft - aheadOfBar).coerceAtLeast(minOf(besideLeft, 0f))
+                        val besideRight = miniLeft + mini + gap
+                        val end = (row - pill.width).toFloat()
+                        val atRight = (besideRight + aheadOfBar).coerceAtMost(maxOf(besideRight, end))
+                        val overMini = lerp(atLeft, atRight, miniSide)
                         val x = lerp(overBar, overMini, parkedBeside.value)
                         pill.place(x.roundToInt(), 0)
                     }
@@ -2085,6 +2121,9 @@ private fun SiteGlyph(
         )
     }
 }
+
+/** How far ahead of the bar's edge a parked preview's pill may come down as that shrinks: about its own width. */
+private val PARKED_AHEAD = 40.dp
 
 private val ADDRESS_GLYPH = 18.dp
 private val MINI_GLYPH = 14.dp
