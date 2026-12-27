@@ -146,7 +146,8 @@ class KeyboardTest {
         fetch.tap(fetch.labelled(R.string.floating_window_short))
         val park = fetch.described(R.string.floating_park)
         fetch.awaitShown(park)
-        fetch.dragDownFrom(park, 0.3f)
+        // Its row is named after the site, with the line that resizes it in the middle.
+        fetch.dragDownFrom(fetch.described("localhost"), 0.3f)
         val foot = fetch.atRest(park).bottom
         val before = typeIn("/", isHidden = false)
         assertTrue("the keyboard would have hidden the row: $foot", foot > keyboardTop())
