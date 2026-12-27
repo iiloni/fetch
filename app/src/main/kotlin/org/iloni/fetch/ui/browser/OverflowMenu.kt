@@ -389,12 +389,13 @@ private fun MenuGrid(
     val ends = if (isFlat) FetchTheme.spacing.sm else GRID_INSET
     Column(modifier.padding(vertical = ends), verticalArrangement = gap) {
         lines.forEach { line ->
-            // Five icons need some of what the switches beside them have.
-            val isFull = isFlat && line.any { it is MenuBlock.Icons && it.items.size > ICONS_BESIDE_SWITCHES }
+            // The more icons, the more of what the switches beside them have they need.
+            val icons = if (isFlat) line.sumOf { if (it is MenuBlock.Icons) it.items.size else 0 } else 0
+            val isFull = icons > 4
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = gap) {
                 line.forEach {
                     // Beside icons over their names, switches have theirs next to them.
-                    val share = if (isFull) FULL_SWITCHES_SHARE else SWITCHES_SHARE
+                    val share = if (isFull) FULL_SWITCHES_SHARE else if (icons == 4) TIGHT_SWITCHES_SHARE else SWITCHES_SHARE
                     val width = Modifier.weight(if (it is MenuBlock.Switches) share else 1f).fillMaxHeight()
                     if (it is MenuBlock.Icons) {
                         MenuIconRow(it.items, isSnug, isTight, live, width)
@@ -821,9 +822,9 @@ private val GRID_INSET = 12.dp
 
 private const val SWITCHES_SHARE = 1.3f
 
-/** Beside more than so many icons the switches have less. */
-private const val ICONS_BESIDE_SWITCHES = 4
-private const val FULL_SWITCHES_SHARE = 1.05f
+/** Beside four icons, whose names and 48 dp each take 242 dp, and beside five, which take 264. */
+private const val TIGHT_SWITCHES_SHARE = 1.15f
+private const val FULL_SWITCHES_SHARE = 0.95f
 
 /** The least between two names under icons. */
 private val NAMES_APART = 4.dp

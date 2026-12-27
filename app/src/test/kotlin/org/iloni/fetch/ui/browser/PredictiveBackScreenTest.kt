@@ -624,7 +624,7 @@ class PredictiveBackScreenTest {
             controller.tabs.value.floating
                 ?.isParked,
         )
-        assertFalse(exists(FLOATING_ROW_TAG))
+        compose.onNodeWithTag(FLOATING_ROW_TAG).assertDoesNotExist()
         assertTrue("then Back is the page's under it", back.isTaken)
         assertEquals(TWO, url)
     }

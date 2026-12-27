@@ -75,6 +75,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** The overflow menu's v1 items (spec: The bar, Bookmarks and History) and what it mounts. */
 @RunWith(AndroidJUnit4::class)
@@ -519,7 +520,7 @@ class OverflowMenuScreenTest {
                 val results = mutableListOf<TextLayoutResult>()
                 node.config[SemanticsActions.GetTextLayoutResult].action!!(results)
                 val laidOut = results.single()
-                assertFalse("$name is cut off", laidOut.isLineEllipsized(0) || laidOut.didOverflowWidth)
+                assertFalse("$name is cut off", laidOut.isLineEllipsized(0) || laidOut.lineCount > 1)
                 node.boundsInRoot
             }
         placed.zipWithNext { a, b -> assertTrue("$a $b", a.right < b.left) }
@@ -529,24 +530,29 @@ class OverflowMenuScreenTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun withTheConsoleEveryNameFitsOnAPhone() =
         assertNamesFit(PHONE, "Split view", "Float", "Site settings", "Dev console", "Settings")
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun withoutItTheyFitToo() = assertNamesFit(PHONE, "Split view", "Float", "Site settings", "Settings")
 
     @Test
     @Config(qualifiers = "w360dp-h780dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun onANarrowerPhoneTheyAreShorterBesideTheConsole() =
         assertNamesFit(WindowGeometry(360f, 780f), "Split view", "Float", "Site", "Console", "Settings")
 
     @Test
     @Config(qualifiers = "w320dp-h640dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun onTheNarrowestPhoneTheyFitAsWell() =
         assertNamesFit(WindowGeometry(320f, 640f), "Split view", "Float", "Site", "Console", "Settings")
 
     @Test
     @Config(qualifiers = "w914dp-h363dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun onItsSideTheyFitBesideTheSwitches() =
         assertNamesFit(
             WindowGeometry(914f, 363f),
@@ -560,8 +566,18 @@ class OverflowMenuScreenTest {
 
     @Test
     @Config(qualifiers = "w914dp-h363dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun onItsSideTheyFitBesideTheConsoleToo() =
-        assertNamesFit(WindowGeometry(914f, 363f), "Split view", "Float", "Site", "Console", "Settings")
+        assertNamesFit(
+            WindowGeometry(914f, 363f),
+            "Desktop site",
+            "Dark page",
+            "Split view",
+            "Float",
+            "Site",
+            "Console",
+            "Settings",
+        )
 
     @Test
     fun whatIsLeftOverIsSharedEvenly() {

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -29,7 +30,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.zIndex
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.iloni.fetch.R
@@ -380,11 +383,24 @@ private class SharedTouchesNode :
 // the new tab, until the new flow is first collected a frame later.
 
 @Composable
-internal fun EngineSession?.collectState() = key(this) { (this?.state ?: NoSession).collectAsStateWithLifecycle() }
+internal fun EngineSession?.collectState() = (this?.state ?: NoSession).collectAnew()
 
 @Composable
-internal fun EngineSession?.collectSurfacePainted() =
-    key(this) { (this?.surfacePainted ?: NoSurface).collectAsStateWithLifecycle() }
+internal fun EngineSession?.collectSurfacePainted() = (this?.surfacePainted ?: NoSurface).collectAnew()
+
+/**
+ * What this has now, from the first moment on when it is another flow than before. By a `key` of the session, two
+ * readers of the same one side by side would be mixed up, and Compose crashes once one of them goes on to another.
+ */
+@Composable
+private fun <T> StateFlow<T>.collectAnew(): State<T> {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val state = remember(this) { mutableStateOf(value) }
+    LaunchedEffect(this, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { collect { state.value = it } }
+    }
+    return state
+}
 
 private val NoSession: StateFlow<EngineSessionState> = MutableStateFlow(EngineSessionState())
 private val NoSurface: StateFlow<Boolean> = MutableStateFlow(false)

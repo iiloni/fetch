@@ -746,7 +746,7 @@ fun BrowserScreen(
     fun isUnderBar(isFocused: Boolean): Boolean =
         splitRoom.axis == SplitAxis.Across || (stagePage.isFullScreen && isFocused) ||
             (if (isFocused) focusedPane else focusedPane?.opposite) != SplitSlot.First
-    for (visible in listOfNotNull(stageSession, pairedSession, floatingSession)) {
+    for (visible in setOfNotNull(stageSession, pairedSession, floatingSession)) {
         // Its own, so moving the focus between two panes tells neither page anything anew.
         key(visible) {
             ToolbarGeometry(

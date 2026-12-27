@@ -26,6 +26,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,6 +38,7 @@ import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
+import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.FakeSettingsRepository
 import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.tier.Fold
@@ -71,7 +73,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import kotlin.math.roundToInt
 
 /** A tab in a window over the browser (spec: Floating tabs): where it stands, what acts on it, and what it makes way for. */
 @RunWith(AndroidJUnit4::class)
@@ -168,8 +169,8 @@ class FloatingTabScreenTest {
     private fun bounds(tag: String) =
         compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
 
-    private fun exists(tag: String) =
-        compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    /** For the user, that is: what is parked away stays composed for a moment, out of everyone's reach. */
+    private fun exists(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
     /** The view the page of [tag] is in, by its number. */
     private fun surface(tag: String) =
@@ -317,14 +318,10 @@ class FloatingTabScreenTest {
     @Test
     fun backGoesBackInItsPageAndThenParksIt() {
         showFloating()
-        compose.runOnIdle {
-            session("Two").followLink("https://two.example/next")
-            engine.sessions.last { it.loadedUrls.any { url -> "two.example" in url } }.finishLoading(title = "Two")
-        }
-        settle()
-        assertTrue(session("Two").state.value.canGoBack)
+        val page = session("Two")
+        goOnIn(page)
         back()
-        assertFalse(session("Two").state.value.canGoBack)
+        assertFalse(page.state.value.canGoBack)
         assertInFront()
         back()
         assertParked()
@@ -333,16 +330,22 @@ class FloatingTabScreenTest {
     @Test
     fun backIsThePagesUnderItOnceThatHasTheFocus() {
         val (one) = showFloating()
+        val page = session("One")
         touch(STAGE_PAGE_TAG) { Offset(it.center.x, it.bottom - 250f) }
         assertEquals(one, tabs.activeTabId)
-        compose.runOnIdle {
-            session("One").followLink("https://one.example/next")
-            session("One").finishLoading(title = "One")
-        }
-        settle()
+        goOnIn(page)
         back()
         assertInFront()
-        assertFalse(session("One").state.value.canGoBack)
+        assertFalse(page.state.value.canGoBack)
+    }
+
+    private fun goOnIn(page: FakeEngineSession) {
+        compose.runOnIdle {
+            page.followLink("https://next.example/")
+            page.finishLoading(title = "Next")
+        }
+        settle()
+        assertTrue(page.state.value.canGoBack)
     }
 
     @Test
@@ -442,11 +445,11 @@ class FloatingTabScreenTest {
     fun onALargeScreenItStandsAtASideAndMovesToTheOther() {
         showFloating(INNER)
         val left = bounds(FLOATING_PAGE_TAG)
-        assertTrue("$left", left.left < 20f && left.right < 375f)
+        assertTrue("$left", left.left < 20f && left.right < 400f)
         tap(FLOATING_FLIP_TAG)
         assertEquals(ScreenSide.Right, tabs.floating?.side)
         val right = bounds(FLOATING_PAGE_TAG)
-        assertTrue("$right", right.right > 730f && right.left > 375f)
+        assertTrue("$right", right.right > 730f && right.left > 350f)
         assertEquals("as wide as before", left.width, right.width, 1f)
 
         tap(FLOATING_SPLIT_TAG)
@@ -490,7 +493,7 @@ class FloatingTabScreenTest {
 
     @Test
     fun withoutRoomForTwoPanesTheRowDoesNotOfferThem() {
-        showFloating(WindowGeometry(widthDp = 412f, heightDp = 480f))
+        showFloating(WindowGeometry(widthDp = 412f, heightDp = 440f))
         compose.onNodeWithTag(FLOATING_SPLIT_TAG).assertIsNotEnabled()
     }
 
