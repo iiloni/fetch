@@ -4,8 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Rect
 import android.os.SystemClock
-import android.view.WindowInsets
-import android.view.inspector.WindowInspector
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.iloni.fetch.R
@@ -397,17 +395,7 @@ class KeyboardTest {
 
     private fun onMain(action: () -> Unit) = InstrumentationRegistry.getInstrumentation().runOnMainSync(action)
 
-    /** How many pixels at the display's foot the keyboard has, as Fetch's window is told. */
-    private fun keyboardHeight(): Int {
-        var height = 0
-        onMain {
-            height =
-                WindowInspector.getGlobalWindowViews().maxOfOrNull {
-                    it.rootWindowInsets?.getInsets(WindowInsets.Type.ime())?.bottom ?: 0
-                } ?: 0
-        }
-        return height
-    }
+    private fun keyboardHeight() = fetch.keyboardHeight()
 
     private fun keyboardTop() = fetch.height - keyboardHeight()
 
