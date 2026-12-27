@@ -138,11 +138,12 @@ class ParkedPreviewTest {
         fetch.dragPage(from = 0.4f, to = 0.5f)
         fetch.staysTrue("it scrolls up instead", 1_000) { browser.peek.value != null }
 
-        // Down at its top.
-        fetch.await("the page is at its top") {
+        // Down at its top, once it has rested there: a pull right after a scroll counts as part of it.
+        fetch.await("the page is at rest at its top") {
             if (scroll() > 0) fetch.dragPage(from = 0.3f, to = 0.6f, steps = 10)
+            val before = scroll()
             SystemClock.sleep(REST_MS)
-            scroll() <= 0
+            before <= 0 && scroll() <= 0
         }
         if (browser.peek.value != null) fetch.dragPage(from = 0.3f, to = 0.6f)
         awaitParked()
