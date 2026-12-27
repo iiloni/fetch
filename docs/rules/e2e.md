@@ -58,6 +58,9 @@ it, and an offline one that names it fails at once. Run it for every update of t
   display's own pixels. `FixtureSite` is the website they browse, a server inside the test process.
 - Wait with `await`, never a fixed sleep. Check what is on the glass or what the site received, and show that the test
   fails without the change.
+- Send touches and keys through `FetchDriver`, not `UiDevice` or the instrumentation. Those wait for Android's own window animations, and Android
+  can lose sight of the end of the splash screen's when Fetch is slow to take over from it. Every tap then takes 10 s, and the test still
+  passes. A slow test whose logcat has `Timed out waiting for animations to complete` with `starting_reveal` had just that, and says nothing about Fetch.
 - The emulator has a hardware keyboard, so Android shows none on the screen. A test that needs a real one sets `show_ime_with_hard_keyboard`
   to 1 and back, as `KeyboardTest` does. It comes up a second or two after the tap.
 - Gboard may show itself whatever that setting says. A test that needs no keyboard at all switches to `:linkapps`' `PlainKeyboard`, as

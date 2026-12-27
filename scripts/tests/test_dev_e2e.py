@@ -274,6 +274,7 @@ class EndToEndTest(unittest.TestCase):
         self.assertIn("2 of 2 passed.", result.stdout)
         self.assertEqual(sum(" install " in line for line in self.log("adb.log")), 4)
         self.assertEqual(sum("pm clear org.iloni.fetch.dev" in line for line in self.log("adb.log")), 2)
+        self.assertEqual(sum("waitForActivitiesToComplete false" in line for line in self.log("adb.log")), 2)
         self.assert_only_the_emulator_was_touched()
         self.assert_nothing_is_left()
 
@@ -511,6 +512,7 @@ class EndToEndTest(unittest.TestCase):
         for line in started:
             self.assertIn("-e previousVersion '1.77.4' ", line)
             self.assertIn(f"-e previousSha256 '{'4' * 64}' ", line)
+            self.assertNotIn("waitForActivitiesToComplete", line)
         # Cleared before all but the three that go on from the step before.
         events = ["clear" if "pm clear" in line else "run" for line in sent if "pm clear" in line or "-e class" in line]
         self.assertEqual(events, ["clear", "run", "clear", "run", "run", "run", "run", "clear", "run"] * 2)

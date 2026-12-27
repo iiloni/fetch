@@ -882,6 +882,10 @@ def run_test(
     # Asked at the first download, by a dialog that is Android's and not what is tested.
     emulator.shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")
     given = "".join(f" -e {name} '{value}'" for name, value in (arguments or {}).items())
+    if not arguments:
+        # The runner would wait up to two seconds for Fetch to close, which is stopped below anyway. The steps of an
+        # upgrade, which alone are given something, keep that time: one leaves its data to the next.
+        given = " -e waitForActivitiesToComplete false"
     output = emulator.shell(f"am instrument -w -r -e class '{test}'{given} {RUNNER}", timeout=TEST_TIMEOUT, check=False)
     problem = problem_in(output)
     if installed_at(emulator) != installed:
