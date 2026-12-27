@@ -215,7 +215,8 @@ class FetchDriver(
     /**
      * Types [url], a page of [site], into the address bar of the tab showing. A field that is open already is
      * not tapped: the bar may be leaving with the keyboard, and a tap where it was is one on the page, which
-     * closes the field.
+     * closes the field. It is sent without the keyboard ([send]): Android can drop the request for one, right
+     * after the last one went away.
      */
     fun goTo(
         site: FixtureSite,
@@ -226,8 +227,8 @@ class FetchDriver(
         if (!shows(focusedField(field))) {
             tap(if (page.isBlank) labelled(R.string.address_placeholder) else labelled("localhost"))
         }
-        type(field, url)
-        tap(described(R.string.address_go))
+        fill(field, url)
+        send(field)
         await("$url is asked for") { site.requests.size > visits }
         awaitPage(url)
     }
@@ -518,13 +519,32 @@ class FetchDriver(
         label: BySelector,
         text: String,
     ) {
-        await("$label takes text") {
-            val found = device.findObject(focusedField(label))
-            found?.text = text
-            found != null
-        }
+        fill(label, text)
         awaitKeyboard()
     }
+
+    /** Puts [text] in the field called [label], once it has the focus. */
+    private fun fill(
+        label: BySelector,
+        text: String,
+    ) = await("$label takes text") {
+        val found = device.findObject(focusedField(label))
+        found?.text = text
+        found != null
+    }
+
+    /**
+     * Sends what is in the field called [label], as the keyboard's own key for it does, but through accessibility.
+     * A press of Enter goes to the keyboard first, which can still take the text from before [fill] for selected
+     * and delete that much of the new one.
+     */
+    private fun send(label: BySelector) =
+        await("$label is sent") {
+            shows(focusedField(label)) &&
+                instrumentation.uiAutomation
+                    .findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                    ?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id) == true
+        }
 
     /** The field called [label], ready to type in. Compose describes it on a node inside that one. */
     private fun focusedField(label: BySelector): BySelector =
