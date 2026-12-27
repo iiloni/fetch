@@ -287,6 +287,25 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun pinnedTabsAreIconsUnlessTheUserWantsTheirTitles() {
+        tier = LayoutTier.Expanded
+        show()
+        page(SettingsPage.Toolbar)
+        scrollToEnd()
+        row(SETTINGS_PINNED_ICONS_TAG).assertIsOn().performClick()
+        compose.runOnIdle { assertFalse(current.pinnedTabsAsIcons) }
+        row(SETTINGS_PINNED_ICONS_TAG).assertIsOff()
+    }
+
+    @Test
+    fun aPhoneWhoseBarHasNoTabsHasNothingToSayAboutPinnedOnes() {
+        show()
+        page(SettingsPage.Toolbar)
+        scrollToEnd()
+        compose.onNodeWithTag(SETTINGS_PINNED_ICONS_TAG).assertDoesNotExist()
+    }
+
+    @Test
     fun theGesturesStartAsTheyWereAndEachChoiceIsStored() {
         show()
         page(SettingsPage.Toolbar)

@@ -67,7 +67,9 @@ import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.ui.bar.CHIP_START_PADDING
 import org.iloni.fetch.ui.bar.ChipEndGlyph
 import org.iloni.fetch.ui.bar.ChipFace
+import org.iloni.fetch.ui.bar.ICON_CHIP_START
 import org.iloni.fetch.ui.bar.LiftedChip
+import org.iloni.fetch.ui.bar.StripTabMenuState
 import org.iloni.fetch.ui.bar.TabLift
 import org.iloni.fetch.ui.bar.TabStripItem
 import org.iloni.fetch.ui.bar.activeBacking
@@ -100,19 +102,30 @@ internal interface TabDragTarget {
  * on screen makes room there ([SplitView.lean]); far enough in, letting go would open the split
  * ([armed]): the page takes its half and the free one shows where the tab will land. Let go there,
  * the card grows into the new pane, under the bar, whose chip is back at once; anywhere else it turns
- * back into its chip on the way there, wherever that is by then, and the page goes to its place.
+ * back into its chip on the way there, wherever that is by then, and the page goes to its place. Let go
+ * where it was held, it has its [menu] open over the chip.
  */
 @Stable
 internal class TabDrag(
     private val scope: CoroutineScope,
     private val view: SplitView,
+    /** Opens as a tab is let go where it was held. */
+    private val menu: StripTabMenuState = StripTabMenuState(),
 ) : TabLift {
     enum class Phase { Held, Landing, Returning }
 
     lateinit var target: TabDragTarget
     var motion = FetchMotion()
     var haptics: FetchHaptics? = null
+
+    /** Whether a tab can be carried out of the strip. Where pages cannot be cut to make room, holding one only opens its menu. */
     var isEnabled by mutableStateOf(false)
+    var opensMenu by mutableStateOf(false)
+
+    /** How far a finger may go from where it held a tab and still have stayed there, in pixels. */
+    var stillness = 0f
+    private var heldAt = Offset.Zero
+    private var hasMoved = false
 
     /** How far above its chip a tab has to be for a side to count, in pixels. */
     var reach = 0f
@@ -175,14 +188,21 @@ internal class TabDrag(
         chip: LiftedChip,
         finger: Offset,
     ): Boolean {
+        if (!isEnabled) {
+            if (!opensMenu) return false
+            haptics?.holdArm()
+            menu.open(chip.tab, chip.bounds().translate(-origin))
+            return true
+        }
         // One that is still landing or going back is let go of at once.
-        if (!isEnabled) return false
         running?.cancel()
         clear()
         tab = chip.tab
         this.chip = chip
         liftedFrom = chipBounds().center.y
         this.finger = finger - origin
+        heldAt = this.finger
+        hasMoved = false
         phase = Phase.Held
         haptics?.holdArm()
         running =
@@ -200,6 +220,7 @@ internal class TabDrag(
         val tab = tab ?: return
         if (phase != Phase.Held) return
         this.finger = finger - origin
+        if ((this.finger - heldAt).getDistance() > stillness) hasMoved = true
         val near =
             splitApproach(this.finger, view.area, liftedFrom = liftedFrom, reach = reach)
                 // Its own side already: there is nowhere to go.
@@ -219,6 +240,7 @@ internal class TabDrag(
         if (phase != Phase.Held) return
         phase = Phase.Landing
         if (side == null || !target.drop(tab.id, side)) {
+            if (!hasMoved && opensMenu) menu.open(tab, chipBounds())
             goBack()
             return
         }
@@ -335,19 +357,26 @@ internal fun rememberTabDrag(
     view: SplitView,
     target: TabDragTarget,
     enabled: Boolean,
+    menu: StripTabMenuState = remember { StripTabMenuState() },
+    opensMenu: Boolean = false,
 ): TabDrag {
     val scope = rememberCoroutineScope()
-    val drag = remember(scope, view) { TabDrag(scope, view) }
+    val drag = remember(scope, view, menu) { TabDrag(scope, view, menu) }
     val motion = FetchTheme.motion
     val haptics = FetchTheme.haptics
-    val reach = with(LocalDensity.current) { LIFT_REACH.toPx() }
+    val density = LocalDensity.current
+    val reach = with(density) { LIFT_REACH.toPx() }
+    val stillness = with(density) { STILLNESS.toPx() }
     drag.target = target
     SideEffect {
         drag.motion = motion
         drag.haptics = haptics
         drag.reach = reach
+        drag.stillness = stillness
         drag.isEnabled = enabled
+        drag.opensMenu = opensMenu
     }
+    LaunchedEffect(menu, opensMenu) { if (!opensMenu) menu.dismiss() }
     // Folded, or something opened over the page: the tab goes back.
     LaunchedEffect(drag, enabled) { if (!enabled) drag.onCancel() }
     return drag
@@ -540,7 +569,9 @@ private fun LiftedCard(
                     isPrivate = isPrivate,
                     endShare = { end.value * (1f - risen()) },
                     modifier = Modifier.matchParentSize(),
-                    start = { lerp(CHIP_START_PADDING, spacing.md, risen()) },
+                    // The card has room for the title that the chip may have gone without.
+                    titleShare = { if (tab.asIcon) risen() else 1f },
+                    start = { lerp(if (tab.asIcon) ICON_CHIP_START else CHIP_START_PADDING, spacing.md, risen()) },
                 )
                 Box(
                     Modifier
@@ -604,6 +635,7 @@ internal fun Modifier.placedAt(bounds: Density.() -> Rect): Modifier =
     }
 
 private val LIFT_REACH = 72.dp
+private val STILLNESS = 16.dp
 private val CARD_WIDTH = 220.dp
 private val CARD_HEIGHT = 168.dp
 

@@ -12,8 +12,8 @@ import kotlinx.coroutines.flow.first
 import org.iloni.fetch.core.engine.EngineSession
 
 /**
- * The one session of those [onScreen] whose requests to answer now: up to three pages show at once (a
- * peek over a split view), and only one may ask at a time. The first that asks, in the order given,
+ * The one session of those [onScreen] whose requests to answer now: several pages show at once (a
+ * peek or a floating tab over a split view), and only one may ask at a time. The first that asks, in the order given,
  * keeps the word until it has its answer, wherever the focus goes meanwhile: a system picker may be
  * open for it. While none asks it is the first one.
  */

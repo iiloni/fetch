@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -23,12 +24,14 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -38,6 +41,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
+import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.iloni.fetch.core.design.FetchColors
 import org.iloni.fetch.core.design.FetchTheme
@@ -64,6 +68,9 @@ class TabStripTest {
 
     private val selected = mutableListOf<String>()
     private val closed = mutableListOf<String>()
+    private val floated = mutableListOf<Pair<String, ScreenSide>>()
+    private var canFloat by mutableStateOf(false)
+    private val pins = mutableListOf<Pair<String, Boolean>>()
     private var newTabs = 0
     private var swipesUp = 0
     private lateinit var list: LazyListState
@@ -92,6 +99,8 @@ class TabStripTest {
                                 onClose = { closed += it },
                                 onNewTab = { newTabs++ },
                                 onSwipeUp = { swipesUp++ },
+                                onFloat = { id: String, side: ScreenSide -> floated += id to side }.takeIf { canFloat },
+                                onPin = { id, pin -> pins += id to pin },
                             ),
                         list = list,
                         modifier = Modifier.width(600.dp),
@@ -152,6 +161,100 @@ class TabStripTest {
         compose.onAllNodesWithTag(TAB_CHIP_CLOSE_TAG, useUnmergedTree = true)[1].performClick()
         assertEquals(listOf("t1"), closed)
         assertEquals(listOf("t1"), selected)
+    }
+
+    @Test
+    fun aFloatingTabSaysSoAndAnyOtherPageCanBeOpenedInAWindowAtEitherSide() {
+        fun actions(title: String) =
+            chip(title)
+                .fetchSemanticsNode()
+                .config[SemanticsActions.CustomActions]
+        canFloat = true
+        show(
+            listOf(
+                TabStripItem("page", "Page", isActive = true, url = "https://page.example/"),
+                TabStripItem("float", "Float", isActive = false, url = "https://float.example/", isFloating = true),
+                TabStripItem("new", "New", isActive = false),
+            ),
+        )
+        assertEquals(
+            "In a floating window",
+            chip("Float").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        val left = "Open in floating window on the left"
+        val right = "Open in floating window on the right"
+        assertEquals("it is in one already", listOf("Close Float", "Pin tab"), actions("Float").map { it.label })
+        assertEquals("nothing to see in one", listOf("Close New", "Pin tab"), actions("New").map { it.label })
+        for (label in listOf(left, right)) compose.runOnIdle { actions("Page").single { it.label == label }.action() }
+        assertEquals(listOf("page" to ScreenSide.Left, "page" to ScreenSide.Right), floated)
+
+        canFloat = false
+        assertEquals("without room", listOf("Close Page", "Pin tab"), actions("Page").map { it.label })
+    }
+
+    // Pinned tabs
+
+    private fun pinned(
+        asIcon: Boolean,
+        inSplit: Boolean = false,
+        isActive: Boolean = false,
+    ) = TabStripItem(
+        "pin",
+        "Mail",
+        isActive = isActive,
+        host = "mail.example",
+        isPinned = true,
+        asIcon = asIcon,
+        inSplit = inSplit,
+    )
+
+    private fun icon() = compose.onNode(hasContentDescription("Mail") and hasTestTag(TAB_CHIP_TAG))
+
+    @Test
+    fun aPinnedTabIsOnlyItsIconWithNothingThatClosesItByAccident() {
+        show(listOf(pinned(asIcon = true, isActive = true)) + tabs(2, active = -1))
+        val chip = icon().boundsPx()
+        assertNear(48.dp.px(), chip.width)
+        // In the middle of it.
+        assertNear(
+            chip.center.x,
+            compose
+                .onAllNodesWithTag(TAB_MONOGRAM_TAG, true)[0]
+                .boundsPx()
+                .center.x,
+        )
+        compose.onNodeWithText("Mail").assertDoesNotExist()
+        compose.onAllNodesWithTag(TAB_CHIP_CLOSE_TAG, useUnmergedTree = true).assertCountEquals(2)
+        assertEquals(
+            "Pinned",
+            icon().fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        icon().performClick()
+        assertEquals(listOf("pin"), selected)
+
+        val actions = icon().fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        compose.runOnIdle { actions.single { it.label == "Unpin tab" }.action() }
+        assertEquals(listOf("pin" to false), pins)
+    }
+
+    @Test
+    fun inSplitViewThePinnedTabsChipHasRoomForTheWayOut() {
+        show(listOf(pinned(asIcon = true, inSplit = true)) + tabs(2))
+        assertNear(84.dp.px(), icon().boundsPx().width)
+        val exit = compose.onNodeWithTag(TAB_CHIP_EXIT_SPLIT_TAG, useUnmergedTree = true).boundsPx()
+        assertTrue(exit.left >= compose.onAllNodesWithTag(TAB_MONOGRAM_TAG, true)[0].boundsPx().right)
+        assertNear(icon().boundsPx().right, exit.right)
+    }
+
+    @Test
+    fun aPinnedTabWithItsTitleIsAChipLikeTheOthers() {
+        show(listOf(pinned(asIcon = false)) + tabs(2))
+        assertNear(chip("Tab 0").boundsPx().width, chip("Mail").boundsPx().width)
+        compose.onAllNodesWithTag(TAB_CHIP_CLOSE_TAG, useUnmergedTree = true).assertCountEquals(3)
+
+        shown = listOf(pinned(asIcon = true)) + tabs(2)
+        compose.waitForIdle()
+        assertNear(48.dp.px(), icon().boundsPx().width)
     }
 
     // The active tab

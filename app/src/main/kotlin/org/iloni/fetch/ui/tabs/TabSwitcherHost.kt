@@ -1,11 +1,13 @@
 package org.iloni.fetch.ui.tabs
 
+import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -18,6 +20,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.CoroutineScope
@@ -27,11 +30,14 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import org.iloni.fetch.R
 import org.iloni.fetch.browser.BrowserTabsState
 import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.browser.TabModel
 import org.iloni.fetch.browser.TabThumbnailStore
+import org.iloni.fetch.browser.closedByCloseAll
 import org.iloni.fetch.browser.groupsOf
+import org.iloni.fetch.browser.isFloating
 import org.iloni.fetch.browser.tabsOf
 import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.iloni.fetch.core.design.FetchMotion
@@ -55,12 +61,16 @@ data class TabSwitcherCallbacks(
     val onGroup: (tabIds: List<String>, name: String, color: TabGroupColor) -> Unit = { _, _, _ -> },
     val onAddToGroup: (tabIds: List<String>, groupId: String) -> Unit = { _, _ -> },
     val onRemoveFromGroup: (tabIds: List<String>) -> Unit = {},
+    /** Pins tabs of one set, or has pinned ones be ordinary ones again, the last of all: next to the pinned ones in the grid. */
+    val onPin: (tabIds: List<String>, pin: Boolean) -> Unit = { _, _ -> },
     val onToggleGroup: (groupId: String) -> Unit = {},
     /** Opens a group's name and color. */
     val onEditGroup: (groupId: String) -> Unit = {},
     val onBookmark: (tabIds: List<String>) -> Unit = {},
     /** Shows two tabs of one set in split view; null where there is no room for it. */
     val onSplit: ((first: String, second: String) -> Unit)? = null,
+    /** Has a tab's page stand in a floating window; null where there is no room for one. */
+    val onFloat: ((tabId: String) -> Unit)? = null,
     /** Shows a tab beside the one on screen, as [TabPicker] asked. False if it could not. */
     val onPick: (tabId: String) -> Boolean = { false },
     /** Shows a new tab page there. */
@@ -84,7 +94,8 @@ data class TabSwitcherCallbacks(
  * hidden, and really close when the undo bar goes, others close, a tab is picked or opened, the
  * switcher leaves or the app goes to the background. Keeping them open, rather than reopening them, brings
  * them back exactly as they were: place, group, history and form contents included. Private tabs close at
- * once and never come back, so closing several asks first. Once really closed, the regular ones are the
+ * once and never come back, so closing several asks first. So does closing a selection with pinned tabs in it, which
+ * Close all leaves open. Once really closed, the regular ones are the
  * menu's to reopen, from their state.
  *
  * A [pull], up from the bar, brings the switcher in under the finger, the page in the finger's hold, and hands it
@@ -119,8 +130,11 @@ fun TabSwitcherHost(
 ) {
     val haptics = FetchTheme.haptics
     val motion = FetchTheme.motion
+    val context = LocalContext.current
     // The regular tabs that were closed and can still come back.
     var pendingClose by remember { mutableStateOf(emptyList<TabModel>()) }
+    // The pinned ones that Close all left open meanwhile.
+    var pendingKept by remember { mutableIntStateOf(0) }
     var dialog by remember { mutableStateOf<SwitcherDialog?>(null) }
     val latestCallbacks by rememberUpdatedState(callbacks)
     val latestTabs by rememberUpdatedState(tabs)
@@ -145,10 +159,14 @@ fun TabSwitcherHost(
         latestCallbacks.onClose(tabs.map { it.id })
     }
 
-    fun close(ids: List<String>) {
+    fun close(
+        ids: List<String>,
+        kept: Int = 0,
+    ) {
         val closing = ids.mapNotNull(latestTabs::find)
         if (closing.isEmpty()) return
         commitPendingClose()
+        pendingKept = kept
         if (closing.any { it.isPrivate }) latestCallbacks.onClose(ids) else pendingClose = closing
     }
 
@@ -248,7 +266,9 @@ fun TabSwitcherHost(
                 if (picker.isShown) {
                     transition.endPicking((picker.choice as? TabPicker.Choice.Tab)?.id)
                 } else {
-                    val id = if (opened != null) null else picked ?: latestTabs.stageTabId
+                    // A floating tab has its window come in over the stage, which the switcher goes back to.
+                    val shown = picked?.takeUnless(latestTabs::isFloating) ?: latestTabs.stageTabId
+                    val id = if (opened != null) null else shown
                     transition.startFlight(id, opening = false, pair = pairOf(id))
                 }
                 val zoom = motion.zoom<Float>(progress.value)
@@ -352,7 +372,7 @@ fun TabSwitcherHost(
             ) {
                 emptySet()
             } else {
-                listOfNotNull(listed.stageTabId, listed.pairedTab?.id).toSet()
+                listOfNotNull(listed.stageTabId, listed.pairedTab?.id, listed.floating?.tabId).toSet()
             }
         var keptInSight by remember { mutableStateOf(onScreen) }
         val shownTabs = keptInSight + onScreen
@@ -363,7 +383,16 @@ fun TabSwitcherHost(
         LaunchedEffect(set.isEmpty()) { if (set.isEmpty()) selection.end() }
 
         fun TabModel.toCard(activeId: String?) =
-            TabCard(id, title(this), host(this), isActive = id == activeId, url = url, groupId = groupId)
+            TabCard(
+                id,
+                title(this),
+                host(this),
+                isActive = id == activeId,
+                url = url,
+                groupId = groupId,
+                isFloating = listed.isFloating(id),
+                isPinned = isPinned,
+            )
 
         // Once the switcher is leaving, its cards and buttons no longer act: the hero is already
         // on its way back to the page it was given. Nor once it makes way for a new tab, which a
@@ -372,16 +401,40 @@ fun TabSwitcherHost(
             if ((latestOpen || picker.isPicking) && !newTab.leavesSwitcher) action()
         }
 
-        fun closeTogether(ids: List<String>) =
+        fun closeSelected(ids: List<String>) =
             whileOpen {
-                if (showingPrivate && ids.size > 1) {
-                    dialog = SwitcherDialog.ClosePrivate(ids)
+                val asks = (showingPrivate && ids.size > 1) || set.any { it.isPinned && it.id in ids }
+                if (asks) {
+                    dialog = SwitcherDialog.Close(ids)
                 } else {
                     close(ids)
                     haptics.confirm()
                     selection.end()
                 }
             }
+
+        fun closeAll() {
+            val closing = set.closedByCloseAll(showingPrivate).map { it.id }
+            when {
+                showingPrivate -> {
+                    closeSelected(closing)
+                }
+
+                closing.isEmpty() -> {
+                    whileOpen {
+                        haptics.reject()
+                        Toast.makeText(context, R.string.tabs_pinned_stay, Toast.LENGTH_SHORT).show()
+                    }
+                }
+
+                else -> {
+                    whileOpen {
+                        close(closing, kept = set.size - closing.size)
+                        haptics.confirm()
+                    }
+                }
+            }
+        }
 
         fun settle(change: () -> Unit) =
             whileOpen {
@@ -408,6 +461,7 @@ fun TabSwitcherHost(
             showingPrivate = showingPrivate,
             pictures = pictures,
             undoTabs = pendingClose.map { it.toCard(activeId = null) },
+            undoKept = pendingKept,
             liveBlur = liveBlur,
             transition = transition,
             leaving = !open && !picker.isPicking,
@@ -440,6 +494,16 @@ fun TabSwitcherHost(
                         }
                     },
                     onClose = { id -> whileOpen { close(listOf(id)) } },
+                    onFloat =
+                        callbacks.onFloat?.let { float ->
+                            { id: String ->
+                                whileOpen {
+                                    float(id)
+                                    commitPendingClose()
+                                    callbacks.onDismiss()
+                                }
+                            }
+                        },
                     onNewTab = {
                         whileOpen {
                             haptics.tabSwitch()
@@ -459,8 +523,9 @@ fun TabSwitcherHost(
                             callbacks.onShowPrivate(private)
                         }
                     },
-                    onCloseAll = { closeTogether(set.map { it.id }) },
-                    onCloseSelected = ::closeTogether,
+                    onCloseAll = ::closeAll,
+                    onCloseSelected = ::closeSelected,
+                    onPin = { ids, pin -> settle { callbacks.onPin(ids, pin) } },
                     onGroupSelected = { ids ->
                         whileOpen {
                             val any =
@@ -516,12 +581,24 @@ fun TabSwitcherHost(
         // A page may have closed its own tab since the dialog asked about it.
         fun List<String>.stillOpen() = filter { id -> set.any { it.id == id } }
         when (val asked = dialog) {
-            is SwitcherDialog.ClosePrivate -> {
-                ClosePrivateTabsDialog(
-                    count = asked.tabIds.size,
-                    onClose = { settle { close(asked.tabIds.stillOpen()) } },
-                    onDismiss = { dialog = null },
-                )
+            is SwitcherDialog.Close -> {
+                val pinned = set.filter { it.isPinned && it.id in asked.tabIds }.map { it.id }
+                if (pinned.isEmpty()) {
+                    ClosePrivateTabsDialog(
+                        count = asked.tabIds.size,
+                        onClose = { settle { close(asked.tabIds.stillOpen()) } },
+                        onDismiss = { dialog = null },
+                    )
+                } else {
+                    ClosePinnedTabsDialog(
+                        count = asked.tabIds.stillOpen().size,
+                        pinned = pinned.size,
+                        isPrivate = showingPrivate,
+                        onClose = { settle { close(asked.tabIds.stillOpen()) } },
+                        onCloseOthers = { settle { close(asked.tabIds.stillOpen() - pinned.toSet()) } },
+                        onDismiss = { dialog = null },
+                    )
+                }
             }
 
             is SwitcherDialog.PickGroup -> {
@@ -630,7 +707,7 @@ private fun Modifier.callsOff(pull: SwitcherPull): Modifier =
 
 /** What the switcher asks before it does something with the chosen tabs. */
 private sealed interface SwitcherDialog {
-    data class ClosePrivate(
+    data class Close(
         val tabIds: List<String>,
     ) : SwitcherDialog
 

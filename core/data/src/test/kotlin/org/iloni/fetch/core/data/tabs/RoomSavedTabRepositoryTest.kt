@@ -130,6 +130,16 @@ class RoomSavedTabRepositoryTest {
         }
 
     @Test
+    fun pinnedTabsAreReadBackAsSuch() =
+        runTest {
+            repository.replaceAll(listOf(tab("a").copy(isPinned = true), tab("b")), emptyList())
+            assertEquals(listOf(true, false), repository.restore().map { it.isPinned })
+
+            repository.save(tab("b", position = 1).copy(isPinned = true))
+            assertEquals(listOf(true, true), repository.restore().map { it.isPinned })
+        }
+
+    @Test
     fun aTabsGroupMustBeSavedWithIt() =
         runTest {
             val stray = listOf(tab("a").copy(groupId = "gone"))

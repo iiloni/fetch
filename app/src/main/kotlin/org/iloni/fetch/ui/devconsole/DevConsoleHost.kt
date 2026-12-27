@@ -78,8 +78,6 @@ import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassThick
-import org.iloni.fetch.tier.LayoutTier
-import org.iloni.fetch.tier.LayoutTierPolicy
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.BackPreviewSurface
 import org.iloni.fetch.ui.KeyboardPrivacy
@@ -97,12 +95,13 @@ import org.iloni.fetch.ui.window.EdgeWindowSizing
 import org.iloni.fetch.ui.window.EdgeWindowState
 import org.iloni.fetch.ui.window.ParkHandleIcon
 import org.iloni.fetch.ui.window.ScreenEdge
-import org.iloni.fetch.ui.window.edge
+import org.iloni.fetch.ui.window.isUpright
 import org.iloni.fetch.ui.window.keepsSidewaysDrags
+import org.iloni.fetch.ui.window.leavesFootToShelf
 import org.iloni.fetch.ui.window.offersParking
 import org.iloni.fetch.ui.window.parksWhenPushed
 import org.iloni.fetch.ui.window.rememberEdgeWindowState
-import org.iloni.fetch.ui.window.sideWindowSize
+import org.iloni.fetch.ui.window.resizableSideSizes
 import kotlin.math.roundToInt
 
 /** The page the dev console is open for. */
@@ -117,7 +116,8 @@ internal data class DevConsolePage(
 /**
  * The dev console's window: at the top of a phone, and at a [side] of a wider screen ([devConsoleEdge]), with the [page]
  * in use around it. It makes way while something else has the screen ([aside]), and at the top for the page's own keyboard, but goes on
- * looking at the page meanwhile. [parkedSide] is where a library window is parked, whose handle it stands above.
+ * looking at the page meanwhile. Its handle stands [handleShift] from the middle of the edge for others there, such as that of
+ * the window [beside], and waits while an open window lies over it ([handleWaits]).
  */
 @Composable
 internal fun DevConsoleHost(
@@ -129,18 +129,19 @@ internal fun DevConsoleHost(
     aside: Boolean,
     handleShown: Boolean,
     modifier: Modifier = Modifier,
-    parkedSide: UrlPillSide? = null,
+    handleWaits: Boolean = false,
+    handleShift: Dp = 0.dp,
+    beside: EdgeWindowState? = null,
 ) {
     val focusManager = LocalFocusManager.current
     val haptics = FetchTheme.haptics
     val edge = devConsoleEdge(window, side, state.isAcross)
-    var hasFocus by remember { mutableStateOf(false) }
     val edgeWindow =
         rememberEdgeWindowState(
             edge = edge,
             open = state.isOpen,
             parked = state.isParked,
-            aside = aside || keyboardCrowds(state, hasFocus),
+            aside = aside || keyboardCrowds(state),
             onPark = { parked ->
                 if (parked) focusManager.clearFocus()
                 state.isParked = parked
@@ -165,17 +166,18 @@ internal fun DevConsoleHost(
         onClose = state::close,
         modifier = modifier,
         // At the top it is out of the way of all that comes up at the bottom.
-        handleShown = handleShown || !edge.isSide,
-        handleShift = if (parkedSide != null && parkedSide.edge == edge) -HANDLE_APART else 0.dp,
+        handleShown = !handleWaits && (handleShown || !edge.isSide),
+        handleShift = handleShift,
+        beside = beside,
         handle = {
             ParkHandleIcon(FetchIcons.Terminal)
             if (errors > 0) ErrorCount(errors)
         },
     ) {
-        DisposableEffect(Unit) { onDispose { hasFocus = false } }
+        DisposableEffect(Unit) { onDispose { state.hasFocus = false } }
         KeyboardPrivacy(page.isPrivate) {
             CompositionLocalProvider(LocalIndication provides glassPress()) {
-                DevConsolePanel(state, edgeWindow, page, Modifier.onFocusChanged { hasFocus = it.hasFocus })
+                DevConsolePanel(state, edgeWindow, page, Modifier.onFocusChanged { state.hasFocus = it.hasFocus })
             }
         }
     }
@@ -190,18 +192,13 @@ internal fun devConsoleEdge(
     side: UrlPillSide,
     isAcross: Boolean,
 ): ScreenEdge {
-    val isWide = window.widthDp > window.heightDp && window.widthDp >= SIDE_FROM_WIDTH
-    if (LayoutTierPolicy.tier(window) != LayoutTier.Expanded && !isWide) return ScreenEdge.Top
+    if (window.isUpright) return ScreenEdge.Top
     return if ((side == UrlPillSide.Left) != isAcross) ScreenEdge.Left else ScreenEdge.Right
 }
 
 internal val DevConsoleSizing: EdgeWindowSizing = { edge, clear ->
     if (edge.isSide) {
-        EdgeWindowSizes(
-            least = SIDE_LEAST,
-            first = sideWindowSize(clear).width,
-            most = minOf(clear.width * SIDE_MOST_SHARE, SIDE_MOST, clear.width - SIDE_LEAST),
-        )
+        resizableSideSizes(clear)
     } else {
         EdgeWindowSizes(
             least = TOP_LEAST,
@@ -217,19 +214,15 @@ internal val DevConsoleSizing: EdgeWindowSizing = { edge, clear ->
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun keyboardCrowds(
-    state: DevConsoleState,
-    hasFocus: Boolean,
-): Boolean {
+private fun keyboardCrowds(state: DevConsoleState): Boolean {
     val density = LocalDensity.current
     val height by rememberUpdatedState(LocalWindowInfo.current.containerSize.height)
-    val focused by rememberUpdatedState(hasFocus)
     val keyboard = WindowInsets.ime
     val settled = WindowInsets.imeAnimationTarget
     val isCrowded by remember(state, density, keyboard, settled) {
         derivedStateOf {
             val window = state.window?.takeIf { it.edge == ScreenEdge.Top && state.isOpen && !state.isParked }
-            window != null && !focused && settled.getBottom(density) > 0 &&
+            window != null && !state.hasFocus && settled.getBottom(density) > 0 &&
                 window.leavesTooLittle(height - keyboard.getBottom(density), density)
         }
     }
@@ -277,6 +270,7 @@ private fun DevConsolePanel(
     Column(
         modifier
             .fillMaxSize()
+            .leavesFootToShelf(window)
             .fetchGlassThick(FetchTheme.glass, FetchTheme.shapes.dockedSheet)
             // From anywhere, whichever tab is showing: its lists leave the window what they have no use for.
             .parksWhenPushed(window.park)
@@ -470,13 +464,6 @@ private fun Modifier.fadingEnds(scroll: ScrollState): Modifier =
         }
     }
 
-/** From here on a window lying on its side has it at the side, as the menu there has the room to lie flat. */
-private const val SIDE_FROM_WIDTH = 560f
-
-private val SIDE_LEAST = 320.dp
-private const val SIDE_MOST_SHARE = 0.6f
-private val SIDE_MOST = 640.dp
-
 /** The header, the filters, the line for code and the foot take a good half of this, which leaves room for three messages. */
 private val TOP_LEAST = 320.dp
 private const val TOP_FIRST_SHARE = 0.42f
@@ -490,9 +477,6 @@ private val TAB_PADDING = 10.dp
 
 /** Well past the gap between two tabs: where the row ends in one, the name before it is what shows that there is more. */
 private val FADE = 40.dp
-
-/** From the middle of one parked window's handle to the next one's. */
-private val HANDLE_APART = 100.dp
 private const val MOST_COUNTED = 99
 
 const val DEV_CONSOLE_TAG = "dev_console"

@@ -63,7 +63,18 @@ internal fun BrowserTabsState.splitOf(isPrivate: Boolean): SplitPair? = if (isPr
 internal fun BrowserTabsState.withSplit(
     isPrivate: Boolean,
     pair: SplitPair?,
-): BrowserTabsState = if (isPrivate) copy(privateSplit = pair) else copy(normalSplit = pair)
+): BrowserTabsState {
+    // A tab goes from its window into a pane, never into both.
+    val left =
+        if (floatingOf(isPrivate)?.let { pair?.contains(it.tabId) } ==
+            true
+        ) {
+            withFloating(isPrivate, null)
+        } else {
+            this
+        }
+    return if (isPrivate) left.copy(privateSplit = pair) else left.copy(normalSplit = pair)
+}
 
 /**
  * [tabId] put in [slot] and given the focus: beside the stage's tab, or in the place of the pane there
@@ -116,6 +127,6 @@ internal fun BrowserTabsState.pairing(
     return withSplit(first.isPrivate, SplitPair(first.id, second.id)).showing(first)
 }
 
-/** The state with [tabId], of the set showing, on the stage. */
+/** The state with [tabId], of the set showing, on the stage and with the focus. */
 internal fun BrowserTabsState.focusing(tabId: String): BrowserTabsState =
-    if (isPrivate) copy(activePrivateTabId = tabId) else copy(activeNormalTabId = tabId)
+    find(tabId)?.takeIf { it.isPrivate == isPrivate }?.let(::showing) ?: this

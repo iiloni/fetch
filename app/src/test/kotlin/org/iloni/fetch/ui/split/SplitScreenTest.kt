@@ -14,11 +14,13 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -42,6 +44,8 @@ import org.iloni.fetch.testing.testDownloadManager
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.bar.MINI_PILL_TAG
+import org.iloni.fetch.ui.bar.STRIP_MENU_CLOSE_TAG
+import org.iloni.fetch.ui.bar.STRIP_MENU_PIN_TAG
 import org.iloni.fetch.ui.bar.TAB_CHIP_CLOSE_TAG
 import org.iloni.fetch.ui.bar.TAB_CHIP_EXIT_SPLIT_TAG
 import org.iloni.fetch.ui.bar.TAB_CHIP_TAG
@@ -263,8 +267,52 @@ class SplitScreenTest {
         compose.waitForIdle()
         assertEquals(two, tabs.activeTabId)
         assertFalse(exists(TAB_SWITCHER_TAG))
+        // Its menu instead.
+        assertTrue(exists(STRIP_MENU_PIN_TAG))
         chip("One").performClick()
         assertEquals("a tap is still a tap", "One", tabs.activeTab?.title)
+    }
+
+    @Test
+    fun theMenuOfAHeldChipPinsUnpinsAndCloses() {
+        show()
+        val (one, two) = openTabs("One", "Two")
+        hold(chip("Two"))
+        compose.onNodeWithText("Pin tab").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(two to true, one to false), tabs.normalTabs.map { it.id to it.isPinned })
+        assertFalse(exists(STRIP_MENU_PIN_TAG))
+
+        val icon = compose.onNode(hasContentDescription("Two") and hasTestTag(TAB_CHIP_TAG))
+        hold(icon)
+        compose.onNodeWithText("Unpin tab").performClick()
+        compose.waitForIdle()
+        assertFalse(tabs.find(two)!!.isPinned)
+        hold(chip("Two"))
+        compose.onNodeWithTag(STRIP_MENU_CLOSE_TAG).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(one), tabs.normalTabs.map { it.id })
+    }
+
+    @Test
+    fun aPinnedTabIsDraggedIntoSplitViewLikeAnyOther() {
+        show()
+        val (one, two) = openTabs("One", "Two")
+        compose.runOnIdle { controller.pinTabs(listOf(one)) }
+        compose.runOnIdle { settings.current.update { it.copy(pinnedTabsAsIcons = false) } }
+        drag("One", rightSide)
+        assertEquals(setOf(one, two), setOf(tabs.split?.firstId, tabs.split?.secondId))
+        assertTrue(tabs.find(one)!!.isPinned)
+        assertFalse(exists(STRIP_MENU_PIN_TAG))
+    }
+
+    private fun hold(chip: SemanticsNodeInteraction) {
+        chip.performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            up()
+        }
+        compose.waitForIdle()
     }
 
     @Test

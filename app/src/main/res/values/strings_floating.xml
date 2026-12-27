@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="floating_window">Floating window</string>
+    <!-- The same in the menu, where there is room for one word or two short ones. -->
+    <string name="floating_window_short">Float</string>
+    <string name="floating_pane">Floating window, %1$s</string>
+    <string name="floating_tab">Floating tab, %1$s</string>
+    <string name="floating_tab_state">In a floating window</string>
+    <string name="floating_bring_back">Bring back</string>
+    <string name="floating_put_back">Put back among the tabs</string>
+    <string name="floating_close">Close tab</string>
+    <string name="floating_park">Park at the edge</string>
+    <string name="floating_other_side">Move to the other side</string>
+    <string name="floating_split">Open in split view</string>
+    <string name="floating_expand">Fill the screen</string>
+    <string name="floating_open">Open in floating window</string>
+    <string name="floating_open_left">Open in floating window on the left</string>
+    <string name="floating_open_right">Open in floating window on the right</string>
+</resources>

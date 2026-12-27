@@ -8,7 +8,6 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
@@ -97,10 +96,13 @@ import org.iloni.fetch.browser.AppLinkRequest
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.LinkPeek
 import org.iloni.fetch.browser.PeekPlace
+import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.browser.TabBack
 import org.iloni.fetch.browser.TabModel
+import org.iloni.fetch.browser.adjacentTab
+import org.iloni.fetch.browser.canFloat
 import org.iloni.fetch.browser.splitOf
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarForm
@@ -163,6 +165,8 @@ import org.iloni.fetch.ui.bar.ParkedChrome
 import org.iloni.fetch.ui.bar.ReopenChrome
 import org.iloni.fetch.ui.bar.ScrollCollapsePolicy
 import org.iloni.fetch.ui.bar.SelectionActions
+import org.iloni.fetch.ui.bar.StripTabMenu
+import org.iloni.fetch.ui.bar.StripTabMenuState
 import org.iloni.fetch.ui.bar.TabStripGroup
 import org.iloni.fetch.ui.bar.TabStripItem
 import org.iloni.fetch.ui.bar.addressLabel
@@ -180,6 +184,16 @@ import org.iloni.fetch.ui.devconsole.rememberDevConsole
 import org.iloni.fetch.ui.downloads.DownloadNotices
 import org.iloni.fetch.ui.downloads.RunDownloadNotices
 import org.iloni.fetch.ui.extensions.AdBlockerBanner
+import org.iloni.fetch.ui.floating.FloatingTabActions
+import org.iloni.fetch.ui.floating.FloatingTabFace
+import org.iloni.fetch.ui.floating.FloatingTabHost
+import org.iloni.fetch.ui.floating.FloatingTabWindow
+import org.iloni.fetch.ui.floating.floatingSizing
+import org.iloni.fetch.ui.floating.hasRoomToFloat
+import org.iloni.fetch.ui.floating.isClearOf
+import org.iloni.fetch.ui.floating.parkedHandles
+import org.iloni.fetch.ui.floating.rememberDucksForKeyboard
+import org.iloni.fetch.ui.floating.rememberFloatingTabWindow
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryRepositories
 import org.iloni.fetch.ui.library.addMissing
@@ -223,6 +237,7 @@ import org.iloni.fetch.ui.tabs.rememberTabPicker
 import org.iloni.fetch.ui.tabs.rememberTabSelection
 import org.iloni.fetch.ui.window.PARK_HANDLE_DEPTH
 import org.iloni.fetch.ui.window.edge
+import org.iloni.fetch.ui.window.isUpright
 import org.iloni.fetch.ui.window.sideWindowSide
 import kotlin.math.roundToInt
 
@@ -282,6 +297,12 @@ fun BrowserScreen(
     val darkSite by controller.darkSite.collectAsStateWithLifecycle()
     val pairedSession by controller.pairedSession.collectAsStateWithLifecycle()
     val pairedPage by pairedSession.collectState()
+    // The page under the bar, which has the focus but for a floating tab's window that was touched last.
+    val stageSession by controller.stageSession.collectAsStateWithLifecycle()
+    val stagePage by stageSession.collectState()
+    val floatingSession by controller.floatingSession.collectAsStateWithLifecycle()
+    val floatingPage by floatingSession.collectState()
+    val windowHasFocus = tabs.activeTabId != tabs.stageTabId
     val linkMenu by controller.linkMenu.collectAsStateWithLifecycle()
     val openPeek by controller.peek.collectAsStateWithLifecycle()
     val peekInSight = remember { PeekInSight() }
@@ -299,6 +320,7 @@ fun BrowserScreen(
     LaunchedEffect(controller, tier, pictureInPicture) { if (!pictureInPicture) controller.onTierChanged(tier) }
 
     val haptics = FetchTheme.haptics
+    val screenWidth = LocalWindowInfo.current.containerSize.width
     val context = LocalContext.current
     val activity = LocalActivity.current
     val launcher = appLauncher ?: remember(context) { contextAppLauncher(context) }
@@ -377,8 +399,12 @@ fun BrowserScreen(
         onDispose { left?.clearSelection() }
     }
 
+    // The page takes the focus back from there, if it is what is in front.
+    var focusReleases by remember { mutableIntStateOf(0) }
+
     fun releaseKeyboard() {
         focusManager.clearFocusQuietly(keyboard)
+        focusReleases++
         // No soft keyboard came up for the bar (a hardware keyboard): the next one is the page's.
         if (!imeVisible) imeFromBar = false
     }
@@ -410,12 +436,39 @@ fun BrowserScreen(
     val inSight = remember { mutableSetOf<Any>() }
     // The page's scroll drives the collapse; collected here, not in composition, because it
     // changes every frame.
-    LaunchedEffect(session) {
-        val current = session
+    LaunchedEffect(stageSession) {
+        val current = stageSession
         val scrollY = current?.scroll?.value?.scrollY ?: 0
         // Moving between two panes is no new page: the bar stays as the user left it.
-        val wasInSight = (current ?: tabs.activeTabId) in inSight
+        val wasInSight = (current ?: tabs.stageTabId) in inSight
         if (wasInSight) collapse.movedTo(scrollY, collapsePolicy) else collapse.reset(scrollY)
+        if (current == null) return@LaunchedEffect
+        // The bar comes back quietly: no haptic, however it expands.
+        launch {
+            var placements = current.scroll.value.placements
+            current.scroll.collect { scroll ->
+                if (scroll.placements == placements) {
+                    collapse.scrolledTo(scroll.scrollY, collapsePolicy)
+                } else {
+                    // A page put where it was left (reopened, gone back to) was not scrolled there.
+                    placements = scroll.placements
+                    collapse.placedAt(scroll.scrollY)
+                }
+            }
+        }
+        launch {
+            current.events.collect { event ->
+                if (event == EngineEvent.ShowToolbarRequested) collapse.requested()
+            }
+        }
+    }
+    // The window leaves it to the bar to say whose page it has.
+    LaunchedEffect(windowHasFocus) {
+        if (windowHasFocus && browserSettings.collapseStrategy == CollapseStrategy.Hide) collapse.expand()
+    }
+
+    LaunchedEffect(session) {
+        val current = session
         // Find in page belongs to the tab it was opened in.
         stopFinding()
         if (current == null) return@LaunchedEffect
@@ -436,31 +489,13 @@ fun BrowserScreen(
                 .drop(1)
                 .collect { stopFinding() }
         }
-        // The bar comes back quietly: no haptic, however it expands.
-        launch {
-            var placements = current.scroll.value.placements
-            current.scroll.collect { scroll ->
-                if (scroll.placements == placements) {
-                    collapse.scrolledTo(scroll.scrollY, collapsePolicy)
-                } else {
-                    // A page put where it was left (reopened, gone back to) was not scrolled there.
-                    placements = scroll.placements
-                    collapse.placedAt(scroll.scrollY)
-                }
-            }
-        }
-        launch {
-            current.events.collect { event ->
-                if (event == EngineEvent.ShowToolbarRequested) collapse.requested()
-            }
-        }
     }
 
     // A swipe on the small bar keeps it small until its page has loaded, if there is anything to load.
-    LaunchedEffect(session, collapse.kept) {
+    LaunchedEffect(stageSession, collapse.kept) {
         if (collapse.kept == 0) return@LaunchedEffect
         // A new tab page has no session, and is there already.
-        session?.let { loading ->
+        stageSession?.let { loading ->
             withTimeoutOrNull(LOAD_START_MS) { loading.state.first { it.isLoading } }
             loading.state.first { !it.isLoading }
         }
@@ -468,9 +503,11 @@ fun BrowserScreen(
     }
 
     // After the effect above, which asks what was in sight before the change.
-    LaunchedEffect(session, pairedSession, tabs.stageTabId, tabs.split) {
+    LaunchedEffect(stageSession, pairedSession, floatingSession, tabs.stageTabId, tabs.split) {
         inSight.clear()
-        inSight.addAll(listOfNotNull(session ?: tabs.stageTabId, pairedSession ?: tabs.pairedTab?.id))
+        inSight.addAll(
+            listOfNotNull(stageSession ?: tabs.stageTabId, pairedSession ?: tabs.pairedTab?.id, floatingSession),
+        )
     }
 
     // While the bar edits, the engine starts, so the first page loads sooner. Waiting for the
@@ -545,7 +582,7 @@ fun BrowserScreen(
         // they leave, which the page stack keeps up meanwhile. A new tab page already showing is
         // the very same page: it stays where it is, rather than a copy sliding over it.
         val samePage =
-            isPrivate == tabs.isPrivate && page.isBlank && tabs.activeTab?.isBlank != false && tabs.split == null
+            isPrivate == tabs.isPrivate && stagePage.isBlank && tabs.stageTab?.isBlank != false && tabs.split == null
         if (!switcherOpen && !before.isOnScreen(opened) && (newTab.isRunning || !samePage)) {
             newTab.beginFromBar(pill = barAnchor.bounds, tabId = opened)
         }
@@ -559,6 +596,8 @@ fun BrowserScreen(
         startEditing("")
     }
 
+    var floatingWindow: FloatingTabWindow? = null
+
     // On a large screen beside the tab shown last, as when the tab on screen is dragged to a side. On a phone, where a
     // page is half of all there is to see, beside the one chosen next.
     fun toggleSplitView() {
@@ -567,6 +606,12 @@ fun BrowserScreen(
         menuOpen = false
         stopFinding()
         when {
+            // What the button in its window does.
+            windowHasFocus -> {
+                haptics.confirm()
+                floatingWindow?.let { controller.openInSplit(state.activeTabId ?: return, it.slot) }
+            }
+
             state.split != null -> {
                 controller.exitSplit()
             }
@@ -587,6 +632,48 @@ fun BrowserScreen(
         }
     }
 
+    /** Where a window first stands at a side: away from the bar's pill and the library's windows. */
+    fun sideToFloatAt(): ScreenSide {
+        val pill =
+            with(browserSettings) { sideWindowSide(expandedBarStyle, urlPillSide, barAnchor.menuButton, screenWidth) }
+        return if (tier == LayoutTier.Expanded && pill == UrlPillSide.Left) ScreenSide.Right else ScreenSide.Left
+    }
+
+    // The page on the stage, or the focused pane there, which stays on the side it has.
+    fun floatPage() {
+        val state = controller.tabs.value
+        val id = state.stageTabId ?: return
+        val side =
+            when (state.split?.slotOf(id)) {
+                SplitSlot.First -> ScreenSide.Left
+                SplitSlot.Second -> ScreenSide.Right
+                null -> sideToFloatAt()
+            }
+        controller.floatTab(id, side)
+    }
+
+    // The page on screen into a window, or a floating tab's window in and out.
+    fun toggleFloatingWindow() {
+        val state = controller.tabs.value
+        val floating = state.floating
+        menuOpen = false
+        stopFinding()
+        when {
+            floating == null -> {
+                floatPage()
+            }
+
+            floating.isParked -> {
+                controller.showFloating()
+            }
+
+            else -> {
+                haptics.pillSnap()
+                controller.parkFloating()
+            }
+        }
+    }
+
     // A link for another app: a regular tab hands it over at once, a private one asks first.
     fun openApp(request: AppLinkRequest) {
         val opened = launcher.launch(request.link)
@@ -603,38 +690,33 @@ fun BrowserScreen(
 
     val pull =
         rememberPullToRefresh(
-            page = session,
+            page = stageSession,
             // Fetch's own new tab page sits over a blank page: nothing to refresh.
-            enabled = browserSettings.gestures.pullDown == PullDown.Refresh && !editing && !page.isBlank,
-            isLoading = page.isLoading,
+            enabled = browserSettings.gestures.pullDown == PullDown.Refresh && !editing && !stagePage.isBlank,
+            isLoading = stagePage.isLoading,
             onRefresh = { bypassCache -> controller.reload(bypassCache) },
         )
-    // The tab has a page on the way whose session has not reported it yet (a link from another app).
-    val onItsWay = tabs.activeTab?.takeIf { page.isBlank && session != null && !it.isBlank }?.url
-    var openingFailed by remember(tabs.activeTabId, onItsWay) { mutableStateOf(false) }
-    LaunchedEffect(tabs.activeTabId, onItsWay) {
-        if (onItsWay == null) return@LaunchedEffect
-        // One that never starts (an address the engine cannot read) leaves the new tab page.
-        delay(OPENING_TIMEOUT_MS)
-        openingFailed = true
-    }
-    val openingUrl = onItsWay.takeUnless { openingFailed }
+    val stageOpeningUrl = rememberOpeningUrl(tabs.stageTab, stageSession, stagePage)
+    val floatingTab = tabs.floating?.let { tabs.find(it.tabId) }
+    val floatingOpeningUrl = rememberOpeningUrl(floatingTab, floatingSession, floatingPage)
+    val openingUrl = if (windowHasFocus) floatingOpeningUrl else stageOpeningUrl
     // Until saved tabs are back, the screen does not know yet whether a page is coming.
-    val showNewTabPage = page.isBlank && openingUrl == null && (tabs.isRestored || tabs.activeTab != null)
+    val showNewTabPage = stagePage.isBlank && stageOpeningUrl == null && (tabs.isRestored || tabs.stageTab != null)
+    val isOnNewTabPage = if (windowHasFocus) page.isBlank && openingUrl == null else showNewTabPage
     val switcherPull = rememberSwitcherPull()
     switcherPull.canRecord = renderBackend.supportsBackdropBlur && !FetchTheme.motion.reducedMotion
     // It has no picture to stand in for it, and one still coming in has its own way to go.
     val newTabPageFollows =
-        showNewTabPage && tabs.activeTab != null && switcherPull.canRecord && !newTab.isRunning
+        showNewTabPage && tabs.stageTab != null && switcherPull.canRecord && !newTab.isRunning
     val pullToTabs =
         rememberPullToTabs(
             state = switcherPull,
-            session = session,
+            session = stageSession,
             layout = window,
-            isBlank = page.isBlank,
+            isBlank = stagePage.isBlank,
             // Only from the page at rest. Whether a swipe up does it is up to the user, and to the bar, which has it.
             enabled =
-                (!page.isBlank || newTabPageFollows) &&
+                (!stagePage.isBlank || newTabPageFollows) &&
                     (mode == BarMode.Browsing || mode == BarMode.Collapsed) && !barHidden && !hasSelection &&
                     !menuOpen && !switcherShows && !sheetOpen && !covered && linkMenu == null && peek == null,
             onStart = {
@@ -672,15 +754,17 @@ fun BrowserScreen(
     val pageKeyboard = rememberKeyboardHeight()
     val overKeyboard by remember(pageKeyboard) { derivedStateOf { pageKeyboard.value > 0 } }
     val focusedPane = tabs.stageTabId?.let { tabs.split?.slotOf(it) }
-    for (visible in listOfNotNull(session, pairedSession)) {
+
+    fun isUnderBar(isFocused: Boolean): Boolean =
+        splitRoom.axis == SplitAxis.Across || (stagePage.isFullScreen && isFocused) ||
+            (if (isFocused) focusedPane else focusedPane?.opposite) != SplitSlot.First
+    for (visible in setOfNotNull(stageSession, pairedSession, floatingSession)) {
         // Its own, so moving the focus between two panes tells neither page anything anew.
         key(visible) {
             ToolbarGeometry(
                 session = visible,
-                // The upper of two panes ends above the bar.
-                isUnderBar =
-                    splitRoom.axis == SplitAxis.Across || (page.isFullScreen && visible === session) ||
-                        (if (visible === session) focusedPane else focusedPane?.opposite) != SplitSlot.First,
+                // The upper of two panes ends above the bar, and so does a window.
+                isUnderBar = visible !== floatingSession && isUnderBar(visible === stageSession),
                 barHeight = barHeight,
                 navigationFloats = navigationFloats,
                 mode = mode,
@@ -707,7 +791,7 @@ fun BrowserScreen(
     // Nothing is among the tabs before one is chosen, so whatever becomes of the page meanwhile simply ends it.
     val canPick =
         tabs.stageTabId == tabPicker.pageTabId && split == null && splitRoom.fits && !covered && !pictureInPicture &&
-            !page.isFullScreen
+            !stagePage.isFullScreen
     if (tabPicker.isPicking && !canPick) tabPicker.drop()
     tabPicker.pageAt = splitView::drawnBackBy
     tabPicker.isAbove = splitRoom.axis == SplitAxis.Down
@@ -717,16 +801,20 @@ fun BrowserScreen(
         tier == LayoutTier.Compact && splitRoom.axis == SplitAxis.Down && splitRoom.fits && split == null &&
             tabs.activeTab != null
     switcherPull.splitHeight = if (offersSplit) splitView.area.height else 0f
+    val stripMenu = remember { StripTabMenuState() }
+    val stripInReach =
+        tier == LayoutTier.Expanded && !switcherOpen && !switcherWasOpen && !pictureInPicture && !tabPicker.isShown &&
+            !barHidden && !covered && mode == BarMode.Browsing
     val tabDrag =
         rememberTabDrag(
             view = splitView,
             target = rememberTabDragTarget(controller),
-            enabled =
-                tier == LayoutTier.Expanded && !cutsPages && !tabPicker.isShown && !barHidden && !covered &&
-                    mode == BarMode.Browsing,
+            enabled = stripInReach && !cutsPages,
+            menu = stripMenu,
+            opensMenu = stripInReach,
         )
     splitView.isStill = cutsPages || !splitRoom.fits || FetchTheme.motion.reducedMotion
-    splitView.isMaximized = split != null && (page.isFullScreen || pictureInPicture)
+    splitView.isMaximized = split != null && !windowHasFocus && (page.isFullScreen || pictureInPicture)
     when {
         split != null -> splitView.follow(splitRoom.clamp(split.ratio))
 
@@ -735,6 +823,57 @@ fun BrowserScreen(
 
         else -> splitView.release()
     }
+    // The window that a preview's page opened comes up once the preview has grown over the page under it, not before.
+    val peekLingers = peek != null && openPeek == null
+    val overFloating =
+        if (finding && windowHasFocus) barHeight + FetchTheme.spacing.pillMargin * 2 else FetchTheme.spacing.pillMargin
+    val roomForBar = barHeight + FetchTheme.spacing.pillMargin * 2
+    val floatingHasRoom = pictureInPicture || hasRoomToFloat(window, roomForBar)
+    LaunchedEffect(controller, floatingHasRoom, pictureInPicture) {
+        if (!pictureInPicture) controller.onRoomToFloat(floatingHasRoom)
+    }
+    // Each set has its own, so that neither ever shows over the other.
+    val floatingTabWindow =
+        key(tabs.isPrivate) {
+            rememberFloatingTabWindow(
+                floating = tabs.floating,
+                split = split,
+                window = window,
+                barRoom = roomForBar,
+                overKeyboard = overFloating,
+                aside =
+                    (pictureInPicture && !windowHasFocus) || stagePage.isFullScreen || covered || switcherShows ||
+                        tabPicker.isShown || switcherPull.isHeld || editing || (finding && !windowHasFocus) ||
+                        (peek != null && !(peekLingers && windowHasFocus)) ||
+                        (sheetOpen && tier == LayoutTier.Expanded),
+                ducks =
+                    rememberDucksForKeyboard(
+                        window.isUpright && !windowHasFocus && !imeFromBar && !editing && !finding,
+                    ),
+                hasRoom = floatingHasRoom,
+                maximized = windowHasFocus && (page.isFullScreen || pictureInPicture),
+                showsRow = tier == LayoutTier.Expanded || window.isUpright || !windowHasFocus || !imeVisible,
+                onPark = { parked ->
+                    // It was for the page that goes.
+                    if (parked && windowHasFocus) releaseKeyboard()
+                    if (parked) controller.parkFloating() else controller.showFloating()
+                },
+            )
+        }
+    floatingWindow = floatingTabWindow
+    // One window beside the page is open at a time.
+    LaunchedEffect(tabs.floatingOut?.tabId) { if (tabs.floatingOut != null) devConsole.park() }
+    LaunchedEffect(devConsole.isOpen, devConsole.isParked) {
+        if (devConsole.isOpen && !devConsole.isParked) controller.parkFloating()
+    }
+    // A page that takes the whole screen by itself is the one to look at.
+    LaunchedEffect(stagePage.isFullScreen) {
+        if (stagePage.isFullScreen) {
+            controller.tabs.value.stageTabId
+                ?.let(controller::selectTab)
+        }
+    }
+    LaunchedEffect(floatingPage.isFullScreen) { if (floatingPage.isFullScreen) controller.showFloating() }
     val pairedTab = tabs.pairedTab.takeIf { split != null }
     val beside =
         pairedTab?.let { tab ->
@@ -757,10 +896,10 @@ fun BrowserScreen(
         rememberPageStack(
             PageContent(
                 tabId = tabs.stageTabId,
-                session = session,
+                session = stageSession,
                 isPrivate = tabs.isPrivate,
                 showsNewTabPage = showNewTabPage,
-                opening = openingUrl != null,
+                opening = stageOpeningUrl != null,
             ),
             cut = cutsPages,
             arriving = newTab.bringsIn(tabs.stageTabId),
@@ -773,9 +912,23 @@ fun BrowserScreen(
                     (tabPicker.isPicking || tabPicker.choice != null) &&
                         (splitRoom.axis == SplitAxis.Across || !renderBackend.supportsBackdropBlur)
                 },
+            floating =
+                floatingTab?.let { tab ->
+                    FloatingContent(
+                        content =
+                            PageContent(
+                                tabId = tab.id,
+                                session = floatingSession,
+                                isPrivate = tab.isPrivate,
+                                showsNewTabPage = tab.isBlank && floatingPage.isBlank,
+                                opening = floatingOpeningUrl != null,
+                            ),
+                        isOut = tabs.floatingOut != null,
+                    )
+                },
+            floatingInSight = floatingTabWindow.showsPage,
+            landsFrom = { floatingTabWindow.poseIn(splitView.area) },
         )
-    // The window that a preview's page opened comes up once the preview has grown over the page under it, not before.
-    val peekLingers = peek != null && openPeek == null
     SideEffect { if (peekLingers) pageStack.isCovered = true }
     LaunchedEffect(split, pageStack) { if (split != null) tabDrag.onSplitShown() }
     // The panes are cards on Fetch's own background, below the status bar; so is a page making room.
@@ -840,20 +993,14 @@ fun BrowserScreen(
             atPageTop -> pageColors?.veryTop
             else -> pageColors?.background
         }
-    // Parked, the dev console has its own glass there, which is the theme's.
-    val isConsoleBehindBar by remember(devConsole) {
-        derivedStateOf { devConsole.window?.isUnderStatusBar == true }
+    // Parked, the dev console and a floating tab have their own glass there, which is the theme's.
+    val isShelfBehindBar by remember(devConsole, floatingTabWindow) {
+        derivedStateOf { devConsole.window?.isUnderStatusBar == true || floatingTabWindow.edge.isUnderStatusBar }
     }
-    val consoleSight =
-        animateFloatAsState(
-            if (devConsole.window?.presence?.targetState == true) 1f else 0f,
-            FetchTheme.motion.quick(),
-            label = "consoleSight",
-        )
     SystemBarIcons(
         overStatusBar =
             when {
-                isConsoleBehindBar || covered || switcherShows -> null
+                isShelfBehindBar || covered || switcherShows -> null
                 else -> peekTopColor ?: topColor.takeIf { pageBehindBars }
             },
         // A sheet takes the page's place there, but for one at the side, which leaves most of it.
@@ -879,6 +1026,8 @@ fun BrowserScreen(
 
             else -> null
         }
+    val parkWithBack = { floatingTabWindow.edge.parkFrom(floatingTabWindow.back) }
+    val parksWithBack = tabBack == null && windowHasFocus && floatingTabWindow.isInFront
 
     // Back (spec: Gestures): the chrome's own layers, then back in the tab, then out of Fetch.
     // Each layer has its own preview, so a gesture only ever does what it showed. The link menu, the
@@ -944,6 +1093,10 @@ fun BrowserScreen(
 
             devConsole.isInFront -> {
                 devConsole.backStep()
+            }
+
+            parksWithBack -> {
+                BackStep(floatingTabWindow.back, parkWithBack)
             }
 
             else -> {
@@ -1035,6 +1188,7 @@ fun BrowserScreen(
     val chrome =
         PageChrome(
             label = label,
+            url = openingUrl ?: page.address,
             security = page.security,
             isLoading = page.isLoading,
             progress = page.progress,
@@ -1054,9 +1208,21 @@ fun BrowserScreen(
             host = (addressLabel(tab.url, searchTemplate) as? AddressLabel.Host)?.host.orEmpty(),
             url = tab.url,
             inSplit = split?.contains(tab.id) == true,
+            isFloating = tab.id == tabs.floating?.tabId,
+            isOnStage = tab.id == tabs.stageTabId,
             group = stripGroups[tab.groupId],
+            isPinned = tab.isPinned,
+            asIcon = tab.isPinned && browserSettings.pinnedTabsAsIcons,
         )
     val stripTabs = tabs.tabs.map(::stripItem)
+
+    fun pinInStrip(
+        id: String,
+        pin: Boolean,
+    ) {
+        haptics.confirm()
+        if (pin) controller.pinTabs(listOf(id)) else controller.unpinTabs(listOf(id))
+    }
     // A preview's new tab is seen to join the others once the bar is there: until then it has them as they were.
     var newcomer by remember { mutableStateOf<String?>(null) }
     val barTabs =
@@ -1065,12 +1231,10 @@ fun BrowserScreen(
             val joining = tabs.tabs.filter { it.id == tab.id || it.parentId == tab.id }.mapTo(mutableSetOf()) { it.id }
             stripTabs.filter { it.id !in joining }.map { if (it.id == tab.parentId) it.copy(isActive = true) else it }
         } ?: stripTabs
-    val activeIndex = tabs.tabs.indexOfFirst { it.id == tabs.activeTabId }
 
     fun neighbor(delta: Int): PageNeighbor? {
-        if (activeIndex < 0) return null
-        val tab = tabs.tabs.getOrNull(activeIndex + delta) ?: return null
-        val item = stripTabs[activeIndex + delta]
+        val tab = tabs.adjacentTab(delta) ?: return null
+        val item = stripItem(tab)
         return PageNeighbor(
             tabId = tab.id,
             isPrivate = tab.isPrivate,
@@ -1091,10 +1255,10 @@ fun BrowserScreen(
         )
 
     fun neighborChrome(delta: Int): PageChrome? {
-        if (activeIndex < 0) return null
-        val tab = tabs.tabs.getOrNull(activeIndex + delta) ?: return null
+        val tab = tabs.adjacentTab(delta) ?: return null
         return PageChrome(
             label = addressLabel(tab.url, searchTemplate),
+            url = tab.url,
             // Only what the engine says of a page it has open: an address alone proves nothing.
             security = controller.pageOf(tab.id)?.security ?: PageSecurity.None,
         )
@@ -1118,7 +1282,7 @@ fun BrowserScreen(
         // Fetch's own new tab page can always be blurred; a page only through a TextureView.
         // The live blur setting turns it off everywhere, for the plain tint.
         LocalFetchGlassBlurEnabled provides
-            (browserSettings.preferLiveBlur && (renderBackend.supportsBackdropBlur || page.isBlank)),
+            (browserSettings.preferLiveBlur && (renderBackend.supportsBackdropBlur || stagePage.isBlank)),
     ) {
         val glass = FetchTheme.glass
         val colors = FetchTheme.colors
@@ -1174,14 +1338,17 @@ fun BrowserScreen(
                             entrance = newTab.takeIf { isActive || it.bringsIn(content.tabId) },
                             barHeight = barRoom.value.coerceAtLeast(0.dp),
                             isUnderBar =
-                                splitRoom.axis == SplitAxis.Across ||
-                                    content.tabId?.let { split?.slotOf(it) } != SplitSlot.First,
+                                content.tabId != tabs.floating?.tabId &&
+                                    (
+                                        splitRoom.axis == SplitAxis.Across ||
+                                            content.tabId?.let { split?.slotOf(it) } != SplitSlot.First
+                                    ),
                         )
                     },
                     modifier =
                         Modifier.fillMaxSize().then(
                             if (mode == BarMode.Collapsed && !collapsePolicy.leavesHandle) {
-                                Modifier.recallsBar(session, collapsePolicy.topZone, collapse::expand)
+                                Modifier.recallsBar(stageSession, collapsePolicy.topZone, collapse::expand)
                             } else {
                                 Modifier
                             },
@@ -1192,6 +1359,13 @@ fun BrowserScreen(
                     back = pageCue,
                     pull = switcherPull,
                     isFinding = finding,
+                    window = floatingTabWindow,
+                    windowHasFocus = windowHasFocus,
+                    // Dialogs have a window of their own, which has the keys whatever has the focus in this one.
+                    takesKeys =
+                        !editing && !finding && !menuOpen && !selectionMenuOpen && !switcherShows && !sheetOpen &&
+                            !covered && !devConsole.hasFocus && linkMenu == null && peek == null,
+                    focusReleases = focusReleases,
                 )
             }
             // It slides with its page. The page a swipe brings in has its own, which fades in over
@@ -1208,13 +1382,21 @@ fun BrowserScreen(
                         pageColor = pageColors?.veryTop,
                         backgroundColor = pageColors?.background,
                         covered = { statusBarCovered.floatValue },
-                        // The parked console's glass has an edge there, and goes by fading where it does not go up.
-                        feather = { 1f - consoleSight.value * (devConsole.window?.shelf ?: 0f) },
+                        // A parked window's glass has an edge there, and goes by fading where it does not go up.
+                        feather = {
+                            1f - maxOf(devConsole.window?.shelfInSight ?: 0f, floatingTabWindow.edge.shelfInSight)
+                        },
                     )
                 }
             }
             // Held, over everything; landing, under the bar and the page's blurred end, as its page will be.
             TabDragLayer(tabDrag, splitView, tabs.isPrivate, pictures)
+            StripTabMenu(
+                state = stripMenu,
+                onPin = ::pinInStrip,
+                onClose = { id -> controller.closeTab(id) },
+                isThere = { id -> tabs.find(id) != null },
+            )
             BarEdge(
                 visible =
                     barEdgeVisible(
@@ -1242,23 +1424,36 @@ fun BrowserScreen(
                     val liesDown = splitRoom.axis == SplitAxis.Down
                     val x = if (pane == null || liesDown) 0f else pane.center.x - area.width / 2
                     val y = if (pane == null || !liesDown) 0f else pane.top - area.insetTop
-                    // Out from under the dev console or its handle, as from under the top of the screen, which it keeps clear of itself.
+                    // Out from under a window at the top or its handle, as from under the top of the screen, which it keeps clear of itself.
+                    val open = maxOf(devConsole.coversFromTop, floatingTabWindow.coversFromTop)
                     val covered =
-                        if (devConsole.window?.isParkedAtTop == true) {
-                            PARK_HANDLE_DEPTH.toPx()
-                        } else {
-                            devConsole.coversFromTop - safeArea.getTop(this)
+                        when {
+                            open > 0f -> open - safeArea.getTop(this)
+                            devConsole.window?.isParkedAtTop == true -> PARK_HANDLE_DEPTH.toPx()
+                            floatingTabWindow.edge.isParkedAtTop -> PARK_HANDLE_DEPTH.toPx()
+                            else -> 0f
                         }
                     IntOffset(x.roundToInt(), maxOf(y, covered, 0f).roundToInt())
                 },
             )
             HistorySwipeCue(historySwipes, Modifier.fillMaxSize())
             SplitDropZone(tabDrag, splitView, tabs.isPrivate)
+            // Over the page, above the pill, the banner and Back / Forward step aside for the
+            // chrome's other layers.
+            val chromeClear =
+                (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
+                    !barHidden && !menuOpen && !sheetOpen && !covered &&
+                    linkMenu == null && peek == null
+            val chromeAtRest = chromeClear && !switcherShows
+            val dividerIsClear by remember(floatingTabWindow, splitView, density) {
+                derivedStateOf { floatingTabWindow.isClearOf(splitView, density) }
+            }
             SplitDivider(
                 view = splitView,
                 visible =
                     split != null && !splitView.isMaximized && !splitView.isRaised && !switcherOpen && !covered &&
-                        !sheetOpen && !devConsole.isInFront && !tabPicker.isShown && !tabDrag.isLanding,
+                        !sheetOpen && !devConsole.isInFront && dividerIsClear && !tabPicker.isShown &&
+                        !tabDrag.isLanding,
                 focused = focusedPane ?: SplitSlot.First,
                 actions =
                     SplitActions(
@@ -1270,12 +1465,67 @@ fun BrowserScreen(
                                     ?.at(side),
                             )
                         },
+                        onFloat = ::floatPage,
                     ),
             )
+            val sheetSide by remember(browserSettings.expandedBarStyle, browserSettings.urlPillSide, screenWidth) {
+                derivedStateOf {
+                    with(browserSettings) {
+                        sideWindowSide(expandedBarStyle, urlPillSide, barAnchor.menuButton, screenWidth)
+                    }
+                }
+            }
+            val sheetParkedAt =
+                sheetSide.edge.takeIf {
+                    sheetParked && librarySheet != null &&
+                        tier == LayoutTier.Expanded
+                }
+            val handles = parkedHandles(floatingTabWindow.edge, devConsole.window, sheetParkedAt)
+            // Two at an edge are enough, and a library window is the cheapest to open again.
+            LaunchedEffect(handles.isCrowded) { if (handles.isCrowded) librarySheet = null }
+            key(tabs.isPrivate) {
+                FloatingTabHost(
+                    window = floatingTabWindow,
+                    face =
+                        floatingTab?.let {
+                            FloatingTabFace(
+                                tab = stripItem(it),
+                                isPrivate = it.isPrivate,
+                                hasFocus = windowHasFocus,
+                            )
+                        },
+                    actions =
+                        FloatingTabActions(
+                            onFocus = controller::showFloating,
+                            onClose = { floatingTab?.let { controller.closeTab(it.id) } },
+                            onExpand = controller::fillWithFloating,
+                            onSplit =
+                                {
+                                    floatingTab?.let { controller.openInSplit(it.id, floatingTabWindow.slot) }
+                                    Unit
+                                }.takeIf { splitRoom.fits },
+                            onFlip = controller::flipFloating,
+                            onPutBack = controller::unfloat,
+                        ),
+                    sizing = floatingSizing(tier),
+                    barRoom = roomForBar,
+                    overKeyboard = overFloating,
+                    tooltips = tooltips,
+                    // At the top it is out of the way of all that comes up at the bottom.
+                    handleShown =
+                        !devConsole.isInFrontAt(floatingTabWindow.edge.edge) &&
+                            (chromeAtRest || !floatingTabWindow.edge.edge.isSide),
+                    handleShift = handles.floating,
+                    beside = devConsole.window,
+                )
+            }
             if (editing && !showNewTabPage) {
                 // A tap outside the bar ends editing.
                 DismissScrim(onDismiss = ::stopEditing, modifier = Modifier.testTag(EDITING_SCRIM_TAG))
             }
+
+            fun focusedLayer() = if (windowHasFocus) pageStack.floating else pageStack.current
+
             // Under the bar, which makes way for it and comes back over the page it leaves as a tab.
             PeekWindow(
                 peek = peek.takeUnless { pictureInPicture },
@@ -1309,11 +1559,11 @@ fun BrowserScreen(
                 handover =
                     PeekHandover(
                         isDrawn = { kept ->
-                            pageStack.current?.let { it.content.session === kept.session && it.isReady } ==
+                            focusedLayer()?.let { it.content.session === kept.session && it.isReady } ==
                                 true
                         },
                         isShown = { kept ->
-                            pageStack.current?.let {
+                            focusedLayer()?.let {
                                 kept.ledTo(it.content.session) &&
                                     it.isRevealed
                             } ==
@@ -1329,9 +1579,13 @@ fun BrowserScreen(
                         onBehindStatusBar = { peekTopColor = it },
                         onLanded = { newcomer = null },
                         pane = {
-                            pageStack.current?.side?.takeUnless { splitView.isMaximized }?.let {
-                                val area = splitView.area
-                                area.bounds(PanePose.pane(it, splitView.ratio)) to area.corner
+                            val area = splitView.area
+                            if (windowHasFocus) {
+                                floatingTabWindow.edge.rest to area.corner
+                            } else {
+                                pageStack.current?.side?.takeUnless { splitView.isMaximized }?.let {
+                                    area.bounds(PanePose.pane(it, splitView.ratio)) to area.corner
+                                }
                             }
                         },
                     ),
@@ -1389,7 +1643,7 @@ fun BrowserScreen(
                     controller = controller,
                     hooks =
                         ActionHooks(
-                            onBack = tabBack,
+                            onBack = tabBack ?: parkWithBack.takeIf { parksWithBack },
                             onTabs = ::openSwitcher,
                             onNewTab = { openNewTab(it) },
                             onReopenTab = {
@@ -1405,6 +1659,10 @@ fun BrowserScreen(
                             onOpenDownloads = ::openDownloads.takeIf { downloads != null },
                             onOpenSettings = onOpenSettings,
                             onSplitView = ::toggleSplitView.takeIf { splitRoom.fits && tabs.activeTab != null },
+                            onFloatingWindow =
+                                ::toggleFloatingWindow.takeIf {
+                                    tabs.floating != null || tabs.stageTabId?.let(tabs::canFloat) == true
+                                },
                             onAddToHomeScreen =
                                 rememberAddToHomeScreen(
                                     title = page.title.ifBlank { chrome.tabTitle }.ifBlank { displayUrl(page.url) },
@@ -1412,7 +1670,8 @@ fun BrowserScreen(
                                     favicons = controller.favicons,
                                 ),
                         ),
-                    inSplit = split != null,
+                    inSplit = split != null && !windowHasFocus,
+                    isFloatingOut = tabs.floatingOut != null,
                     isPrivate = tabs.isPrivate,
                 )
             val editAddress = { startEditing(if (page.isBlank) openingUrl.orEmpty() else page.address) }
@@ -1475,10 +1734,10 @@ fun BrowserScreen(
                         GestureHooks(
                             onBack = tabBack?.let(::swiping),
                             onForward = swiping(controller::goForward).takeIf { page.canGoForward },
-                            onPreviousTab = swiping { controller.selectAdjacentTab(-1) }.takeIf { activeIndex > 0 },
+                            onPreviousTab =
+                                swiping { controller.selectAdjacentTab(-1) }.takeIf { tabs.adjacentTab(-1) != null },
                             onNextTab =
-                                swiping { controller.selectAdjacentTab(1) }
-                                    .takeIf { activeIndex in 0 until tabs.tabs.lastIndex },
+                                swiping { controller.selectAdjacentTab(1) }.takeIf { tabs.adjacentTab(1) != null },
                             onTabs = ::openSwitcher,
                             onNewTab = { openNewTab(it) },
                             onEditAddress = editAddress,
@@ -1503,13 +1762,6 @@ fun BrowserScreen(
                             upFollower = pullToTabs,
                         ),
                 )
-            // Over the page, above the pill, the banner and Back / Forward step aside for the
-            // chrome's other layers.
-            val chromeClear =
-                (mode == BarMode.Browsing || mode == BarMode.Collapsed) &&
-                    !barHidden && !menuOpen && !sheetOpen && !covered &&
-                    linkMenu == null && peek == null
-            val chromeAtRest = chromeClear && !switcherShows
             val navigationShown =
                 // Those stepping aside float too, for so short a while that the page leaves no room for them.
                 NAVIGATION.any { it !in buttonsForMenu } &&
@@ -1552,11 +1804,17 @@ fun BrowserScreen(
                             },
                             onCloseTab = { id -> controller.closeTab(id) },
                             onExitSplit = { controller.exitSplit() },
+                            onFloatTab =
+                                { id: String, side: ScreenSide ->
+                                    controller.floatTab(id, side)
+                                    Unit
+                                }.takeIf { tabs.hasRoomToFloat },
                             onToggleGroup = { id ->
                                 haptics.tabSwitch()
                                 controller.toggleGroup(id)
                             },
                             onEditGroup = { id -> editedGroup = id },
+                            onPinTab = ::pinInStrip,
                             onMenu = {
                                 switcherOpen = false
                                 menuOpen = true
@@ -1569,7 +1827,7 @@ fun BrowserScreen(
                             onFindNext = { session?.findNext() },
                             onFindPrevious = { session?.findPrevious() },
                             onFindClose = ::stopFinding,
-                            onBack = { tabBack?.invoke() },
+                            onBack = { if (parksWithBack) parkWithBack() else tabBack?.invoke() },
                             onForward = controller::goForward,
                         ),
                     modifier = Modifier.align(Alignment.BottomCenter),
@@ -1589,9 +1847,14 @@ fun BrowserScreen(
                     navigation =
                         NavigationChrome(
                             shown = navigationShown,
-                            canGoBack = tabBack != null,
+                            canGoBack = tabBack != null || parksWithBack,
                             canGoForward = page.canGoForward,
                             behindSwitcher = switcherShows,
+                            // Also while it is aside: it is back with what else is over the page.
+                            clearOf =
+                                tabs.floating?.side?.takeIf {
+                                    floatingTabWindow.edge.edge.isSide && !floatingTabWindow.edge.park.parked
+                                },
                         ),
                     form = barForm,
                     pinned = pinned,
@@ -1675,6 +1938,9 @@ fun BrowserScreen(
                             onGroup = { ids, name, color -> controller.groupTabs(ids, name, color) },
                             onAddToGroup = { ids, id -> controller.addToGroup(ids, id) },
                             onRemoveFromGroup = { ids -> controller.removeFromGroup(ids) },
+                            onPin = { ids, pin ->
+                                if (pin) controller.pinTabs(ids) else controller.unpinTabs(ids, asLast = true)
+                            },
                             onToggleGroup = { id -> controller.toggleGroup(id) },
                             onEditGroup = { id -> editedGroup = id },
                             onSplit =
@@ -1684,6 +1950,11 @@ fun BrowserScreen(
                                 }.takeIf { splitRoom.fits },
                             onPick = { id -> controller.openInSplit(id, SplitSlot.Second) },
                             onPickNewTab = ::openNewTabBeside,
+                            onFloat =
+                                { id: String ->
+                                    controller.floatTab(id, sideToFloatAt())
+                                    Unit
+                                }.takeIf { tabs.hasRoomToFloat },
                             onBookmark = { ids ->
                                 val pages = ids.mapNotNull(tabs::find).map { it.url to it.title }
                                 write {
@@ -1730,19 +2001,11 @@ fun BrowserScreen(
                     },
                 )
             }
-            val windowWidth = LocalWindowInfo.current.containerSize.width
-            val sheetSide by remember(browserSettings.expandedBarStyle, browserSettings.urlPillSide, windowWidth) {
-                derivedStateOf {
-                    with(browserSettings) {
-                        sideWindowSide(expandedBarStyle, urlPillSide, barAnchor.menuButton, windowWidth)
-                    }
-                }
-            }
             DevConsoleHost(
                 state = devConsole,
                 page =
                     DevConsolePage(
-                        host = pageLabel.pageName().takeUnless { showNewTabPage },
+                        host = pageLabel.pageName().takeUnless { isOnNewTabPage },
                         isPrivate = tabs.isPrivate,
                         onReload = { controller.reload() },
                         isLoading = page.isLoading,
@@ -1754,7 +2017,9 @@ fun BrowserScreen(
                     pictureInPicture || page.isFullScreen || covered || switcherShows || switcherPull.isHeld ||
                         editing || finding || peek != null || (sheetOpen && tier == LayoutTier.Expanded),
                 handleShown = chromeAtRest,
-                parkedSide = sheetSide.takeIf { sheetParked && librarySheet != null && tier == LayoutTier.Expanded },
+                handleWaits = devConsole.window?.edge?.let(floatingTabWindow::isInFrontAt) == true,
+                handleShift = handles.console,
+                beside = floatingTabWindow.edge,
             )
             LibrarySheetHost(
                 sheet = librarySheet,
@@ -1793,7 +2058,9 @@ fun BrowserScreen(
                     if (parked) releaseKeyboard()
                     sheetParked = parked
                 },
-                handleShown = chromeAtRest && !devConsole.isInFrontAt(sheetSide.edge),
+                handleShown =
+                    chromeAtRest && !devConsole.isInFrontAt(sheetSide.edge) &&
+                        !floatingTabWindow.isInFrontAt(sheetSide.edge),
             )
             // The strip shows the new tab; the pill only counts it.
             val openHeld = { url: String, pageUrl: String? ->
@@ -1803,7 +2070,10 @@ fun BrowserScreen(
                     Toast.makeText(context, R.string.link_opened, Toast.LENGTH_SHORT).show()
                 }
             }
-            ImageHandoverHost(images, shownTabIds = setOfNotNull(tabs.stageTabId, tabs.pairedTab?.id))
+            ImageHandoverHost(
+                images,
+                shownTabIds = setOfNotNull(tabs.stageTabId, tabs.pairedTab?.id, tabs.floatingOut?.tabId),
+            )
             LinkMenu(
                 request = linkMenu.takeUnless { covered || pictureInPicture },
                 actions =
@@ -1856,7 +2126,7 @@ fun BrowserScreen(
                             closing,
                             tools =
                                 listOfNotNull(
-                                    devConsoleMenuItem(devConsole, closing, hasPage = !showNewTabPage)
+                                    devConsoleMenuItem(devConsole, closing, hasPage = !isOnNewTabPage)
                                         .takeIf { browserSettings.isDevConsoleOn },
                                 ),
                         ),
@@ -1918,6 +2188,24 @@ fun BrowserScreen(
             }
         }
     }
+}
+
+/** The address of a page that [tab] has on the way and its [session] has not reported yet (a link from another app). */
+@Composable
+private fun rememberOpeningUrl(
+    tab: TabModel?,
+    session: EngineSession?,
+    page: EngineSessionState,
+): String? {
+    val onItsWay = tab?.takeIf { page.isBlank && session != null && !it.isBlank }?.url
+    var failed by remember(tab?.id, onItsWay) { mutableStateOf(false) }
+    LaunchedEffect(tab?.id, onItsWay) {
+        if (onItsWay == null) return@LaunchedEffect
+        // One that never starts (an address the engine cannot read) leaves the new tab page.
+        delay(OPENING_TIMEOUT_MS)
+        failed = true
+    }
+    return onItsWay.takeUnless { failed }
 }
 
 /** What the strip's tab drag acts on. */

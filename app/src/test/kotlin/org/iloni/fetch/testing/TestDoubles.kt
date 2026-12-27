@@ -96,6 +96,10 @@ class FakeSettingsRepository(
         current.update { it.copy(expandOnlyOnTap = enabled) }
     }
 
+    override suspend fun setPinnedTabsAsIcons(enabled: Boolean) {
+        current.update { it.copy(pinnedTabsAsIcons = enabled) }
+    }
+
     override suspend fun setDarkPages(enabled: Boolean) {
         current.update { it.copy(darkPages = enabled) }
     }

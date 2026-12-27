@@ -2,16 +2,16 @@
 
 `:core:data`, built by `DataModule`. Each table is behind a repository interface; nothing outside sees entities or DAOs.
 
-Behavior: `docs/spec.md`, "Data stays local". Decisions: ADR 0003 (the bar's buttons) and 0007 (tab groups).
+Behavior: `docs/spec.md`, "Data stays local". Decisions: ADR 0003 (the bar's buttons), 0007 (tab groups) and 0009 (pinned tabs).
 
 ## Room
 
-`FetchDatabase` is at version 6. `FetchMigrations.kt` has its migrations, and `core/data/schemas` its exported schemas. It holds:
+`FetchDatabase` is at version 7. `FetchMigrations.kt` has its migrations, and `core/data/schemas` its exported schemas. It holds:
 
 - pinned shortcuts, history and downloads;
 - bookmarks and their nested folders;
 - site overrides: layout, dark pages, camera and microphone;
-- saved tabs and their groups.
+- saved tabs, whether each is pinned, and their groups.
 
 ## Bookmarks
 
@@ -28,7 +28,7 @@ Behavior: `docs/spec.md`, "Data stays local". Decisions: ADR 0003 (the bar's but
 | Setting | Type |
 | --- | --- |
 | Scroll collapse | `CollapseStrategy`, `expandOnlyOnTap` |
-| The bar | `UrlPillSide`, `CompactBarStyle`, `ExpandedBarStyle`, each `BarForm`'s `BarButtons`, the fixed `BarPosition` |
+| The bar | `UrlPillSide`, `CompactBarStyle`, `ExpandedBarStyle`, each `BarForm`'s `BarButtons`, `pinnedTabsAsIcons`, the fixed `BarPosition` |
 | Gestures | `BarGestures` |
 | Search | the `SearchEngines` catalog |
 | Appearance | `ThemeMode`, pure black, dark web pages, live blur and site tint |

@@ -2,13 +2,13 @@
 
 [The index](README.md) says how paths are shortened.
 
-Behavior: `docs/spec.md`, "Reopening a closed tab", "Tab switcher" and "New tab page". Decisions: ADR 0001 (suspending, windows that close themselves),
-0002 (the switcher's motion) and 0007 (tab groups).
+Behavior: `docs/spec.md`, "Reopening a closed tab", "Tab switcher", "Pinned tabs" and "New tab page". Decisions: ADR 0001 (suspending, windows that close themselves),
+0002 (the switcher's motion), 0007 (tab groups) and 0009 (pinned tabs).
 
 ## The controller
 
 `BrowserController` (`browser/`, held by `AppContainer`) owns the tabs. `BrowserTabsState` has ordered regular and private sets, each with its active tab, its groups
-and at most one `SplitPair`, and the mode showing. The controller:
+at most one `SplitPair` and one `FloatingTab` ([floating-tabs.md](floating-tabs.md)), and the mode showing. The controller:
 
 - opens, selects (including the adjacent tab), closes and switches between tabs, and opens each tab's `EngineSession` lazily:
   restored tabs only when shown;
@@ -41,6 +41,11 @@ that was suspended or restored goes back in its own history.
 `TabModel.groupId` names a tab's `TabGroup`. The pure transitions in `TabGroups.kt` keep a group's tabs side by side and no group empty. Regular groups are saved with
 the tabs; private ones are in memory only.
 
+## Pinned tabs
+
+`TabModel.isPinned`, changed by `pinTabs` and `unpinTabs` over the pure transitions in `PinnedTabs.kt`, which keep them first in their set and out of groups. Those of
+`TabGroups.kt` keep to the same, as do `tidied` for tabs from disk and `positionAfterChildrenOf` for a link's tab. `closedByCloseAll` says which tabs Close all closes.
+
 ## Saving and pictures
 
 - Regular tabs (order, active tab, engine state) go to `SavedTabRepository` and are restored at launch.
@@ -64,7 +69,7 @@ the tabs; private ones are in memory only.
   hidden, all background tabs are suspended but the three shown last; in the background or low on memory, all of them.
 - Suspending takes an `EngineSession.snapshot`, closes the session and reopens it from that state when the tab is next shown. Regular tabs' state is
   also saved to Room, private tabs' stays in memory.
-- Skipped, and checked again after the snapshot: the active tab, and tabs loading, with media (paused too), capturing or waiting on
+- Skipped, and checked again after the snapshot: the tabs on screen, a floating one in its window too, and tabs loading, with media (paused too), capturing or waiting on
   a prompt or permission. One private session always stays open, since Gecko drops private cookies with the last.
 
 ## The tab switcher
@@ -78,8 +83,10 @@ In `ui/tabs`:
 - `TabGrid` is laid out by the pure `switcherPlan` rather than a Compose grid. A group (`switcherEntries`; a collapsed one keeps its tabs on screen) is one tinted
   `TabGroupCard`, always the grid's whole width.
 - `TabSelection` (an `ItemSelection`, `ui/`, shared with Downloads) is hoisted in `BrowserScreen`. Holding a card or header, or Select, starts it, and a drag on from the hold extends it. The dock's glass widens into its bar
-  (`DockMorph`, holding `BulkBar`: Select all, Group, Bookmark, Split view for exactly two, Close). `inOrder` has the tabs as they were chosen.
-- `TabGroupDialogs.kt` has the group's name and color, the group picker and the confirmation before several private tabs close.
+  (`DockMorph`, holding `BulkBar`: Select all, Group, Pin or Unpin, Bookmark, Split for exactly two, Close). `inOrder` has the tabs as they were chosen.
+- `TabGroupDialogs.kt` has the group's name and color, the group picker and the confirmation before several private tabs close. `ClosePinnedTabsDialog` asks
+  before a selection with pinned tabs does.
+- **Pinned tabs** are first among the tabs and last in the grid (`inGridOrder`), so one unpinned there goes to the end of the others (`unpinTabs` with `asLast`). A selection dragged over the grid follows the grid's order.
 - **Undo** lasts a few seconds for closed regular tabs, which stay open but hidden until it is over. A card goes as the button is
   tapped or the swipe let go. The undo bar and the room the cards make for it move on one progress (`UndoRoom`), which stops while the
   switcher leaves. A long list makes room only at its end, and with reduced motion the bar fades in place.

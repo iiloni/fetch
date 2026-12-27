@@ -25,7 +25,7 @@ the user's buttons).
   middle of the row), finding or collapsed.
 - The tab count stands on a rounded square (`FetchShapes.pillBadge`), filled in private mode. The mini-pill's press is clipped to
   its shape.
-- `PageChrome` has what the bar says of the page: `EngineSessionState.address` as its label, with no lock while that is still loading, and the page's own
+- `PageChrome` has what the bar says of the page: `EngineSessionState.address` as its label, with no icon (`PageGlyph`) while that is still loading, and the page's own
   name for everything else.
 - Editing and Find in page go in a `FieldWithKeyboard` (`ui/FieldKeyboard.kt`), which gives the field the focus and the keyboard. A tap in the
   field while no keyboard shows first takes back the last request, as Android can drop one and still count it as made.
@@ -47,9 +47,10 @@ the user's buttons).
 - `TabStrip` holds chips with the site's icon or, without one, its host's monogram. The active one is in the accent or private
   accent, on one backing that slides between tabs on the bar spring, lifted with a shadow while it moves.
 - `StripLayout` shares the width: chips go down to a minimum and then the strip scrolls, keeping the active tab in view.
-  Group labels are of their own width.
+  Group labels are of their own width, and so are pinned tabs shown as icons (`TabStripItem.asIcon`, `iconChipWidth`).
 - `StripMove` (`StripMotion.kt`) is the one spring on which chips make room for one another. The active backing and the groups' tints
-  follow it too.
+  follow it too. A tab that is pinned or unpinned closes up where it stood and grows where it goes (`movedTabs`).
+- A floating tab's chip has a badge (`isFloating`), and brings its window out. While the window has the focus the stage's chip stays in sight in a folded group (`isOnStage`).
 - A chip is one surface. Its circular close control is laid over its end while chips are wide enough, and always on the
   active one. In split view both chips have an "Exit split view" control in its place. Every chip has a "Close" accessibility
   action.
@@ -58,6 +59,7 @@ the user's buttons).
   (`GroupTints`). A tap folds the group; holding the label opens its name and color.
 - A swipe up anywhere on the strip opens the switcher and is claimed before its list can scroll. A sideways drag
   scrolls it. Lifting a chip out is in [split-view.md](split-view.md).
+- `StripTabMenu` is the menu of a chip that was held and let go in place, to pin its tab or close it. `TabDrag` opens it.
 
 ## Gestures
 
@@ -125,6 +127,7 @@ the highlights. The engine's side is `PageFinder`.
 
 - `NavigationPill`, from `NavigationChrome`, floats in either tier while the pill browses a loaded page: above the Compact pill's start, lifted
   with it by a swipe up, or at the Expanded screen edge away from the URL pill. It flies in from and out past that side.
+  A floating tab's window at a side has it at the other one (`NavigationChrome.clearOf`).
 - Back takes system Back's steps in the tab. The ad blocker banner moves up above the pill, and the toolbar height the
   engine is told counts it. It steps aside with the bar's pill and for the menu, sheets and switcher.
 - `ReopenPill`, from `ReopenChrome`, stands beside it for a few seconds with the tab the user closed last, or in its place where there is
@@ -132,8 +135,9 @@ the highlights. The engine's side is `PageFinder`.
 
 ## The parked preview
 
-- `ParkedPill`, from `ParkedChrome`, is across from `NavigationPill`, and `ReopenPill` leaves it room. `ParkedPlace` says whether
-  it is the icon alone. `BrowserBar` places it over the full bar, or beside the mini-pill (`ParkedPlace.beside`), which leaves it `miniPillRoom`.
+- `ParkedPill`, from `ParkedChrome`, is across from `NavigationPill`, or beside it with `clearOf`, and `ReopenPill` leaves it room. `ParkedPlace` says whether
+  it is the icon alone. `BrowserBar` places it over the full bar, or beside the mini-pill (`ParkedPlace.beside`), on the inner side of one that is at a side. That leaves it room
+  (`miniPillMaxWidth`), and it goes there in one curve (`FetchMotion.land`) that stays clear of the shrinking bar, and is held above its round end if that is ever late.
 - It is composed for as long as there is a parked preview, shown or not, so that `PeekDock.bounds` always says where the window has to go.
 - `ParkedChrome.hold` and `moreActions` are for what else it may do one day.
 - The toolbar height the engine is told leaves it out: the page under it would be laid out anew each time a preview is parked.
