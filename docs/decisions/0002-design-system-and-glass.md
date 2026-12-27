@@ -272,11 +272,14 @@ actions) goes above what does not, and a menu too tall for the window starts at 
 Its look comes from Throw's navigation drawer, by way of versions that did not hold up: all of it straight on the glass between
 lines, where everything weighed the same, and every action on a tile of its own, where it did again, only heavier. What makes
 the drawer clear is that each kind of thing has one form of its own. So here the page's icons have words (`menuActions`), switches share a
-ground (`MenuBlock.Switches`, on the group colors' slate, as the drawer's account and workspace do), the two settings stand on the glass (`Icons`),
+ground (`MenuBlock.Switches`, a `glassGroup` as the dev console's rows are, after the drawer's account and workspace), the two settings stand on the glass (`Icons`),
 only the places are washed in color (`Tiles`), and the tab actions are icons alone (`menuTabActions`), which people know from the
-bar and the switcher; holding one names it (`HoldTooltip`). The two lines part the rows of icons, which never scroll, from the rest. Muted text or the accent on that ground would fall
-under 4.5:1 over some pages, so a switch's state is in the text color, and its icon on the accent says that it is on. The
-menu of the selected text stays a plain list (`MenuLayout.List`). **Revisit trigger:** a sixth icon in either row, or a
+bar and the switcher; holding one names it (`HoldTooltip`). The two lines part the rows of icons, which never scroll, from the rest. The switches' ground was
+first a 14% wash of the group colors' slate, on which muted text and the accent fell under 4.5:1 over some pages. On the thinner one they
+hold it (`FetchColorsTest`), so a switch's state is muted, as a second line is elsewhere, and its icon on the accent says that it is on.
+A tap anywhere in the menu fades one wash (`glassPress`) in over the item's own shape, as in the drawer, with no ripple: 6% of ink, under
+which text on the glass or in the group stays above 7:1 and muted text, for as long as the finger is down, at 3.9:1 or more. The menu provides it
+as `LocalIndication`, so what is added to it has it too. The menu of the selected text stays a plain list (`MenuLayout.List`). **Revisit trigger:** a sixth icon in either row, or a
 fourth place; then let the user hide or reorder entries rather than add a level.
 
 **A sheet leaves the way it is swiped.** The sheets float clear of every edge, so up is as good a way
