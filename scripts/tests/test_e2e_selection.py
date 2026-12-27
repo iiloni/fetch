@@ -46,22 +46,25 @@ class ShardTest(unittest.TestCase):
     def test_without_a_shard_the_order_stays(self):
         self.assertEqual(self.script.share(["b", "a"], 2, None), [(1, "b"), (1, "a"), (2, "b"), (2, "a")])
 
-    def test_a_run_has_as_few_runners_as_have_no_more_each_than_in_the_full_set(self):
-        for runs, tests, expected in (
-            (51, 51, 4),
-            (1, 51, 1),
-            (13, 51, 1),
-            (14, 51, 2),
-            (39, 51, 3),
-            (40, 51, 4),
-            (1000, 51, 4),
-            (1, 1, 1),
-            # Sources in which no test was found leave it to the build's own list.
-            (0, 0, 4),
-        ):
-            with self.subTest(runs=runs, tests=tests):
-                self.assertEqual(self.script.runners_for(runs, tests), expected)
+    def test_a_targeted_run_has_a_runner_for_every_12_tests(self):
+        for chosen, expected in ((1, 1), (12, 1), (13, 2), (24, 2), (25, 3), (36, 3), (37, 4), (156, 4)):
+            with self.subTest(chosen=chosen):
+                self.assertEqual(self.script.runners_for(chosen, 1, 157), expected)
+
+    def test_the_full_set_has_every_runner(self):
         self.assertEqual(self.script.RUNNERS, 4)
+        # Also with so few tests that 12 each would need fewer, and with sources in which no test was found,
+        # which leave it to the build's own list.
+        for tests in (157, 20, 0):
+            for repeat in (1, 3):
+                with self.subTest(tests=tests, repeat=repeat):
+                    self.assertEqual(self.script.runners_for(tests, repeat, tests), 4)
+
+    def test_repeats_have_as_few_runners_as_have_no_more_each_than_in_the_full_set(self):
+        # A quarter of 157 is 40.
+        for chosen, repeat, expected in ((1, 20, 1), (20, 2, 1), (13, 3, 1), (1, 41, 2), (21, 2, 2), (40, 3, 3), (1, 121, 4), (50, 20, 4)):
+            with self.subTest(chosen=chosen, repeat=repeat):
+                self.assertEqual(self.script.runners_for(chosen, repeat, 157), expected)
 
     def test_a_filter_has_one_name_or_several(self):
         tests = ["A#one", "A#two", "B#one", "C#three"]

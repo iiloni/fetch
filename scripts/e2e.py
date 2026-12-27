@@ -91,6 +91,8 @@ ROOM_FOR_A_TEST_MB = 3 * 1024
 
 # How many runners GitHub splits the full set over (e2e.yml).
 RUNNERS = 4
+# How many tests each of them has at most in a run of some tests, up to that many runners.
+TESTS_PER_RUNNER = 12
 
 # The lock beside those of the shared queue that the run whose turn it is with the emulator holds, for
 # builds to leave its emulator the memory (build-memory.py). The companion repos only use numbered ones.
@@ -740,14 +742,18 @@ def matching_in_sources(names: list[str]) -> list[str]:
     return matching(tests, names, "The sources have") if tests else []
 
 
-def runners_for(runs: int, tests: int) -> int:
-    """How many of GitHub's runners share [runs], of the [tests] there are.
+def runners_for(chosen: int, repeat: int, tests: int) -> int:
+    """How many of GitHub's runners share [repeat] rounds of the [chosen] ones of all [tests].
 
-    Each spends minutes on its setup, so there are only as many as keep each from having more to run
-    than in the full set.
+    Each spends minutes on its setup, so a few tests stay on one. Repeats are less urgent and would soon
+    take every runner, which other repositories need too: they get only as many as keep each from having
+    more to run than in the full set.
     """
-    each = math.ceil(tests / RUNNERS)
-    return min(RUNNERS, math.ceil(runs / each)) if each else RUNNERS
+    if not tests:
+        return RUNNERS
+    is_targeted = repeat == 1 and chosen < tests
+    each = TESTS_PER_RUNNER if is_targeted else math.ceil(tests / RUNNERS)
+    return min(RUNNERS, math.ceil(chosen * repeat / each))
 
 
 def plan(options: argparse.Namespace):
@@ -756,9 +762,9 @@ def plan(options: argparse.Namespace):
         # Its steps depend on each other, so they are never split.
         print("shards=[1]")
         return
-    runs = len(matching_in_sources(options.filter)) * options.repeat
-    count = runners_for(runs, len(matching_in_sources([])))
-    print(f"{runs} to run, on {count} of {RUNNERS} runners.", file=sys.stderr)
+    chosen = len(matching_in_sources(options.filter))
+    count = runners_for(chosen, options.repeat, len(matching_in_sources([])))
+    print(f"{chosen * options.repeat} to run, on {count} of {RUNNERS} runners.", file=sys.stderr)
     print(f"shards={list(range(1, count + 1))}")
 
 
