@@ -3,6 +3,7 @@ package org.iloni.fetch.ui.peek
 import android.graphics.Bitmap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,15 +66,19 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -115,8 +120,10 @@ import org.iloni.fetch.ui.bar.PillIconButton
 import org.iloni.fetch.ui.bar.lentWhile
 import org.iloni.fetch.ui.bar.recordingInto
 import org.iloni.fetch.ui.bar.webHost
+import org.iloni.fetch.ui.browser.MenuItem
 import org.iloni.fetch.ui.browser.collectState
 import org.iloni.fetch.ui.browser.collectSurfacePainted
+import org.iloni.fetch.ui.browser.isOnWeb
 import org.iloni.fetch.ui.browser.rememberKeyboardHeight
 import org.iloni.fetch.ui.browser.rememberPageCover
 import org.iloni.fetch.ui.consumeTaps
@@ -142,6 +149,9 @@ internal class PeekActions(
     val expansion: PreviewExpansion = PreviewExpansion.NewTab,
     /** Whether there is room for it in a split view with the page. */
     val canSplit: Boolean = false,
+    /** Offers the page it shows to other apps, over the preview. */
+    val onShare: (title: String, url: String) -> Unit = { _, _ -> },
+    val onCopy: (url: String) -> Unit = {},
 )
 
 /**
@@ -188,8 +198,9 @@ internal class PeekHandover(
 
 /**
  * A link's page in a window that floats over the page it is in (spec: Link peek), with its controls outside
- * it: close, park, the site, which is also what it is dragged by, split view and expand. It grows out of the
- * link, and the page under it dims. The page is live: it scrolls, and its links open in the window.
+ * it: close, park, the site, which is also what it is dragged by and has a [menu][PeekMenu], share where there is
+ * room for it, split view and expand. It grows out of the link, and the page under it dims. The page is live: it
+ * scrolls, and its links open in the window.
  *
  * Close, a tap outside, [Back][back] or a drag on the controls to a side takes the window back
  * into its link, leaving nothing in the tabs or history. Park, a drag on the controls up or down, or a pull on a page
@@ -494,12 +505,11 @@ private fun PeekContent(
     ) {
         val size = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         val screenSize = DpSize(maxWidth, maxHeight)
-        val buttonRows = if (actions.canSplit) 2 else 1
         val controls =
-            density.floatingWindowPlan(screenSize, clearArea(size, WindowInsets.ime.getBottom(density)), buttonRows)
+            density.floatingWindowPlan(screenSize, clearArea(size, WindowInsets.ime.getBottom(density)), BUTTON_ROWS)
         // The page is laid out once as the keyboard comes and once as it goes, while the controls ride on it.
-        val room = density.floatingWindowPlan(screenSize, clearArea(size, rememberKeyboardHeight().value), buttonRows)
-        val without = density.floatingWindowPlan(screenSize, clearArea(size, 0), buttonRows)
+        val room = density.floatingWindowPlan(screenSize, clearArea(size, rememberKeyboardHeight().value), BUTTON_ROWS)
+        val without = density.floatingWindowPlan(screenSize, clearArea(size, 0), BUTTON_ROWS)
         val plan = controls.copy(window = room.window)
         SideEffect {
             window.motion = motion
@@ -557,6 +567,34 @@ private fun PeekContent(
                 Modifier.fetchGlassSource(FetchTheme.glass),
             )
         }
+        var menuOpen by remember { mutableStateOf(false) }
+        val takesMenu = isOpen && !window.isFilling
+        LaunchedEffect(takesMenu) { if (!takesMenu) menuOpen = false }
+        // Of the page that is there, as in the browser's own menu, whatever is on its way.
+        val share = { latestActions.onShare(page.title, page.url) }
+        val siteItems =
+            listOf(
+                MenuItem(
+                    label = stringResource(R.string.link_copy),
+                    icon = FetchIcons.Copy,
+                    onClick = {
+                        menuOpen = false
+                        latestActions.onCopy(page.url)
+                    },
+                    enabled = page.isOnWeb,
+                    tag = PEEK_MENU_COPY_TAG,
+                ),
+                MenuItem(
+                    label = stringResource(R.string.link_share),
+                    icon = FetchIcons.Share,
+                    onClick = {
+                        menuOpen = false
+                        share()
+                    },
+                    enabled = page.isOnWeb,
+                    tag = PEEK_MENU_SHARE_TAG,
+                ),
+            )
         PeekControls(
             peek = peek,
             page = page,
@@ -569,6 +607,9 @@ private fun PeekContent(
             expansion = actions.expansion,
             onKeep = ::keep,
             canSplit = actions.canSplit,
+            onShare = share.takeIf { plan.controlsBeside || plan.controls.width >= with(density) { ROOMY_ROW.toPx() } },
+            siteItems = siteItems,
+            onOpenMenu = { menuOpen = true },
             modifier =
                 Modifier
                     .placedAt(plan.controls)
@@ -581,6 +622,13 @@ private fun PeekContent(
                     }.fetchGlassFade { window.pose.controlsAlpha },
         )
         if (window.isFilling) PeekBar(morph)
+        PeekMenu(
+            open = menuOpen && takesMenu,
+            url = page.url.takeUnless { page.isBlank } ?: peek.url,
+            items = siteItems,
+            anchor = { morph.siteBounds.translate(-morph.origin) },
+            onDismiss = { menuOpen = false },
+        )
     }
 }
 
@@ -685,6 +733,11 @@ private fun PeekControls(
     expansion: PreviewExpansion,
     onKeep: (PeekPlace) -> Unit,
     canSplit: Boolean,
+    /** Null where the site would be left with too little room beside a button for it: its menu has it then. */
+    onShare: (() -> Unit)?,
+    /** What the site's menu has, which assistive technology is offered without opening it. */
+    siteItems: List<MenuItem>,
+    onOpenMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val spacing = FetchTheme.spacing
@@ -706,6 +759,20 @@ private fun PeekControls(
             tag = PEEK_PARK_TAG,
         )
     }
+
+    val share: (@Composable () -> Unit)? =
+        onShare?.let {
+            {
+                PeekButton(
+                    icon = FetchIcons.Share,
+                    label = stringResource(R.string.link_share),
+                    onClick = it,
+                    enabled = isOpen && page.isOnWeb,
+                    tooltips = tooltips,
+                    tag = PEEK_SHARE_TAG,
+                )
+            }
+        }
 
     fun keepTapped(place: PeekPlace) {
         haptics.confirm()
@@ -745,7 +812,7 @@ private fun PeekControls(
     val quiet = if (isOpen) Modifier else Modifier.clearAndSetSemantics {}
     // Those before the site and those after it, for as many as fit a phone's width with something of the site left.
     val leading = listOf(close, park)
-    val trailing = listOfNotNull(split.takeIf { canSplit }, promote)
+    val trailing = listOfNotNull(share, split.takeIf { canSplit }, promote)
     if (beside) {
         Column(
             modifier.then(quiet),
@@ -756,6 +823,9 @@ private fun PeekControls(
                 peek,
                 page,
                 morph,
+                isOpen,
+                siteItems,
+                onOpenMenu,
                 Modifier.fillMaxWidth().weight(1f, fill = false).drawWithContent {
                     if (size.height.roundToInt() >= spacing.touchTarget.roundToPx()) drawContent()
                 },
@@ -769,14 +839,14 @@ private fun PeekControls(
     } else {
         Row(modifier.then(quiet), horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
             leading.forEach { it() }
-            PeekSite(peek, page, morph, Modifier.weight(1f))
+            PeekSite(peek, page, morph, isOpen, siteItems, onOpenMenu, Modifier.weight(1f))
             trailing.forEach { it() }
         }
     }
 }
 
-/** The buttons in the column beside the window: one row, or two of two for four. */
-private fun <T> List<T>.inRows(): List<List<T>> = chunked(if (size > MAX_IN_ROW) 2 else MAX_IN_ROW)
+/** The buttons in the column beside the window: up to six, the first of the [BUTTON_ROWS] with the odd one. */
+private fun <T> List<T>.inRows(): List<List<T>> = chunked((size + BUTTON_ROWS - 1) / BUTTON_ROWS)
 
 private val PreviewExpansion.place: PeekPlace
     get() =
@@ -800,25 +870,47 @@ private val PreviewExpansion.doneRes: Int
             PreviewExpansion.CurrentTab -> R.string.peek_current_tab_done
         }
 
-/** Where the preview is, read from the address alone, and whether the connection is private. */
+/** Where the preview is, read from the address alone, and whether the connection is private. A tap opens its menu. */
 @Composable
 private fun PeekSite(
     peek: LinkPeek,
     page: EngineSessionState,
     morph: PeekBarMorph,
+    isOpen: Boolean,
+    items: List<MenuItem>,
+    onOpenMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val face = rememberGraphicsLayer()
     val unseen = rememberGraphicsLayer()
     SideEffect { morph.siteFace = face }
     val spacing = FetchTheme.spacing
+    val least = with(LocalDensity.current) { spacing.touchTarget.roundToPx() }
+    // The keyboard can leave it no room, and then it does not show.
+    var isWhole by remember { mutableStateOf(true) }
     Box(
         modifier
             .height(spacing.touchTarget)
+            .onSizeChanged { isWhole = it.height >= least }
             .lentWhile(unseen) { morph.hasSite }
             .onGloballyPositioned { morph.siteBounds = it.boundsInRoot() }
             .fetchGlassThick(FetchTheme.glass, FetchTheme.shapes.pill)
-            .padding(horizontal = spacing.lg),
+            .clip(FetchTheme.shapes.pill)
+            .clickable(
+                enabled = isOpen && isWhole,
+                onClickLabel = stringResource(R.string.link_menu),
+                role = Role.Button,
+                onClick = onOpenMenu,
+            ).semantics {
+                customActions =
+                    items.filter { it.enabled }.map { item ->
+                        CustomAccessibilityAction(item.label) {
+                            item.onClick()
+                            true
+                        }
+                    }
+            }.testTag(PEEK_SITE_TAG)
+            .padding(horizontal = spacing.md),
         contentAlignment = Alignment.Center,
     ) {
         SiteLabel(
@@ -855,7 +947,7 @@ private fun SiteLabel(
             )
         }
         Row(
-            Modifier.onGloballyPositioned { onPlace(it.boundsInRoot()) },
+            Modifier.weight(1f, fill = false).onGloballyPositioned { onPlace(it.boundsInRoot()) },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm * scale),
         ) {
@@ -880,6 +972,13 @@ private fun SiteLabel(
                 modifier = Modifier.testTag(PEEK_HOST_TAG),
             )
         }
+        // Says that there is more to it than the name: the menu comes up out of it.
+        Icon(
+            FetchIcons.ChevronUp,
+            contentDescription = null,
+            tint = colors.contentMuted,
+            modifier = Modifier.size(CHEVRON_SIZE),
+        )
     }
 }
 
@@ -1136,8 +1235,12 @@ private val PROGRESS_HEIGHT = 2.dp
 private const val MIN_PROGRESS = 8
 private const val MIN_ORIGIN_PX = 16f
 
-/** How many buttons there is room for side by side in the column beside the window. */
-private const val MAX_IN_ROW = 3
+/** How many rows the buttons take in the column beside the window, which has room for three side by side. */
+private const val BUTTON_ROWS = 2
+
+/** A row of controls from here on has room for a button to share with: six buttons and 128 dp for the site. */
+private val ROOMY_ROW = 440.dp
+private val CHEVRON_SIZE = 14.dp
 
 /** A page this much wider than the window has much the same layout in both. */
 private const val NEAR_WIDTH = 1.15f
@@ -1155,6 +1258,8 @@ const val PEEK_CLOSE_TAG = "peek_close"
 const val PEEK_PARK_TAG = "peek_park"
 const val PEEK_PROMOTE_TAG = "peek_promote"
 const val PEEK_SPLIT_TAG = "peek_split"
+const val PEEK_SITE_TAG = "peek_site"
+const val PEEK_SHARE_TAG = "peek_share"
 const val PEEK_PROGRESS_TAG = "peek_progress"
 
 /** The page as it grows to a tab's size. */

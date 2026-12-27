@@ -29,6 +29,9 @@ images also say what GeckoView cannot tell.
 
 - `PeekWindow` (`ui/peek`) is a live page in a window that floats over the dimmed page and under the bar, which steps aside. Its
   controls are outside it.
+- `PeekMenu` (`ui/peek`) is what a tap on the site opens. It is laid out in the preview's own window, as one of its own would take the keyboard from the
+  page, and its glass has no live blur, which would be of the page under the preview. `PeekControls` has a button for Share too from a row of
+  `ROOMY_ROW` on, and always in the column.
 - `ui/window` has what is not the preview's own. `floatingWindowPlan` lays window and controls out. `FloatingWindow` moves it: out of the
   link's place (`LinkPeek.origin`), under a finger or a Back gesture, back into the link, or on to `fill` the page's. `drawFloating` draws content laid
   out once at rest.
