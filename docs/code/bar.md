@@ -141,8 +141,9 @@ the highlights. The engine's side is `PageFinder`.
 
 - `OverflowMenu` opens just above the bar's pill with its end over the menu button, which `BarAnchor` follows in either tier and on
   either side. As a `FetchPopover` it grows out of that button and shrinks back into it, keeping its rows but taking no more taps on its way out.
+- All that is tapped in it shows `glassPress` (`ui/GlassGroup.kt`), which the menu provides as `LocalIndication`.
 - `menuActions` are the captioned icons at the top. `menuGroups` (`PageActions.kt`) are the `MenuGroup`s that `MenuLayout.Grid` lays out:
-  - `MenuBlock.Switches`: Desktop site and Dark page, with their `BrowserAction.state` only where there is more to say than that they are off.
+  - `MenuBlock.Switches`, in one `glassGroup`: Desktop site and Dark page, with their `BrowserAction.state` only where there is more to say than that they are off.
   - `MenuBlock.Icons`: Split view, Site settings and Settings, with the `tools` before the last: `devConsoleMenuItem` while the dev console is on.
   - `MenuBlock.Tiles`, in a `hue` each: Bookmarks, History and Downloads.
 - At its `foot` are the tab actions (`menuTabActions`), icons alone that name themselves in the screen's `HoldTooltip` while held.
