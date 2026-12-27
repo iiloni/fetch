@@ -1445,7 +1445,7 @@ fun BrowserScreen(
                                 tab = stripItem(it),
                                 isPrivate = it.isPrivate,
                                 hasFocus = windowHasFocus,
-                                isInsecure = floatingPage.security == PageSecurity.Insecure,
+                                isInsecure = floatingPage.security == PageSecurity.NotSecure,
                             )
                         },
                     actions =
