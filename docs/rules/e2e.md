@@ -60,6 +60,8 @@ it, and an offline one that names it fails at once. Run it for every update of t
   fails without the change.
 - The emulator has a hardware keyboard, so Android shows none on the screen. A test that needs a real one sets `show_ime_with_hard_keyboard`
   to 1 and back, as `KeyboardTest` does. It comes up a second or two after the tap.
+- Gboard may show itself whatever that setting says. A test that needs no keyboard at all switches to `:linkapps`' `PlainKeyboard`, as
+  `LostKeyboardTest` does.
 - uBlock Origin's download never ends in these tests (`FetchDriver.holdAdBlocker`): failing, as it would offline, it would put a banner over
   the page some seconds into a test. A test about that banner needs `FetchDriver(installsAdBlocker = true)`.
 - `--keep` leaves the emulator up for the next run (4 to 7 GB of memory); end with `./scripts/dev.sh e2e --stop`. Other worktrees' runs wait for it, and end

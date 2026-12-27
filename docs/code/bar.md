@@ -27,6 +27,8 @@ the user's buttons).
   its shape.
 - `PageChrome` has what the bar says of the page: `EngineSessionState.address` as its label, with no lock while that is still loading, and the page's own
   name for everything else.
+- Editing and Find in page go in a `FieldWithKeyboard` (`ui/FieldKeyboard.kt`), which gives the field the focus and the keyboard. A tap in the
+  field while no keyboard shows first takes back the last request, as Android can drop one and still count it as made.
 - `BarAnchor` tells everything else where the bar's parts are: the pill, `menuButton`, `moreButton`, and the `buttons` showing. While it is `carried`,
   a preview that is being kept draws the bar ([links.md](links.md)).
 
