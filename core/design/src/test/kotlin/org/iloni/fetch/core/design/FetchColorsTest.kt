@@ -142,6 +142,28 @@ class FetchColorsTest {
         }
     }
 
+    /** A form in such a group, as a stored entry is: the field being typed in, and what is selected. */
+    @Test
+    fun aFieldAndASelectedChipInAGroupKeepContentLegibleOverAnyPage() {
+        for (colors in schemes) {
+            for (tint in listOf(colors.glassThickTint, colors.glassFallbackTint)) {
+                for (page in worstCasePages + colors.background) {
+                    for (site in List(24) { Color.hsv(it * 15f, 1f, 1f) } + Color.White) {
+                        val glass = fetchSiteWash(site, colors).compositeOver(tint.compositeOver(page))
+                        val group = colors.glassGroup.compositeOver(glass)
+                        val field = colors.glassField.compositeOver(group)
+                        val where = "in a group over ${page.toHex()}, tinted by ${site.toHex()}"
+                        colors.assertPair(4.5f, colors.content, field, "content in a field $where")
+                        colors.assertPair(3f, colors.accent, field, "the cursor in a field $where")
+                        colors.assertPair(1.07f, group, field, "a field $where")
+                        val chip = colors.accentSubtle.compositeOver(group)
+                        colors.assertPair(4.5f, colors.content, chip, "content on a selected chip $where")
+                    }
+                }
+            }
+        }
+    }
+
     /** Most pages are light, and on those it is to be seen at a glance. */
     @Test
     fun aGroupOfRowsStandsOutMoreOnALightPage() {

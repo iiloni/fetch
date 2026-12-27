@@ -1,22 +1,24 @@
 {
   "manifest_version": 3,
   "name": "Fetch dev console",
-  "description": "Shows the user the console and network requests of the page they inspect, while the dev console is open.",
-  "version": "1.1",
+  "description": "Shows the user the console, network requests and storage of the page they inspect, while the dev console is open.",
+  "version": "1.2",
   "browser_specific_settings": {
     "gecko": {
       "id": "devconsole@fetch.iloni.org"
     }
   },
   "background": {
-    "scripts": ["describe.js", "network.js", "background.js"]
+    "scripts": ["describe.js", "network.js", "storage.js", "background.js"]
   },
   "granted_host_permissions": true,
   "host_permissions": ["*://*/*"],
   "optional_permissions": ["userScripts"],
   "permissions": [
+    "cookies",
     "geckoViewAddons",
     "nativeMessaging",
+    "publicSuffix",
     "scripting",
     "webRequest",
     "webRequestBlocking",

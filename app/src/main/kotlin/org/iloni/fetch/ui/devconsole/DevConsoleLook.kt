@@ -45,7 +45,10 @@ import org.iloni.fetch.ui.library.sinkOut
 
 // What the console's tabs are made of (ADR 0002, "The dev console's rows are one group").
 
-/** One of several to choose from, with how many it would show if there are any. Its room to be tapped is taller than what is drawn. */
+/**
+ * One of several to choose from, with how many it would show if there are any. Its room to be tapped is taller than what is drawn.
+ * While selected it [comesIntoView], also by scrolling whatever its row is in: not for a row further down a form, which would open there.
+ */
 @Composable
 internal fun DevConsoleChip(
     label: String,
@@ -53,11 +56,12 @@ internal fun DevConsoleChip(
     onSelect: () -> Unit,
     modifier: Modifier = Modifier,
     count: Int = 0,
+    comesIntoView: Boolean = true,
 ) {
     val colors = FetchTheme.colors
     val interactions = remember { MutableInteractionSource() }
     val intoView = remember { BringIntoViewRequester() }
-    LaunchedEffect(isSelected) { if (isSelected) intoView.bringIntoView() }
+    LaunchedEffect(isSelected) { if (isSelected && comesIntoView) intoView.bringIntoView() }
     val fill by animateColorAsState(
         targetValue = if (isSelected) colors.accentSubtle else colors.accentSubtle.copy(alpha = 0f),
         animationSpec = FetchTheme.motion.quick(),
