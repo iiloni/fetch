@@ -122,7 +122,14 @@ class SwitcherPlanTest {
         val ordered = tabs.inGridOrder()
         assertEquals("abcpqr", ordered.joinToString("") { it.id })
         val plan = switcherPlan(switcherEntries(ordered, emptyList(), shown = emptySet()), METRICS)
-        assertEquals("as large as the others", 1, plan.places.map { it.bounds.height }.distinct().size)
+        assertEquals(
+            "as large as the others",
+            1,
+            plan.places
+                .map { it.bounds.height }
+                .distinct()
+                .size,
+        )
         assertTrue("on rows of their own", plan.of("p").top > plan.of("c").bottom)
         assertEquals(listOf(0, plan.of("b").left, 0), listOf("p", "q", "r").map { plan.of(it).left })
         assertEquals("nothing is below them", plan.height, plan.of("r").bottom)
