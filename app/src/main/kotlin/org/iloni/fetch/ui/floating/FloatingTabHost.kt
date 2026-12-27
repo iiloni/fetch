@@ -20,6 +20,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -113,14 +116,17 @@ internal fun FloatingTabHost(
         handleShift = handleShift,
         beside = beside,
         overKeyboard = overKeyboard,
+        foot = FLOATING_ROW,
         pullLabel = stringResource(R.string.floating_bring_back),
         closeLabel = stringResource(R.string.floating_put_back),
         handle = { TabIcon(shown.tab.copy(isActive = false), shown.isPrivate) },
     ) {
-        Column(Modifier.fillMaxSize().windowOutline(shown)) {
+        Column(Modifier.fillMaxSize().windowOutline(shown, window.edge)) {
             // The page, which is under this, has its touches.
             Spacer(Modifier.weight(1f))
-            if (window.rowHeight > 0f) FloatingTabRow(window, shown, actions, tooltips)
+            if (window.rowHeight > 0f) {
+                FloatingTabRow(window, shown, actions, tooltips, Modifier.fillMaxWidth().height(FLOATING_ROW))
+            }
         }
     }
 }
@@ -135,77 +141,86 @@ private fun FloatingTabRow(
     face: FloatingTabFace,
     actions: FloatingTabActions,
     tooltips: HoldTooltipState,
+    modifier: Modifier = Modifier,
 ) {
     val edge = window.edge
     val isSide = edge.edge.isSide
     val haptics = FetchTheme.haptics
     val round = FetchTheme.shapes.radii.dockedSheet
     val shape = remember(round) { RoundedCornerShape(bottomStart = round, bottomEnd = round) }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(FLOATING_ROW)
-            .fetchGlassThick(FetchTheme.glass, shape, castsShadow = false)
-            // At the top all of it is what the window's foot is dragged by; at a side it pushes the window out.
-            .draggedBy(if (isSide) edge.park else edge.resizing)
-            .consumeTaps()
-            .padding(horizontal = FetchTheme.spacing.xs)
-            .testTag(FLOATING_ROW_TAG),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PillIconButton(
-            FetchIcons.Close,
-            stringResource(R.string.floating_close),
-            actions.onClose,
-            Modifier.testTag(FLOATING_CLOSE_TAG),
-            shape = CircleShape,
-            tooltips = tooltips,
-        )
-        PillIconButton(
-            FetchIcons.ChevronUp,
-            stringResource(R.string.floating_park),
-            {
-                haptics.pillSnap()
-                edge.park.onPark(true)
-            },
-            Modifier.rotate(if (isSide) QUARTER * edge.edge.outward else 0f).testTag(FLOATING_PARK_TAG),
-            shape = CircleShape,
-            tooltips = tooltips,
-        )
-        FloatingSite(edge, face, actions.onFocus, Modifier.weight(1f).fillMaxHeight())
-        if (isSide) {
+    val isShelf by remember(edge) { derivedStateOf { edge.morph > 0f } }
+    val outward by animateFloatAsState(edge.edge.outward, FetchTheme.motion.pane(), label = "parkArrow")
+    Box(modifier) {
+        // On its way to the status bar, the glass is the ParkShelf's and leaves the controls behind. Under the row, not on it:
+        // the finger that takes it there keeps what it has hold of.
+        if (!isShelf) {
+            Spacer(Modifier.fillMaxSize().fetchGlassThick(FetchTheme.glass, shape, castsShadow = false))
+        }
+        Row(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = (1f - edge.morph * CONTROLS_SOONER).coerceIn(0f, 1f) }
+                // At the top all of it is what the window's foot is dragged by; at a side it pushes the window out.
+                .draggedBy(if (isSide) edge.park else edge.resizing)
+                .consumeTaps()
+                .padding(horizontal = FetchTheme.spacing.xs)
+                .testTag(FLOATING_ROW_TAG),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             PillIconButton(
-                FetchIcons.Swap,
-                stringResource(R.string.floating_other_side),
-                actions.onFlip,
-                Modifier.testTag(FLOATING_FLIP_TAG),
+                FetchIcons.Close,
+                stringResource(R.string.floating_close),
+                actions.onClose,
+                Modifier.testTag(FLOATING_CLOSE_TAG),
+                shape = CircleShape,
+                tooltips = tooltips,
+            )
+            PillIconButton(
+                FetchIcons.ChevronUp,
+                stringResource(R.string.floating_park),
+                {
+                    haptics.pillSnap()
+                    edge.park.onPark(true)
+                },
+                Modifier.rotate(if (isSide) QUARTER * outward else 0f).testTag(FLOATING_PARK_TAG),
+                shape = CircleShape,
+                tooltips = tooltips,
+            )
+            FloatingSite(edge, face, actions.onFocus, Modifier.weight(1f).fillMaxHeight())
+            if (isSide) {
+                PillIconButton(
+                    FetchIcons.Swap,
+                    stringResource(R.string.floating_other_side),
+                    actions.onFlip,
+                    Modifier.testTag(FLOATING_FLIP_TAG),
+                    shape = CircleShape,
+                    tooltips = tooltips,
+                )
+            }
+            PillIconButton(
+                FetchIcons.SplitView,
+                stringResource(R.string.floating_split),
+                {
+                    haptics.confirm()
+                    actions.onSplit?.invoke()
+                },
+                Modifier.testTag(FLOATING_SPLIT_TAG),
+                enabled = actions.onSplit != null,
+                shape = CircleShape,
+                tooltips = tooltips,
+            )
+            PillIconButton(
+                FetchIcons.Expand,
+                stringResource(R.string.floating_expand),
+                {
+                    haptics.confirm()
+                    actions.onExpand()
+                },
+                Modifier.testTag(FLOATING_EXPAND_TAG),
                 shape = CircleShape,
                 tooltips = tooltips,
             )
         }
-        PillIconButton(
-            FetchIcons.SplitView,
-            stringResource(R.string.floating_split),
-            {
-                haptics.confirm()
-                actions.onSplit?.invoke()
-            },
-            Modifier.testTag(FLOATING_SPLIT_TAG),
-            enabled = actions.onSplit != null,
-            shape = CircleShape,
-            tooltips = tooltips,
-        )
-        PillIconButton(
-            FetchIcons.Expand,
-            stringResource(R.string.floating_expand),
-            {
-                haptics.confirm()
-                actions.onExpand()
-            },
-            Modifier.testTag(FLOATING_EXPAND_TAG),
-            shape = CircleShape,
-            tooltips = tooltips,
-        )
     }
 }
 
@@ -270,9 +285,12 @@ private fun FloatingSite(
     }
 }
 
-/** The edge around page and row, and over it the ring while the window has the focus. */
+/** The edge around page and row, and over it the ring while the window has the focus, for as long as it has that shape. */
 @Composable
-private fun Modifier.windowOutline(face: FloatingTabFace): Modifier {
+private fun Modifier.windowOutline(
+    face: FloatingTabFace,
+    edge: EdgeWindowState,
+): Modifier {
     val colors = FetchTheme.colors
     val round = FetchTheme.shapes.radii.dockedSheet
     val ringColor = if (face.isPrivate) colors.privateAccent else colors.accent
@@ -292,8 +310,9 @@ private fun Modifier.windowOutline(face: FloatingTabFace): Modifier {
             alpha = alpha,
             style = Stroke(width),
         )
-        outline(1.dp.toPx(), colors.border, 1f)
-        if (ring.value > 0f) outline(PANE_RING.toPx(), ringColor, ring.value.coerceIn(0f, 1f))
+        val whole = (1f - edge.morph * OUTLINE_SOONER).coerceIn(0f, 1f)
+        outline(1.dp.toPx(), colors.border, whole)
+        if (ring.value > 0f) outline(PANE_RING.toPx(), ringColor, ring.value.coerceIn(0f, 1f) * whole)
     }
 }
 
@@ -302,6 +321,10 @@ private val GRAB_DEPTH = 4.dp
 private const val GRAB_ALPHA = 0.5f
 private val MARK = 16.dp
 private const val QUARTER = 90f
+
+/** How much sooner than the row is the status bar's glass its controls, and the outline of the window, have faded. */
+private const val CONTROLS_SOONER = 2f
+private const val OUTLINE_SOONER = 4f
 
 /** What one step of assistive technology makes of its size, of the room there is. */
 private const val STEP = 0.15f

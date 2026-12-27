@@ -137,7 +137,8 @@ goes on to park it, and it comes back at the size from before. A fold only chang
 comes back by itself. Parked at the top, the status bar has the window's glass all across, and its handle
 hangs below that, one piece with it (`ParkShelf`). The handle first had the bar's own place, which cost the clock and icons, and put it where Android takes the first pull for its shade.
 Then its glass alone went on up under the bar, which left the icons half on the page's color and half on the glass. The strip came down as the window's top went up over the bar, the
-first few pixels of its way, which looked like a background that is suddenly there. It now fades in over the whole of that way, and the icons suit the theme from halfway on. Floating tabs brought the second such
+first few pixels of its way, which looked like a background that is suddenly there, and faded in over the whole of that way it still came from nowhere. Now it is the window's own foot, which
+widens and stays behind over the bar as the rest goes on, and the icons suit the theme once it covers half of the bar. Floating tabs brought the second such
 window, and [0008](0008-floating-tabs-and-edge-windows.md) decides who has the edge.
 
 **Desktop and mobile sites follow the tier.** Expanded requests desktop sites and Compact

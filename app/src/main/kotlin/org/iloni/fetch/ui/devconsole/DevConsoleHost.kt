@@ -97,6 +97,7 @@ import org.iloni.fetch.ui.window.ParkHandleIcon
 import org.iloni.fetch.ui.window.ScreenEdge
 import org.iloni.fetch.ui.window.isUpright
 import org.iloni.fetch.ui.window.keepsSidewaysDrags
+import org.iloni.fetch.ui.window.leavesFootToShelf
 import org.iloni.fetch.ui.window.offersParking
 import org.iloni.fetch.ui.window.parksWhenPushed
 import org.iloni.fetch.ui.window.rememberEdgeWindowState
@@ -274,6 +275,7 @@ private fun DevConsolePanel(
     Column(
         modifier
             .fillMaxSize()
+            .leavesFootToShelf(window)
             .fetchGlassThick(FetchTheme.glass, FetchTheme.shapes.dockedSheet)
             // From anywhere, whichever tab is showing: its lists leave the window what they have no use for.
             .parksWhenPushed(window.park)

@@ -95,7 +95,8 @@ internal fun FloatingShadow(
                     val away = window.away
                     translationX = away.x
                     translationY = away.y
-                    alpha = window.alpha
+                    // What becomes the status bar's glass has its own by then.
+                    alpha = window.alpha * (1f - window.edge.morph)
                 }
             }
         },
@@ -104,8 +105,8 @@ internal fun FloatingShadow(
     }
 }
 
-/** How far from its place the window is drawn, on its way in or out. */
-private val FloatingTabWindow.away: Offset get() = edge.park.offset + edge.slide
+/** How far from its place the window is drawn, on its way in or out, or over to the other side. */
+private val FloatingTabWindow.away: Offset get() = edge.park.offset + edge.slide + edge.crossing
 
 private val FloatingTabWindow.alpha: Float
     get() = ((if (edge.opensInPlace) 1f else edge.sight) * edge.park.alpha).coerceIn(0f, 1f)

@@ -37,7 +37,7 @@ pieces of glass over the status bar would show as a darker one. At a side there 
 cheapest to open again.
 
 **Windows park at edges, things in passing are pills above the bar.** That tells a parked tab or console from a parked preview by its place alone, and leaves the
-bottom edge as it was.
+bottom edge as it was. The pills make way for a window at a side, not it for them: its row is at the foot, where they float, so they share the side it leaves free.
 
 **The page is a layer of the page area, and its controls are glass over it.** Moving a page's view to another parent empties its surface, so a tab
 must keep one view from full screen to window to pane, and the window's page is one more layer of `PageStage`. That is what the glass blurs, so

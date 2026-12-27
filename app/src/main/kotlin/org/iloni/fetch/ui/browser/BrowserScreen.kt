@@ -1789,6 +1789,11 @@ fun BrowserScreen(
                             canGoBack = tabBack != null || parksWithBack,
                             canGoForward = page.canGoForward,
                             behindSwitcher = switcherShows,
+                            // Also while it is aside: it is back with what else is over the page.
+                            clearOf =
+                                tabs.floating?.side?.takeIf {
+                                    floatingTabWindow.edge.edge.isSide && !floatingTabWindow.edge.park.parked
+                                },
                         ),
                     form = barForm,
                     pinned = pinned,

@@ -126,6 +126,7 @@ the highlights. The engine's side is `PageFinder`.
 
 - `NavigationPill`, from `NavigationChrome`, floats in either tier while the pill browses a loaded page: above the Compact pill's start, lifted
   with it by a swipe up, or at the Expanded screen edge away from the URL pill. It flies in from and out past that side.
+  A floating tab's window at a side has it at the other one (`NavigationChrome.clearOf`).
 - Back takes system Back's steps in the tab. The ad blocker banner moves up above the pill, and the toolbar height the
   engine is told counts it. It steps aside with the bar's pill and for the menu, sheets and switcher.
 - `ReopenPill`, from `ReopenChrome`, stands beside it for a few seconds with the tab the user closed last, or in its place where there is
@@ -133,7 +134,7 @@ the highlights. The engine's side is `PageFinder`.
 
 ## The parked preview
 
-- `ParkedPill`, from `ParkedChrome`, is across from `NavigationPill`, and `ReopenPill` leaves it room. `ParkedPlace` says whether
+- `ParkedPill`, from `ParkedChrome`, is across from `NavigationPill`, or beside it with `clearOf`, and `ReopenPill` leaves it room. `ParkedPlace` says whether
   it is the icon alone. `BrowserBar` places it over the full bar, or beside the mini-pill (`ParkedPlace.beside`), which leaves it `miniPillRoom`.
 - It is composed for as long as there is a parked preview, shown or not, so that `PeekDock.bounds` always says where the window has to go.
 - `ParkedChrome.hold` and `moreActions` are for what else it may do one day.

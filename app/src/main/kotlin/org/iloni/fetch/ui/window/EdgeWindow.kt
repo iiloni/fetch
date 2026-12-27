@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.round
 import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassFade
+import org.iloni.fetch.core.design.fetchGlassThick
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -68,7 +69,8 @@ import kotlin.math.roundToInt
  * keyboard. At a side its inner edge resizes it; at the top its [content] has an [EdgeWindowGrip] at its foot.
  *
  * The handle keeps out of the way while not [handleShown], and [handleShift] along the edge from the middle, for another
- * that is there. At the top it hangs from the middle of the status bar, which has the window's glass meanwhile ([ParkShelf]);
+ * that is there. At the top the last [foot] of the window becomes the status bar's glass, from whose middle the handle hangs
+ * ([ParkShelf]): a window that is glass all over [leavesFootToShelf], and one with glass only there has none of its own then.
  * [beside] is the window whose handle may hang there too. Assistive technology has [pullLabel] and [closeLabel] for it.
  * The [content] leaves the composition with the window, so what is to outlast that is kept elsewhere.
  */
@@ -85,6 +87,7 @@ internal fun EdgeWindow(
     handleShift: Dp = 0.dp,
     beside: EdgeWindowState? = null,
     overKeyboard: Dp = FetchTheme.spacing.pillMargin,
+    foot: Dp = FetchTheme.shapes.radii.dockedSheet,
     pullLabel: String = stringResource(R.string.library_pull_out),
     closeLabel: String = stringResource(R.string.library_close),
     content: @Composable () -> Unit,
@@ -95,9 +98,9 @@ internal fun EdgeWindow(
     val screen = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current
     val statusBar = with(density) { edgeInset(ScreenEdge.Top).toPx() }
-    val isJoined by remember(state, statusBar, density) {
-        derivedStateOf { !state.edge.isSide && state.isShelfJoined(statusBar, density) }
-    }
+    state.statusBar = statusBar
+    state.foot = with(density) { foot.toPx() }
+    val isJoined by remember(state) { derivedStateOf { state.morph > 0f } }
     // One shelf for both of two handles there: a second glass over the same strip would show.
     val isOnOther by remember(state, beside) { derivedStateOf { state.isOnShelfOf(beside) } }
     val hasOther by remember(state, beside) { derivedStateOf { beside?.isOnShelfOf(state) == true } }
@@ -109,7 +112,6 @@ internal fun EdgeWindow(
             if (!edge.isSide && !isOnOther) {
                 ParkShelf(
                     state,
-                    statusBar,
                     shown = handleShown && !state.isAside,
                     beside = beside?.takeIf { hasOther },
                 )
@@ -163,7 +165,10 @@ internal fun EdgeWindow(
     }
 }
 
-/** What resizes the window of [state] from its inner edge, and past its least size parks it. */
+/**
+ * What resizes the window of [state] from its inner edge, and past its least size parks it. At a side it lies on the
+ * window's outline, so it has glass of its own to be seen on.
+ */
 @Composable
 internal fun EdgeWindowGrip(
     state: EdgeWindowState,
@@ -189,17 +194,35 @@ internal fun EdgeWindowGrip(
             }.testTag(WINDOW_GRIP_TAG),
         contentAlignment = Alignment.Center,
     ) {
-        val line = if (isSide) Modifier.size(LINE_DEPTH, LINE_LENGTH) else Modifier.size(LINE_LENGTH, LINE_DEPTH)
-        Box(line.background(FetchTheme.colors.contentMuted.copy(alpha = LINE_ALPHA), CircleShape))
+        val colors = FetchTheme.colors
+        if (isSide) {
+            Box(
+                Modifier
+                    // It is on the window's other side at once as that crosses the screen, and shows as it gets there.
+                    .fetchGlassFade { (1f - state.crossingLeft).coerceIn(0f, 1f) }
+                    .fetchGlassThick(FetchTheme.glass, CircleShape)
+                    .size(KNOB_BREADTH, KNOB_LENGTH)
+                    .testTag(WINDOW_KNOB_TAG),
+                contentAlignment = Alignment.Center,
+            ) { Box(Modifier.size(LINE_DEPTH, LINE_LENGTH).background(colors.content, CircleShape)) }
+        } else {
+            Box(
+                Modifier
+                    // Gone before the window's foot is the status bar's glass.
+                    .graphicsLayer { alpha = (1f - state.park.drawnOut / LINE_GONE).coerceIn(0f, 1f) }
+                    .size(LINE_LENGTH, LINE_DEPTH)
+                    .background(colors.contentMuted.copy(alpha = LINE_ALPHA), CircleShape),
+            )
+        }
     }
 }
 
-/** Has the window come in from its edge, and go there, as [EdgeWindowState.presence] has it. */
+/** Has the window come in from its edge, and go there, as [EdgeWindowState.presence] has it, and cross to the other side. */
 private fun Modifier.comesAndGoes(state: EdgeWindowState): Modifier =
     layout { measurable, constraints ->
         val placeable = measurable.measure(constraints)
         layout(placeable.width, placeable.height) {
-            placeable.placeWithLayer(state.slide.round()) { alpha = state.sight.coerceIn(0f, 1f) }
+            placeable.placeWithLayer((state.slide + state.crossing).round()) { alpha = state.sight.coerceIn(0f, 1f) }
         }
     }
 
@@ -344,6 +367,13 @@ private val LINE_LENGTH = 36.dp
 private val LINE_DEPTH = 4.dp
 private const val LINE_ALPHA = 0.5f
 
+/** The share of the window's way out by which the line at its foot has faded. */
+private const val LINE_GONE = 0.2f
+
+/** What the line lies on at a side. */
+private val KNOB_BREADTH = 16.dp
+private val KNOB_LENGTH = 52.dp
+
 /** What one step of assistive technology makes of its size, of the room there is. */
 private const val STEP = 0.15f
 
@@ -352,3 +382,4 @@ private val SLIDE_AWAY = 48.dp
 private val SLIDE_VELOCITY = 800.dp
 
 const val WINDOW_GRIP_TAG = "window_grip"
+const val WINDOW_KNOB_TAG = "window_knob"

@@ -24,6 +24,7 @@ It is drawn in two parts that meet at every frame, both by one `EdgeWindowState`
   (`PageStack.float`, `takeFromStage` and `land`). It is laid out for where the window rests and only drawn on the way there. `FloatingShadow` lies under it.
 - A window comes in from its edge, but a pane's page stays where it is as it becomes the window's (`EdgeWindowState.opensInPlace`): only the row fades in.
 - On its way from the window to the stage or a pane the layer is over the other one (`PageLayer.isLanding`), which still fills the screen at first.
+- To the other side the window crosses the screen (`EdgeWindowState.crossing`, which page, shadow and glass all go by). A fold moves it at once.
 - `FloatingTabHost` is the glass above `PageStage`: the row of controls, the ring and, parked, the handle. It has nothing where the page is, so touches go through.
 
 `BrowserScreen` keeps one window for each set, by a `key` of the mode, and says when it is `aside`, when it `ducks` and when it is `maximized`:
@@ -35,6 +36,8 @@ It is drawn in two parts that meet at every frame, both by one `EdgeWindowState`
 ## Beside others
 
 - `parkedHandles` (`FloatingRoom.kt`, pure) says where the handles of the floating tab, the dev console and a library window go at one edge, and when there is one too many.
+- On the way to the top the row's glass is the `ParkShelf`'s ([devconsole.md](devconsole.md)), and the row only has its controls, which fade.
+- `NavigationChrome.clearOf` has Back and Forward, and the parked preview's pill with them, on the side the window leaves free ([bar.md](bar.md)).
 - `ParkShelf` is drawn once for two at the top: a window's `beside` is the other one there.
 - `isClearOf` hides split view's handle where the window lies over it.
 - Whichever of the dev console and the floating tab comes out parks the other, in one effect of `BrowserScreen`.

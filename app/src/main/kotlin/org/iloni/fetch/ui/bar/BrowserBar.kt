@@ -184,6 +184,7 @@ data class FindChrome(
  * Back and Forward on their own pill above the bar: [shown] when the screen has
  * nothing else over the bar, and each enabled while there is somewhere to go that way.
  * The tab switcher is not such a thing: [behindSwitcher], the bar lends it the pill ([BarAnchor.lent]).
+ * A window at the side [clearOf], where the page goes on around it, has the pill at the other one meanwhile.
  */
 @Immutable
 data class NavigationChrome(
@@ -191,6 +192,7 @@ data class NavigationChrome(
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
     val behindSwitcher: Boolean = false,
+    val clearOf: ScreenSide? = null,
 )
 
 /** Callbacks from the bar; the screen decides what each does. */
@@ -645,7 +647,13 @@ fun BrowserBar(
         // Back and Forward: in Compact over the browsing pill's start, in Expanded at the screen
         // edge away from the URL pill, over the strip's far end. Each tier keeps its spot while
         // the pill collapses, and the pill flies out to that side instead of shrinking with it.
-        val navOnLeft = if (expanded) side == UrlPillSide.Right else LocalLayoutDirection.current == LayoutDirection.Ltr
+        val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+        val navOnLeft =
+            when (navigation.clearOf) {
+                ScreenSide.Left -> false
+                ScreenSide.Right -> true
+                null -> if (expanded) side == UrlPillSide.Right else isLtr
+            }
         val navSide by animateFractionAsState(if (navOnLeft) -1f else 1f, motion.bar, label = "navSide")
         val navLift by animateDpAsState(barHeight + spacing.pillMargin, motion.bar(), label = "navLift")
         val navSpan = morphAcrossTiers(if (expanded) maxWidth else compactWidth, tier, motion.bar())
@@ -708,7 +716,12 @@ fun BrowserBar(
         val besideParked =
             (if (navigation.shown) spacing.touchTarget * floatingBeside + spacing.pillMargin else 0.dp) +
                 if (reopen.tab != null) REOPEN_ROOM else 0.dp
-        val parkedRoom = navSpan - besideParked
+        // The window at a side has the place across from them, so the preview's pill comes over to theirs.
+        val joinsNav = navigation.clearOf != null
+        val parkedRoom = (if (joinsNav) navSpan / 2 else navSpan) - besideParked
+        val parkedInward by animateDpAsState(if (joinsNav) besideParked else 0.dp, motion.bar(), label = "parkedInward")
+        val parkedSide by
+            animateFractionAsState(if (navOnLeft != joinsNav) 1f else 0f, motion.bar, label = "parkedSide")
         val isBrowsing = mode == BarMode.Browsing || mode == BarMode.Collapsed
         ParkedPill(
             if (isBrowsing && !hidden) parked else parked.hidden(),
@@ -731,12 +744,11 @@ fun BrowserBar(
                         val mini = miniWidth.intValue
                         val miniLeft = (row - mini) * (1f + bias) / 2f + miniShift.toPx()
                         val atEnd = (row - navSpan.toPx()) / 2f
-                        val x =
-                            if (navOnLeft) {
-                                lerp(row - atEnd - pill.width, miniLeft + mini + spacing.sm.toPx(), parkedBeside.value)
-                            } else {
-                                lerp(atEnd, miniLeft - spacing.sm.toPx() - pill.width, parkedBeside.value)
-                            }
+                        val inward = atEnd + parkedInward.toPx()
+                        val gap = spacing.sm.toPx()
+                        val overBar = lerp(inward, row - inward - pill.width, parkedSide)
+                        val overMini = lerp(miniLeft - gap - pill.width, miniLeft + mini + gap, (1f - navSide) / 2)
+                        val x = lerp(overBar, overMini, parkedBeside.value)
                         pill.place(x.roundToInt(), 0)
                     }
                 },

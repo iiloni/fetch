@@ -425,7 +425,7 @@ bar with the icon and the name of its site, and stays there until it is brought 
 - **A tap brings it back** as it was: loaded, scrolled and filled in. It grows out of the pill, over whatever tab is on screen by then, and one
   that is caught on its way into the pill turns around there. **A swipe to a side on the pill closes it**. A screen reader is offered both as
   actions, and announces the pill once, as the preview is parked.
-- **Where it is**: across from Back and Forward on the same row, at the end of the bar on a phone and over the address unfolded, with split view
+- **Where it is**: across from Back and Forward on the same row (beside them while a floating tab's window is out at a side), at the end of the bar on a phone and over the address unfolded, with split view
   as without. An offer to reopen a tab stands between them, and the pill is only the icon where that leaves too little room for a name. The media
   controls are in the bar and take nothing from it **(default)**.
 - **Over a collapsed bar** it stays, as the icon alone, on the mini-pill's row and as high as that: right beside it, always with the same gap, on
@@ -836,10 +836,13 @@ One tab of a set can stand in a window over the page, live, and be put away at t
 - **Its controls are one row at its foot**, within the thumb's reach: close the tab, park, the site's icon and host, move to the other side (where it is at
   one), split view and fill the screen. Holding one shows its name. All it is moved and sized by is on that row, never on the page, whose gestures are its own.
   - At the top the row is dragged to make the window taller or shorter. Drawn well past the least, or flicked up, it parks.
-  - At a side the row pushed outward parks it, and its inner edge resizes it.
+  - At a side the row pushed outward parks it, and its inner edge resizes it, by a small grip that is seen over the ring.
+  - Moved to the other side, it crosses the screen to it.
   - While it is resized the page keeps its layout and is only cut off, or goes on in its own color, and is laid out once at the end.
   - **Split view** there puts it beside the page under it, on the side it stands or above. Over a split view it replaces the pane on that side.
-- **Parked** it leaves a handle at its edge with the site's icon, on the status bar's own strip on a phone, as the dev console's is. A tap or a pull brings it back with
+- **Back and Forward, floating, are on the side it leaves free** while it is out at a side, a parked preview's pill beside them, and go back to their places when it goes **(default)**.
+- **Parked** it leaves a handle at its edge with the site's icon, on the status bar's own strip on a phone, as the dev console's is. On its way there the row
+  itself turns into that strip and the handle: its buttons fade, and its glass reaches out to the sides and stays over the status bar. A tap or a pull brings it back with
   the focus. A swipe along the edge puts it back among the tabs, still open. The page behind the handle is a tab in the background: it plays on as those do,
   and is the last of them to be suspended.
 - **The focus** is with the page touched last, which has the ring of a focused pane. The address, Back, Reload, Find in page and the menu act on it, and
@@ -982,14 +985,14 @@ the next time.
   while it is either. On a new tab page there is nothing to open it for **(default)**.
 - **On a phone it is at the top**, 42% as high as the room there **(default)** and never lower than 320 dp where there is room for that, with the page below and the bar at the foot as ever. The grip at its foot makes it larger or smaller.
   **On a wide screen it is at the side**, where the library's windows open, as wide as those, and its inner edge resizes it. *Move to the
-  other side* takes it off the page behind it. A phone on its side has it at the side too **(default)**. It keeps a size for the top and one for the sides.
+  other side* takes it off the page behind it, across the screen. A phone on its side has it at the side too **(default)**. It keeps a size for the top and one for the sides.
 - **Nothing lies under it**: a tap or scroll beside it is the page's, and a tap there does not close it.
 - **Parking**: pushed out over its edge, from anywhere in it or by the grip at its smallest, or from its menu, it leaves a handle there with the number of errors, and moves as the
   library's windows do. At the top a list keeps its scrolling: a swipe up on one parks the window only if it starts with nothing further to scroll. Parked it goes on
   following the page. The handle pulls it out, and a swipe along the edge closes it. At a side it stands above a parked library window's.
 - **Parked at the top, the whole status bar has the console's own background**, with the clock and icons on it in the colors that suit it rather than the page, and the handle hangs from its middle,
-  one piece with it, over the top of the page. Nothing on the page moves. It comes down as the window goes up there, under the finger too, and goes as the window comes back or
-  makes way. Parked at a side, it leaves the status bar to the page.
+  one piece with it, over the top of the page. Nothing on the page moves. It is the window's foot, which stays behind there as the window goes on over the edge, under the finger too, and is
+  the window's again as that comes back. Parked at a side, it leaves the status bar to the page.
 - **Back** closes what is open in it, then parks it, and is the page's from then on.
 - **It makes way** and comes back by itself for typing an address, Find in page, the tab switcher, a link's preview, Settings, fullscreen, picture-in-picture
   and, on a wide screen, a library window. At the top it also does for the page's keyboard, where the two would leave less than 120 dp of the page.

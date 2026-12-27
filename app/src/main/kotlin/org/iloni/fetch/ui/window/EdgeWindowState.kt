@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.window
 
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.rememberTransition
 import androidx.compose.runtime.Composable
@@ -15,6 +16,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -27,7 +29,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
+import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.BackPreview
 
@@ -56,17 +62,27 @@ internal class EdgeWindowState(
     var isAside by mutableStateOf(false)
         internal set
 
-    /**
-     * How much there is of its glass over the status bar, from 0 to 1 ([ParkShelf]): it fades in and out with the window's
-     * whole way over the edge, and is all there as the handle, at the window's foot, comes up to it.
-     */
+    /** How high the status bar is, and how much of the window's foot becomes the glass there ([ParkShelf]), in pixels. */
+    var statusBar by mutableFloatStateOf(0f)
+    var foot by mutableFloatStateOf(0f)
+
+    /** How far the window's foot is on its way to be the status bar's glass, from 0, the window's still, to 1. */
+    val morph: Float
+        get() {
+            if (edge.isSide || statusBar == 0f) return 0f
+            if (park.drawnOut == 1f) return 1f
+            val way = minOf(with(park.density) { MORPH.toPx() }, park.wholeWay * MORPH_MOST)
+            return if (way <= 0f) 0f else (1f - park.reach / way).coerceIn(0f, 1f)
+        }
+
+    /** How much of the status bar has its glass, from 0 to 1: the window's foot goes up over it. */
     val shelf: Float
         get() =
             when {
                 edge.isSide -> 0f
                 park.drawnOut == 1f -> 1f
-                rest.isEmpty -> 0f
-                else -> (-park.offset.y / rest.height).coerceIn(0f, 1f)
+                morph == 0f -> 0f
+                else -> ((statusBar - park.reach + foot) / statusBar).coerceIn(0f, 1f)
             }
 
     /** The same, as much of it as is to be seen while the window comes and goes. */
@@ -99,7 +115,33 @@ internal class EdgeWindowState(
         private set
 
     /** Where it is drawn. */
-    val bounds: Rect get() = rest.translate(park.offset)
+    val bounds: Rect get() = rest.translate(park.offset + crossing)
+
+    /** How far it is from its place on its way over from the other side. */
+    val crossing: Offset get() = crossedFrom?.let { Offset((it - rest.left) * crossingLeft, 0f) } ?: Offset.Zero
+
+    /** The share of that way it has yet to go. */
+    var crossingLeft by mutableFloatStateOf(0f)
+        private set
+    private var crossedFrom by mutableStateOf<Float?>(null)
+    private var cross: Job? = null
+
+    /** Has it go over to the side it is given now from where it is drawn. Asked for before that side is laid out. */
+    internal fun crossOver(
+        scope: CoroutineScope,
+        motion: FetchMotion,
+    ) {
+        crossedFrom = bounds.left
+        crossingLeft = 1f
+        cross?.cancel()
+        cross =
+            scope.launch {
+                animate(1f, 0f, animationSpec = motion.pane(FetchMotion.FRACTION_THRESHOLD)) { value, _ ->
+                    crossingLeft = value
+                }
+                crossedFrom = null
+            }
+    }
 
     /** Whether it is on the screen, by how far. */
     val presence = MutableTransitionState(false)
@@ -245,6 +287,10 @@ internal class EdgeWindowState(
 
         /** How much of its way out a whole Back gesture takes it, short of going through. */
         const val BACK_LEAN = 0.4f
+
+        /** How far from the top its foot begins to become the status bar's glass, and the most of its way that may be. */
+        private val MORPH = 200.dp
+        private const val MORPH_MOST = 0.75f
     }
 }
 
@@ -265,8 +311,9 @@ internal fun edgeWindowRest(
 }
 
 /**
- * The state of a window that is [open] at an [edge], or [parked] over it, and out of the way while [aside]. It goes over
- * to another edge, as in a fold, without a move and parked or not as it was. [back] has it lean out as far as the gesture is.
+ * The state of a window that is [open] at an [edge], or [parked] over it, and out of the way while [aside]. It crosses the
+ * screen to the other side, and goes over to any other edge, as in a fold, without a move, parked or not as it was. [back]
+ * has it lean out as far as the gesture is.
  */
 @Composable
 internal fun rememberEdgeWindowState(
@@ -281,13 +328,19 @@ internal fun rememberEdgeWindowState(
     val chosen = rememberSaveable(saver = ChosenSizes) { mutableStateMapOf<Boolean, Float>() }
     val state = remember(park) { EdgeWindowState(park, chosen) }
     val still = FetchTheme.motion.reducedMotion
+    val scope = rememberCoroutineScope()
+    val motion = FetchTheme.motion
+    // What the state has is the edge until now.
+    val crosses = edge.isSide && state.edge.isSide && edge != state.edge
     SideEffect {
+        if (crosses && open && !aside && !still && park.out == 0f && state.presence.currentState) {
+            state.crossOver(scope, motion)
+        }
         state.isAside = aside
         state.presence.targetState = open && !aside
         if (!open || aside) state.opensInPlace = false
         park.lean = { if (still) 0f else back.progress * EdgeWindowState.BACK_LEAN }
     }
-    val motion = FetchTheme.motion
     val transition = rememberTransition(state.presence, label = "edgeWindow")
     val travel = with(LocalDensity.current) { TRAVEL.toPx() }
     state.sightOf = transition.animateFloat({ motion.quick() }, label = "sight") { if (it) 1f else 0f }

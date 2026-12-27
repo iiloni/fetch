@@ -123,6 +123,9 @@ internal class EdgePark(
     /** How far from its place it is drawn, in pixels. */
     val offset: Offset get() = edge.toward(drawnOut * travel * edge.outward)
 
+    /** All of its way, in pixels. */
+    val wholeWay: Float get() = travel
+
     /** How far its inner side is drawn from the edge, in pixels. */
     val reach: Float get() = (1f - drawnOut) * travel
 

@@ -47,6 +47,8 @@ import org.iloni.fetch.tier.FoldState
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
+import org.iloni.fetch.ui.bar.NAV_PILL_TAG
+import org.iloni.fetch.ui.bar.PARKED_PILL_TAG
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.browser.BrowserScreen
 import org.iloni.fetch.ui.browser.FLOATING_PAGE_TAG
@@ -480,6 +482,65 @@ class FloatingTabScreenTest {
 
         tap(FLOATING_SPLIT_TAG)
         assertEquals("on the side it stood", SplitPair(tabs.tabs[0].id, tabs.tabs[1].id), tabs.split)
+    }
+
+    @Test
+    @Config(qualifiers = "w750dp-h832dp")
+    fun itCrossesTheScreenToTheOtherSideInOnePiece() {
+        showFloating(INNER)
+        val from = bounds(FLOATING_PAGE_TAG).left
+        val inset = bounds(FLOATING_ROW_TAG).left - from
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag(FLOATING_FLIP_TAG).performClick()
+        val ways =
+            List(40) {
+                compose.mainClock.advanceTimeByFrame()
+                val page = bounds(FLOATING_PAGE_TAG).left
+                assertEquals("the row is with the page", page + inset, bounds(FLOATING_ROW_TAG).left, 1.5f)
+                page
+            }
+        assertEquals(from, ways.first(), 40f)
+        assertTrue("$ways", ways.count { it in 60f..300f } > 3)
+        compose.mainClock.autoAdvance = true
+        settle()
+        assertTrue(bounds(FLOATING_PAGE_TAG).left > 350f)
+    }
+
+    @Test
+    @Config(qualifiers = "w750dp-h832dp")
+    fun backAndForwardKeepOutOfItsWay() {
+        show(INNER)
+        val usual = bounds(NAV_PILL_TAG)
+        assertTrue("away from the bar's pill: $usual", usual.right < 375f)
+        tapMenu(MENU_FLOATING_TAG)
+        assertTrue("opens on that side", bounds(FLOATING_ROW_TAG).right < 400f)
+        assertTrue("${bounds(NAV_PILL_TAG)}", bounds(NAV_PILL_TAG).left > bounds(FLOATING_ROW_TAG).right)
+        tap(FLOATING_FLIP_TAG)
+        assertEquals("nothing in its way", usual, bounds(NAV_PILL_TAG))
+        tap(FLOATING_FLIP_TAG)
+        assertTrue(bounds(NAV_PILL_TAG).left > 400f)
+        tap(FLOATING_PARK_TAG)
+        assertEquals("parked it leaves the place", usual, bounds(NAV_PILL_TAG))
+    }
+
+    /** It stands across from Back and Forward, where the window is now. */
+    @Test
+    @Config(qualifiers = "w750dp-h832dp")
+    fun aParkedPreviewKeepsOutOfItsWayToo() {
+        showFloating(INNER)
+        compose.runOnIdle {
+            controller.peekAt("https://three.example/")
+            controller.parkPeek()
+        }
+        settle()
+        repeat(2) {
+            val row = bounds(FLOATING_ROW_TAG)
+            val pills = listOf(NAV_PILL_TAG, PARKED_PILL_TAG).map(::bounds)
+            assertTrue("$row, $pills", pills.none { it.overlaps(row) } && !pills[0].overlaps(pills[1]))
+            tap(FLOATING_FLIP_TAG)
+        }
+        tap(FLOATING_PARK_TAG)
+        assertTrue("across again", bounds(PARKED_PILL_TAG).left > 375f && bounds(NAV_PILL_TAG).right < 375f)
     }
 
     @Test
