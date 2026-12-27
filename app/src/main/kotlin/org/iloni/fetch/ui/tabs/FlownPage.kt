@@ -6,6 +6,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import org.iloni.fetch.browser.SplitSlot
+import kotlin.math.abs
 
 /**
  * A page that a flight of the [TabSwitcherTransition] carries between its place on the screen and [tabId]'s card:
@@ -19,8 +20,23 @@ internal class FlownPage(
     /** Where its card shows its picture at rest, as the flight started, or the screen's edge on the way there. */
     var card: Rect,
 ) {
-    /** How far off its way it still is after a finger let go of it, in pixels. */
-    val drift = Animatable(Offset.Zero, Offset.VectorConverter, DRIFT_THRESHOLD)
+    /** How far each of its edges still is off its way after a finger let go of it, in pixels. */
+    val drift = Animatable(Rect.Zero, Rect.VectorConverter, DRIFT_THRESHOLD)
+
+    /** Its way is to its half of the screen, for a tab to be chosen beside it ([TabPicker]), rather than to its card. */
+    var lands = false
+        private set
+
+    /** How far it was from there as it was let go. */
+    private var landsFrom = 1f
+
+    /** How much of that is left, from 1 to 0. */
+    val leftToLand: Float get() = if (lands) (drift.value.reach() / landsFrom).coerceIn(0f, 1f) else 0f
+
+    fun land(from: Float) {
+        lands = true
+        landsFrom = from.coerceAtLeast(1f)
+    }
 
     /** Whether anything shows of that card, which has then read the page's picture. */
     var isInSight = true
@@ -101,5 +117,15 @@ internal fun Rect.beside(
     }
 }
 
+/** Each edge moved by as much as [by] has for it. */
+internal fun Rect.moved(by: Rect): Rect = Rect(left + by.left, top + by.top, right + by.right, bottom + by.bottom)
+
+/** How far each edge is from that of [other]. */
+internal fun Rect.from(other: Rect): Rect =
+    Rect(left - other.left, top - other.top, right - other.right, bottom - other.bottom)
+
+/** The furthest that any of its edges says to move. */
+internal fun Rect.reach(): Float = maxOf(maxOf(abs(left), abs(right)), maxOf(abs(top), abs(bottom)))
+
 /** Pixels off its way at which a page is in place. */
-private val DRIFT_THRESHOLD = Offset(0.5f, 0.5f)
+private val DRIFT_THRESHOLD = Rect(0.5f, 0.5f, 0.5f, 0.5f)

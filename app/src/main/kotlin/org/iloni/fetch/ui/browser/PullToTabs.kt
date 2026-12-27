@@ -8,11 +8,14 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import org.iloni.fetch.core.design.FetchHaptics
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.EngineSession
@@ -32,6 +35,7 @@ internal class PullToTabs(
     private val haptics: () -> FetchHaptics,
     private val onHeld: () -> Unit,
     private val onOpen: () -> Unit,
+    private val onLand: () -> Unit,
 ) : SwipeUpFollower {
     /** Where a finger on the bar began, and when, while it has the page. */
     private var liftedFrom: Offset? = null
@@ -53,9 +57,17 @@ internal class PullToTabs(
     ) {
         val from = liftedFrom ?: return
         val wasHeld = state.isHeld
+        val target = state.target
         val armed = state.lift(by, from, timeMillis, liftedAt)
         if (!wasHeld && state.isHeld) onHeld()
-        if (armed) haptics().pillSnap()
+        // The same for a target taken or let go of. Once, should the finger be there as it arms the switcher.
+        if (armed || (wasHeld && state.isHeld && state.target != target)) haptics().pillSnap()
+    }
+
+    /** The finger rests over a target it was too fast for, and has it now. */
+    fun rest() {
+        state.rest()
+        if (state.target != null) haptics().pillSnap()
     }
 
     override fun onEnd(
@@ -64,13 +76,19 @@ internal class PullToTabs(
     ) {
         if (liftedFrom == null) return
         liftedFrom = null
-        if (state.onPullEnd(released && isEnabled(), timeMillis)) onOpen()
+        val opens = state.onPullEnd(released && isEnabled(), timeMillis)
+        if (opens) {
+            onOpen()
+        } else if (state.phase == SwitcherPull.Phase.Landing) {
+            onLand()
+        }
     }
 }
 
 /**
  * Takes the page of [session], and the one [beside] it in split view, into the tab switcher through [state], by a swipe up on the bar. [onStart] comes before
- * anything of the switcher is composed, and [onOpen] as the finger lets go of a page that opens it. While not
+ * anything of the switcher is composed, [onOpen] as the finger lets go of a page that opens it, and [onLand] as it
+ * lets go of one over its target. While not
  * [enabled] no page can be taken, and one under way goes back. It also ends with its page, also one giving way to or
  * taking over from a [blank][isBlank] one, its [layout] (a fold) and as the app is left, at once: there is no page as
  * it was to go back to.
@@ -88,11 +106,13 @@ internal fun rememberPullToTabs(
     onStart: () -> Unit,
     onOpen: () -> Unit,
     beside: EngineSession? = null,
+    onLand: () -> Unit = {},
 ): PullToTabs {
     val haptics by rememberUpdatedState(FetchTheme.haptics)
     val currentEnabled by rememberUpdatedState(enabled)
     val currentOnStart by rememberUpdatedState(onStart)
     val currentOnOpen by rememberUpdatedState(onOpen)
+    val currentOnLand by rememberUpdatedState(onLand)
     val reducedMotion by rememberUpdatedState(FetchTheme.motion.reducedMotion)
     val density by rememberUpdatedState(LocalDensity.current)
     val window = LocalWindowInfo.current
@@ -108,8 +128,17 @@ internal fun rememberPullToTabs(
                 haptics = { haptics },
                 onHeld = { currentOnStart() },
                 onOpen = { currentOnOpen() },
+                onLand = { currentOnLand() },
             )
         }
+    LaunchedEffect(pull) {
+        // A finger that stops makes no more moves to say so.
+        snapshotFlow { state.passedAt }.collectLatest { passed ->
+            if (passed == null) return@collectLatest
+            delay(SwitcherPull.RESTED_MILLIS)
+            pull.rest()
+        }
+    }
     LaunchedEffect(state, enabled) { if (!enabled && state.isHeld) state.callOff() }
     LaunchedEffect(state, session, beside, isBlank, layout) { if (state.isHeld) state.callOff(atOnce = true) }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { if (state.isHeld) state.callOff(atOnce = true) }

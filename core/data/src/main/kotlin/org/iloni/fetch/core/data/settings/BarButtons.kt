@@ -31,6 +31,9 @@ enum class BarAction(
     FindInPage("find"),
     DesktopSite("desktop_site"),
     DarkPage("dark_page"),
+
+    /** Opens split view, or ends it. */
+    SplitView("split_view"),
     SiteSettings("site_settings"),
     Settings("settings"),
     ;

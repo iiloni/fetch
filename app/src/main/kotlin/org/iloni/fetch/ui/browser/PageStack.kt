@@ -47,6 +47,8 @@ internal data class SplitBeside(
     val ratio: Float,
     /** Whether a new pane is simply in its place: a tab dropped there is on its way into it. */
     val inPlace: Boolean = false,
+    /** Whether something over it shows its page until it is there, so that it need not wait to be seen. */
+    val isCarried: Boolean = false,
 )
 
 /** One tab's page in the [PageStack]. */
@@ -185,7 +187,8 @@ internal class PageStack(
      * never leaves the screen in between. A [cut] shows it at once: something else covers the
      * change, or the page before it cannot be kept. While [arriving], the page brings itself in.
      * With [beside] it has a pane of its own next to that page; without, a split view ends, and does so
-     * at once if its panes are [still], as in a fold: the page going out is never laid out anew.
+     * at once if its panes are [still], as in a fold: the page going out is never laid out anew. A page alone can
+     * be laid out for the pane on a [side] as well, ahead of the one that is to go beside it.
      */
     fun show(
         content: PageContent,
@@ -193,6 +196,7 @@ internal class PageStack(
         arriving: Boolean = false,
         beside: SplitBeside? = null,
         still: Boolean = cut,
+        side: SplitSlot? = null,
     ) {
         if (beside != null) {
             split(content, beside, cut)
@@ -204,7 +208,11 @@ internal class PageStack(
         place(content, cut, arriving)
         current?.let { active ->
             active.isArriving = arriving
-            if (active.side != null) unsplit(active, still = cut || still)
+            if (side != null) {
+                active.side = side
+            } else if (active.side != null) {
+                unsplit(active, still = cut || still)
+            }
         }
     }
 
@@ -251,7 +259,7 @@ internal class PageStack(
             layer.slot = slot
             layer.isArriving = false
             layer.isClosing = false
-            if (!kept) layer.isRevealed = true
+            if (!kept || beside.isCarried) layer.isRevealed = true
             // A page that comes to a split view already open is in its pane from the start.
             val opens = before?.side == null && before?.content?.tabId in listOf(content.tabId, beside.content.tabId)
             when {
@@ -555,10 +563,11 @@ internal fun rememberPageStack(
     arriving: Boolean = false,
     beside: SplitBeside? = null,
     still: Boolean = cut,
+    side: SplitSlot? = null,
 ): PageStack {
     val scope = rememberCoroutineScope()
     val stack = remember(scope) { PageStack(scope) }
-    stack.show(content, cut, arriving, beside, still)
+    stack.show(content, cut, arriving, beside, still, side)
     val motion = FetchTheme.motion
     LaunchedEffect(stack, stack.current, stack.companion, arriving) { stack.settle(motion) }
     LaunchedEffect(stack, motion) { stack.followSlide(motion) }

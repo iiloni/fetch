@@ -13,7 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -62,6 +61,10 @@ data class TabSwitcherCallbacks(
     val onBookmark: (tabIds: List<String>) -> Unit = {},
     /** Shows two tabs of one set in split view; null where there is no room for it. */
     val onSplit: ((first: String, second: String) -> Unit)? = null,
+    /** Shows a tab beside the one on screen, as [TabPicker] asked. False if it could not. */
+    val onPick: (tabId: String) -> Boolean = { false },
+    /** Shows a new tab page there. */
+    val onPickNewTab: () -> Unit = {},
 )
 
 /**
@@ -89,6 +92,10 @@ data class TabSwitcherCallbacks(
  * and to where [panes] has them at rest, in the switcher's pixels, and so they do without a finger.
  *
  * The [selection] is the caller's, who has Back end it ([selectionBack]) before it closes the switcher.
+ *
+ * While the [picker] has a tab to choose for split view the same cards show around the page on screen, but for its own,
+ * whether or not the switcher is [open]: only to choose from, as nothing changes among the tabs until then. A [pull]
+ * let go over the upper half goes on into that, its cards where they were. Without any other tab it is a new one at once.
  */
 @Composable
 fun TabSwitcherHost(
@@ -108,6 +115,7 @@ fun TabSwitcherHost(
     selectionBack: BackPreview? = null,
     pull: SwitcherPull = rememberSwitcherPull(),
     panes: (SplitSlot) -> Rect? = { null },
+    picker: TabPicker = rememberTabPicker(),
 ) {
     val haptics = FetchTheme.haptics
     val motion = FetchTheme.motion
@@ -121,6 +129,8 @@ fun TabSwitcherHost(
     transition.newTab = newTab
     transition.pull = pull
     transition.panes = panes
+    transition.picker = picker
+    picker.fraction = { transition.fraction }
     transition.onScreen = setOfNotNull(tabs.stageTabId, tabs.pairedTab?.id)
     transition.navigationFades = motion.reducedMotion
     // The tab picked in the switcher, which the hero carries back to the page.
@@ -144,11 +154,57 @@ fun TabSwitcherHost(
 
     fun pairOf(tabId: String?) = latestTabs.split?.takeIf { tabId != null && tabId in it }
 
-    LaunchedEffect(open) {
+    /** The tabs that one can be chosen from to go beside the page of [pageTabId]. */
+    fun choices(pageTabId: String?) = latestTabs.tabsOf(showingPrivate).filter { it.id != pageTabId }
+
+    fun pickNewTab(from: Rect?) {
+        leftWith = latestTabs
+        newTab.beginFromSwitcher(from, pane = transition.panes(SplitSlot.Second)?.let(transition::inRoot))
+        latestCallbacks.onPickNewTab()
+        picker.choose(TabPicker.Choice.NewTab)
+    }
+
+    LaunchedEffect(open, picker.isPicking) {
         val progress = transition.progress
         // The progress it had taken the switcher to stays, for either way on.
         back.reset()
-        if (open) {
+        if (picker.isPicking) {
+            leftWith = null
+            // Out of a finger's hold the page goes on to its half from where it was.
+            val lands = pull.phase == SwitcherPull.Phase.Landing && pull.isLeading && transition.flying
+            var velocity = if (lands) takeOver(transition, pull, target = 1f, motion, lands = true) else 0f
+            pull.finish()
+            if (!lands) {
+                transition.startPicking()
+                if (progress.value == 0f) repeat(LAYOUT_FRAMES) { withFrameNanos { } }
+            }
+            if (choices(picker.pageTabId).isEmpty()) {
+                if (lands) haptics.confirm()
+                pickNewTab(transition.shellBounds()?.let(transition::inRoot))
+                return@LaunchedEffect
+            }
+            var arrived = false
+            snapshotFlow { back.isEngaged && !motion.reducedMotion }.collectLatest { engaged ->
+                if (engaged) {
+                    val from = progress.value
+                    snapshotFlow { back.progress }.collect { progress.snapTo(from * (1f - BACK_SHARE * it)) }
+                } else {
+                    val started = velocity.also { velocity = 0f }
+                    progress.animateTo(1f, motion.pane(FetchMotion.FRACTION_THRESHOLD), started)
+                    transition.awaitDrift()
+                    transition.endFlight()
+                    if (!arrived) {
+                        if (lands) {
+                            haptics.confirm()
+                        } else {
+                            haptics.sheetOpen()
+                        }
+                    }
+                    arrived = true
+                }
+            }
+        } else if (open) {
+            picker.end()
             picked = null
             leftWith = null
             var arrived = false
@@ -189,18 +245,24 @@ fun TabSwitcherHost(
             val opened = newTab.flight?.takeIf { it.fromSwitcher }
             try {
                 if (progress.value == 0f) return@LaunchedEffect
-                val id = if (opened != null) null else picked ?: latestTabs.stageTabId
-                transition.startFlight(id, opening = false, pair = pairOf(id))
+                if (picker.isShown) {
+                    transition.endPicking((picker.choice as? TabPicker.Choice.Tab)?.id)
+                } else {
+                    val id = if (opened != null) null else picked ?: latestTabs.stageTabId
+                    transition.startFlight(id, opening = false, pair = pairOf(id))
+                }
                 val zoom = motion.zoom<Float>(progress.value)
                 opened?.let { launch { it.progress.animateTo(1f, zoom) } }
                 // Turned back before it was all the way out of a finger's hold.
                 for (hero in transition.heroes) {
-                    launch { hero.drift.animateTo(Offset.Zero, motion.zoom(progress.value)) }
+                    launch { hero.drift.animateTo(Rect.Zero, motion.zoom(progress.value)) }
                 }
                 progress.animateTo(0f, zoom)
                 transition.endFlight()
             } finally {
                 newTab.end(opened)
+                // Unless one is to be chosen again.
+                if (!picker.isPicking) picker.end()
             }
         }
     }
@@ -235,7 +297,7 @@ fun TabSwitcherHost(
                     pull.finish()
                 }
 
-                // By the effect above, once the switcher is open.
+                // By the effect above, once the switcher is open or a tab is to be chosen.
                 else -> {
                     Unit
                 }
@@ -244,10 +306,10 @@ fun TabSwitcherHost(
     }
     // While [pull] has it, before anything of it shows: the cards are laid out for the page to go to. With
     // reduced motion nothing follows the finger, and the switcher comes once it is let go.
-    val present by remember(pull) {
+    val present by remember(pull, picker) {
         derivedStateOf {
             val pullShows = pull.phase != SwitcherPull.Phase.Idle && !latestMotion.reducedMotion
-            latestOpen || transition.progress.value > 0f || pullShows
+            latestOpen || picker.isShown || transition.progress.value > 0f || pullShows
         }
     }
     // The switcher draws the bar's pill while it is here (DockShell), once it knows where the
@@ -278,12 +340,20 @@ fun TabSwitcherHost(
         DisposableEffect(transition) { onDispose { transition.switcherGone() } }
         val hidden = pendingClose.mapTo(mutableSetOf()) { it.id }
         // A pull brings the switcher in anew, though it is not open yet.
-        val leaves = !open && pull.phase == SwitcherPull.Phase.Idle
+        val leaves = !open && !picker.isPicking && pull.phase == SwitcherPull.Phase.Idle
         val listed = leftWith?.takeIf { leaves } ?: tabs
 
         // A collapsed group shows its tabs on screen, and goes on showing them when another comes on
         // screen, until it is folded again: picking a tab must not move the cards the hero flies over.
-        val onScreen = listOfNotNull(listed.stageTabId, listed.pairedTab?.id).toSet()
+        val pageTabId = picker.pageTabId
+        val onScreen =
+            if (pageTabId !=
+                null
+            ) {
+                emptySet()
+            } else {
+                listOfNotNull(listed.stageTabId, listed.pairedTab?.id).toSet()
+            }
         var keptInSight by remember { mutableStateOf(onScreen) }
         val shownTabs = keptInSight + onScreen
         SideEffect { if (open) keptInSight = shownTabs }
@@ -299,7 +369,7 @@ fun TabSwitcherHost(
         // on its way back to the page it was given. Nor once it makes way for a new tab, which a
         // second quick tap can find before the switcher knows that it is closed.
         fun whileOpen(action: () -> Unit) {
-            if (latestOpen && !newTab.leavesSwitcher) action()
+            if ((latestOpen || picker.isPicking) && !newTab.leavesSwitcher) action()
         }
 
         fun closeTogether(ids: List<String>) =
@@ -320,15 +390,28 @@ fun TabSwitcherHost(
                 haptics.confirm()
                 selection.end()
             }
+        val pick =
+            pageTabId?.let { id ->
+                val index = set.indexOfFirst { it.id == id }
+                val page = remember(id) { listed.find(id)?.toCard(activeId = null) }
+                page?.let { TabPick(it, near = (set.getOrNull(index - 1) ?: set.getOrNull(index + 1))?.id) }
+            }
+
+        // None of them is on screen as one is chosen to go beside the page there, whose own is not among them.
+        fun cards(
+            tabs: List<TabModel>,
+            activeId: String?,
+        ) = tabs.filter { it.id !in hidden && it.id != pageTabId }.map { it.toCard(activeId.takeIf { pick == null }) }
         TabSwitcher(
-            normalTabs = listed.normalTabs.filter { it.id !in hidden }.map { it.toCard(listed.activeNormalTabId) },
-            privateTabs = listed.privateTabs.map { it.toCard(listed.activePrivateTabId) },
+            normalTabs = cards(listed.normalTabs, listed.activeNormalTabId),
+            privateTabs = cards(listed.privateTabs, listed.activePrivateTabId),
             showingPrivate = showingPrivate,
             pictures = pictures,
             undoTabs = pendingClose.map { it.toCard(activeId = null) },
             liveBlur = liveBlur,
             transition = transition,
-            leaving = !open,
+            leaving = !open && !picker.isPicking,
+            pick = pick,
             normalGroups = listed.normalGroups,
             privateGroups = listed.privateGroups,
             shownTabs = shownTabs,
@@ -342,6 +425,14 @@ fun TabSwitcherHost(
                     onSelect = { id ->
                         whileOpen {
                             haptics.tabSwitch()
+                            if (picker.isPicking) {
+                                if (callbacks.onPick(id)) {
+                                    picker.choose(TabPicker.Choice.Tab(id))
+                                } else {
+                                    picker.callOff()
+                                }
+                                return@whileOpen
+                            }
                             picked = id
                             callbacks.onSelect(id)
                             commitPendingClose()
@@ -352,6 +443,10 @@ fun TabSwitcherHost(
                     onNewTab = {
                         whileOpen {
                             haptics.tabSwitch()
+                            if (picker.isPicking) {
+                                pickNewTab(transition.newTabButton)
+                                return@whileOpen
+                            }
                             leftWith = tabs.copy(normalTabs = tabs.normalTabs.filter { it.id !in hidden })
                             newTab.beginFromSwitcher(transition.newTabButton)
                             callbacks.onNewTab(showingPrivate, hidden)
@@ -408,8 +503,12 @@ fun TabSwitcherHost(
                         }
                     },
                     onDismiss = {
-                        commitPendingClose()
-                        callbacks.onDismiss()
+                        if (picker.isShown) {
+                            picker.callOff()
+                        } else {
+                            commitPendingClose()
+                            callbacks.onDismiss()
+                        }
                     },
                 ),
         )
@@ -488,15 +587,17 @@ private suspend fun TabSwitcherTransition.awaitHeldCard(
 
 /**
  * Has [transition] go on from where the finger lets go of [pull], each page drifting back onto its way at
- * the speed it had. Returns how fast the switcher itself goes, toward or away from its [target].
+ * the speed it had: to its card or the whole screen, or if it [lands] to its half. Returns how fast the switcher itself
+ * goes, toward or away from its [target].
  */
 private suspend fun CoroutineScope.takeOver(
     transition: TabSwitcherTransition,
     pull: SwitcherPull,
     target: Float,
     motion: FetchMotion,
+    lands: Boolean = false,
 ): Float {
-    val from = transition.letGo(pull)
+    val from = transition.letGo(pull, lands)
     transition.progress.snapTo(from.fraction)
     for (dropped in from.pages) {
         val drift = dropped.page.drift
@@ -504,7 +605,7 @@ private suspend fun CoroutineScope.takeOver(
         // The faster of the two would throw the page far off its way.
         val speed = dropped.velocity.getDistance()
         val drifts = if (speed > MAX_DRIFT_SPEED) dropped.velocity * (MAX_DRIFT_SPEED / speed) else dropped.velocity
-        launch { drift.animateTo(Offset.Zero, motion.pane(), drifts) }
+        launch { drift.animateTo(Rect.Zero, motion.pane(), with(drifts) { Rect(x, y, x, y) }) }
     }
     // Any faster, and even a critically damped spring swings past its end.
     val fastest = sqrt(motion.pane.stiffness) * abs(target - from.fraction)
