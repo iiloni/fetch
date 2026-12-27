@@ -335,12 +335,24 @@ class SwitcherPull internal constructor(
         if (sides.floats) {
             val (depth, slack) = with(density) { FLOAT_DEPTH.toPx() to FLOAT_SLACK.toPx() }
             floatApproach(at, area, now?.takeIf { it.floats }?.side, depth, slack)
-                ?.let { return DropTarget.of(TabPickPlace.Behind, it) }
+                ?.let { side -> return DropTarget.of(TabPickPlace.Behind, side).takeIf { isMeant(side, sides) } }
         }
         if (!sides.splits) return null
         val fromMiddle = at.x / area.width - HALF
-        val split = DropTarget.of(TabPickPlace.Pane, if (fromMiddle < 0f) ScreenSide.Left else ScreenSide.Right)
-        return split.takeIf { abs(fromMiddle) >= if (now == it) SIDE_LEFT_ASIDE else SIDE_ASIDE }
+        val side = if (fromMiddle < 0f) ScreenSide.Left else ScreenSide.Right
+        val split = DropTarget.of(TabPickPlace.Pane, side)
+        val isThere = abs(fromMiddle) >= if (now == split) SIDE_LEFT_ASIDE else SIDE_ASIDE
+        return split.takeIf { isThere && isMeant(side, sides) }
+    }
+
+    /** Whether the finger has gone toward [side], where that takes it, rather than straight up from a bar that is over it. */
+    private fun isMeant(
+        side: ScreenSide,
+        sides: SideTargets,
+    ): Boolean {
+        if (!sides.needsWayAcross) return true
+        val toward = if (side == ScreenSide.Left) -across else across
+        return toward >= with(density) { (if (target?.side == side) WAY_ACROSS_LEFT else WAY_ACROSS).toPx() }
     }
 
     private fun aimAt(target: DropTarget?) {
@@ -547,6 +559,10 @@ class SwitcherPull internal constructor(
         private const val SIDE_NEAR = 0.7f
         private const val SIDE_ASIDE = 0.2f
         private const val SIDE_LEFT_ASIDE = 0.17f
+
+        /** How far toward a side the finger has gone where that counts, more than a thumb strays on its way up, and to stay there. */
+        private val WAY_ACROSS = 64.dp
+        private val WAY_ACROSS_LEFT = 48.dp
 
         /** How wide the page is in hand over a target: small enough to see where it would go. */
         val AIMED_WIDTH = 132.dp

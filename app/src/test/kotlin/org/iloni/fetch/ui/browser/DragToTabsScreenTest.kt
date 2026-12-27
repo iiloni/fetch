@@ -801,6 +801,35 @@ class DragToTabsScreenTest {
         assertFalse(exists(TAB_PICK_BAR_TAG))
     }
 
+    /** The bar is over both halves there. */
+    @Test
+    @Config(qualifiers = "w914dp-h411dp")
+    fun straightUpFromEitherEndOfItsBarIsTheSwitcher() {
+        show(geometry = SIDEWAYS)
+        threeTabs()
+        for (end in listOf(0.1f, 0.9f)) {
+            played.clear()
+            node(BAR_TAG).performTouchInput {
+                down(Offset(width * end, centerY))
+                // A thumb strays a little toward the edge.
+                val stray = if (end < 0.5f) -3.dp.toPx() else 3.dp.toPx()
+                repeat(10) { moveBy(Offset(stray, -25.dp.toPx()), delayMillis = 60) }
+            }
+            compose.waitForIdle()
+            assertNotNull(hero())
+            assertEquals(
+                "told of the switcher alone, from $end",
+                listOf(HapticFeedbackType.GestureThresholdActivate),
+                played,
+            )
+            letGo()
+            assertTrue(exists(TAB_SWITCHER_TAG))
+            assertFalse(exists(TAB_PICK_BAR_TAG))
+            compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            compose.waitForIdle()
+        }
+    }
+
     @Test
     @Config(qualifiers = "w914dp-h411dp")
     fun withShowTheLastTabItFloatsAtTheSideAsItLands() {
