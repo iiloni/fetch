@@ -13,6 +13,13 @@ internal data class DeclaredIcon(
     val type: String = "",
 )
 
+/** An address to try for a page's icon. */
+internal data class IconChoice(
+    val url: String,
+    /** Android cannot decode it: Gecko has to draw it first ([SvgIconDrawer]). */
+    val isSvg: Boolean = false,
+)
+
 /**
  * The icons in a [message] from the favicon helper's content script, or null if it is not one.
  * It comes from the page's own process, so it is only as good as the page: read defensively
@@ -36,26 +43,30 @@ internal fun declaredIcons(message: Any?): List<DeclaredIcon>? {
 
 /**
  * Which addresses to try for [pageUrl]'s icon, best first: the few [declared] icons closest to
- * the size Fetch shows, then the site's `/favicon.ico`, as every browser asks for. Android
- * cannot decode SVG, so those are left out. Empty for anything but a web page.
+ * the size Fetch shows, then the site's `/favicon.ico`, as every browser asks for, and only then
+ * the SVGs, which take a page of the engine's to draw. Empty for anything but a web page.
  */
 internal fun iconChoices(
     pageUrl: String,
     declared: List<DeclaredIcon>,
-): List<String> {
+): List<IconChoice> {
     val page = Uri.parse(pageUrl)
     if (!page.isWeb || page.host.isNullOrEmpty()) return emptyList()
     val fallback = "${page.scheme!!.lowercase()}://${page.encodedAuthority!!.substringAfterLast('@')}/favicon.ico"
-    return declared
-        .filter { !it.isSvg && isLoadableIcon(it.url, pageUrl) }
-        // Stable, so among equals the page's last one is tried first, as browsers do.
-        .reversed()
-        .sortedWith(compareByDescending<DeclaredIcon> { it.tier }.thenBy { abs(it.size - WANTED_SIZE) })
-        .map { it.url }
-        .distinct()
+    val (svgs, images) =
+        declared
+            .filter { isLoadableIcon(it.url, pageUrl) }
+            // Stable, so among equals the page's last one is tried first, as browsers do.
+            .reversed()
+            .sortedWith(compareByDescending<DeclaredIcon> { it.tier }.thenBy { abs(it.size - WANTED_SIZE) })
+            .distinctBy { it.url }
+            .partition { it.isSvg }
+    return images
         .take(MAX_DECLARED_TRIES)
-        .plus(fallback)
-        .distinct()
+        .map { IconChoice(it.url) }
+        .plus(IconChoice(fallback))
+        .plus(svgs.take(MAX_DECLARED_TRIES).map { IconChoice(it.url, isSvg = true) })
+        .distinctBy { it.url }
 }
 
 /**

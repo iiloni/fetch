@@ -99,7 +99,7 @@ GeckoView has no API for five things, so each has a small extension of Fetch's o
 
 | Extension | Installed by | What it does |
 | --- | --- | --- |
-| `favicons` | `PageIconHelper` | Reports each page's `<link rel=icon>`s. `iconChoices` picks from them with `/favicon.ico` last. `PageIconLoader` fetches through `GeckoWebExecutor` without cookies, in the private context for private tabs, checking every address and redirect (`isLoadableIcon`). The result is `EngineSession.favicon` (`EngineFavicon`) |
+| `favicons` | `PageIconHelper` | Reports each page's `<link rel=icon>`s. `iconChoices` picks from them, then `/favicon.ico`, then SVGs, which `GeckoSvgIconDrawer` has the engine draw in a session nobody sees. `PageIconLoader` fetches through `GeckoWebExecutor` without cookies, in the private context for private tabs, checking every address and redirect (`isLoadableIcon`). The result is `EngineSession.favicon` (`EngineFavicon`) |
 | `darkpages` | `DarkPagesHelper`, the first time a page is to be darkened | Darkens light pages with Dark Reader's bundled engine |
 | `sitedata` | `SiteDataHelper`, when first asked | Counts cookies, and passes on only sites and counts |
 | `linkpreviews` | `LinkPreviewHelper`, while previews are on, or from the first preview on | Hands tapped links over rather than have them followed |

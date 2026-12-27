@@ -36,20 +36,22 @@ internal fun interface IconFetcher {
 /**
  * Loads a page's icon from the addresses [iconChoices] picked: the first that answers with an
  * image. Each redirect is held to the same rules as the address the page gave
- * ([isLoadableIcon]). Decoding stays off the main thread.
+ * ([isLoadableIcon]). Decoding stays off the main thread, and an SVG is drawn by [svgDrawer].
  */
 internal class PageIconLoader(
     private val fetcher: IconFetcher,
+    private val svgDrawer: SvgIconDrawer,
     private val worker: CoroutineDispatcher = Dispatchers.Default,
 ) {
     suspend fun load(
         pageUrl: String,
-        choices: List<String>,
+        choices: List<IconChoice>,
         isPrivate: Boolean,
     ): Bitmap? =
-        choices.firstNotNullOfOrNull { url ->
-            val bytes = withTimeoutOrNull(TIMEOUT_MS) { bytesOf(url, pageUrl, isPrivate) }
-            if (bytes == null) null else withContext(worker) { decodeIcon(bytes) }
+        choices.firstNotNullOfOrNull { choice ->
+            val file = withTimeoutOrNull(TIMEOUT_MS) { bytesOf(choice.url, pageUrl, isPrivate) }
+            val image = if (file != null && choice.isSvg) svgDrawer.draw(file, isPrivate) else file
+            if (image == null) null else withContext(worker) { decodeIcon(image) }
         }
 
     private suspend fun bytesOf(
@@ -90,13 +92,13 @@ internal class PageIconLoader(
  * is worth asking again after a while, since the network may have been what failed.
  */
 internal class IconLookup(
-    private val choices: List<String>,
+    private val choices: List<IconChoice>,
     val icon: Bitmap?,
     private val at: Long,
 ) {
     /** Whether this still answers for [choices] at [now], without another request. */
     fun answers(
-        choices: List<String>,
+        choices: List<IconChoice>,
         now: Long,
     ): Boolean = choices == this.choices && (icon != null || now - at < RETRY_AFTER_MS)
 
@@ -164,12 +166,17 @@ internal fun InputStream.readAtMost(limit: Int): ByteArray? {
     }
 }
 
-/** The image in a base64 `data:` address; the few written any other way are SVG. */
+/**
+ * The image in a `data:` address, in base64 or, as SVGs often are, in percent-encoded text. What follows a `#`
+ * is no part of it, as in any address.
+ */
 internal fun dataUriBytes(uri: String): ByteArray? {
     val comma = uri.indexOf(',')
-    if (comma < 0 || !uri.substring(0, comma).endsWith(";base64", ignoreCase = true)) return null
+    if (comma < 0) return null
+    val data = Uri.decode(uri.substring(comma + 1).substringBefore('#'))
+    if (!uri.substring(0, comma).endsWith(";base64", ignoreCase = true)) return data.toByteArray()
     return try {
-        Base64.decode(Uri.decode(uri.substring(comma + 1)), Base64.DEFAULT)
+        Base64.decode(data, Base64.DEFAULT)
     } catch (_: IllegalArgumentException) {
         null
     }

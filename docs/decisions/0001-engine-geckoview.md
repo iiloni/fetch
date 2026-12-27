@@ -79,8 +79,24 @@ data permissions. `:core:engine` picks one and fetches it with `GeckoWebExecutor
 cookies, in the private context for private tabs, following redirects by hand so that a
 public page cannot name a local-network address, or a name under a suffix kept for private
 networks (`.lan`, `.internal`); any other name that resolves to one is not caught.
-SVG icons are skipped, since Android cannot decode them. These requests do not pass through
-uBlock Origin or Tracking Protection.
+These requests do not pass through uBlock Origin or Tracking Protection.
+
+**An icon that is only an SVG is drawn by the engine.** Android cannot decode SVG, so one is used
+only when no other icon of the site works, `/favicon.ico` included. The file comes from any website.
+`:core:engine` fetches it as it does every icon, then opens a `GeckoSession` that nobody sees, private for
+a private tab, with a page of its own that holds the file as a `data:` image, draws it on a canvas of the
+size Fetch shows and tells the PNG in an alert. As an image, an SVG runs no scripts and loads nothing, and
+Gecko draws it in a content process, not in Fetch's. The session closes with the answer, or after five
+seconds without one, and icons are drawn one at a time. What was weighed against it (December 2026):
+
+- AndroidSVG, which has no release since 1.4 of 2019, would parse these files inside Fetch's own process. Its parser
+  expands entities unless told not to, and its renderer has no limit on nesting or on how often `<use>` repeats
+  a part, so a file of a few kilobytes can keep a thread busy for good, which nothing can end from outside.
+- A background page in the `favicons` extension could draw as well, but Gecko runs all extensions in one process:
+  the same file would hold up uBlock Origin there, and with it every page.
+
+Icons stand on a light plate in either theme, and a canvas draws an SVG in the app's theme, where some turn
+white. So the file is framed in an `<img>` with `color-scheme: light`.
 
 **A held image's picture is fetched again.** GeckoView names the image a user holds (`ContextElement`) but
 gives out neither the decoded picture nor its bytes, so `:core:engine` fetches it with `GeckoWebExecutor`,

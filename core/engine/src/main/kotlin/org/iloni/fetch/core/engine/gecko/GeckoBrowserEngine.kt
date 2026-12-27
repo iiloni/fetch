@@ -73,7 +73,7 @@ class GeckoBrowserEngine(
             }
             installer.attach(GeckoExtensionHost(runtime.webExtensionController))
             iconHelper = PageIconHelper(runtime.webExtensionController)
-            iconLoader = PageIconLoader(GeckoIconFetcher(runtime))
+            iconLoader = PageIconLoader(GeckoIconFetcher(runtime), GeckoSvgIconDrawer(runtime))
             imageLoader = PageImageLoader(GeckoImageFetcher(runtime))
             darkPages.attach(DarkPagesHelper(runtime)::apply)
             linkPreviewHelper = LinkPreviewHelper(runtime).also { it.set(linkPreviews) }
