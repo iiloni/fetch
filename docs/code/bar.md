@@ -143,6 +143,15 @@ the highlights. The engine's side is `PageFinder`.
 - The toolbar height the engine is told leaves it out: the page under it would be laid out anew each time a preview is parked.
 - The preview itself is in [links.md](links.md).
 
+## The pill of a window at the top
+
+- `WindowPill`, from `WindowChrome`, is at the end of the row, outside `ParkedPill`, which is then the icon alone. `BrowserScreen` makes the chrome (`windowAtTop`) for a floating tab or the dev
+  console, whichever was used last, and `toggleParked` is its tap.
+- `Modifier.overTheBar` in `BrowserBar` places both pills, over the full bar and beside the mini-pill, and on the way between. Each is given how far it is from the end of the row and from the
+  mini-pill. Another pill on this strip needs those two, and its share in `miniPillMaxWidth` and `reopenRoom`.
+- From left to right the pills keep their order as the bar collapses, whichever side it goes to, so that they never cross.
+- As with the parked preview's, the toolbar height the engine is told leaves it out.
+
 ## The menu
 
 - `OverflowMenu` opens just above the bar's pill with its end over the menu button, which `BarAnchor` follows in either tier and on

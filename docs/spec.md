@@ -443,7 +443,7 @@ bar with the icon and the name of its site, and stays there until it is brought 
   is room), **Open in new tab** and **Close preview**. The page goes there at once, without the preview coming back first, as a tab
   after the one on screen, and does not load again. A screen reader has them all as actions of the pill.
 - **Where it is**: across from Back and Forward on the same row (beside them while a floating tab's window is out at a side), at the end of the bar on a phone and over the address unfolded, with split view
-  as without. An offer to reopen a tab stands between them, and the pill is only the icon where that leaves too little room for a name. The media
+  as without. An offer to reopen a tab stands between them, and the pill is only the icon where that leaves too little room for a name, or beside the pill of a [window at the top](#floating-tabs). The media
   controls are in the bar and take nothing from it **(default)**.
 - **Over a collapsed bar** it stays, as the icon alone, on the mini-pill's row and as high as that: right beside it, always with the same gap. A
   mini-pill at a side keeps its corner and has it on the inner side, toward the middle of the screen: left of one at the right. One in the middle has it on the side it
@@ -910,6 +910,14 @@ One tab of a set can stand in a window over the page, live, and be put away at t
   itself turns into that strip and the handle: its buttons fade, and its glass reaches out to the sides and stays over the status bar. A tap or a pull brings it back with
   the focus. A swipe along the edge puts it back among the tabs, still open. The page behind the handle is a tab in the background: it plays on as those do,
   and is the last of them to be suspended.
+- **On a phone held upright a pill above the bar** does the same within the thumb's reach, for the window of a floating tab or of the dev console: a small one at the
+  end of the row, with the site's icon, or the console's, and an arrow. With the window parked the arrow points down, and a tap brings it back with the focus. With the window open it points up,
+  and a tap parks it. It never closes anything, and the handle at the top stays.
+  - It is there for as long as the window is, and makes way with the bar for what is over the page: the menu, sheets, typing an address, Find in page, the tab switcher, a
+    preview, the page's keyboard and fullscreen.
+  - With both windows there it is for the one used last **(default)**.
+  - A parked preview's pill stands beside it, on the inner side, as its icon alone. An offer to reopen a tab has the room left, and is two icons where that is too little for its name **(default)**.
+  - Beside a small bar it is on that one's row and as high, outside the preview's **(default)**. Where the two leave the address no room, it is without its arrow.
 - **The focus** is with the page touched last, which has the ring of a focused pane. The address, Back, Reload, Find in page and the menu act on it, and
   the touch still reaches the page. Opening the window gives it the focus, and parking it gives it back. Only the page under it collapses the bar,
   colors it and can be pulled down.
@@ -1054,7 +1062,7 @@ the next time.
 - **Nothing lies under it**: a tap or scroll beside it is the page's, and a tap there does not close it.
 - **Parking**: pushed out over its edge, from anywhere in it or by the grip at its smallest, or from its menu, it leaves a handle there with the number of errors, and moves as the
   library's windows do. At the top a list keeps its scrolling: a swipe up on one parks the window only if it starts with nothing further to scroll. Parked it goes on
-  following the page. The handle pulls it out, and a swipe along the edge closes it. At a side it stands above a parked library window's.
+  following the page. The handle pulls it out, as does the [pill above the bar](#floating-tabs) on a phone, and a swipe along the edge closes it. At a side it stands above a parked library window's.
 - **Parked at the top, the whole status bar has the console's own background**, with the clock and icons on it in the colors that suit it rather than the page, and the handle hangs from its middle,
   one piece with it, over the top of the page. Nothing on the page moves. It is the window's foot, which stays behind there as the window goes on over the edge, under the finger too, and is
   the window's again as that comes back. Parked at a side, it leaves the status bar to the page.

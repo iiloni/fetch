@@ -27,6 +27,7 @@ In `ui/devconsole`, over the frame in `ui/window`:
 - `parksWhenPushed` on the panel lets a swipe from anywhere in it push the window out, whichever tab is showing. A list needs nothing for that: what it cannot scroll reaches the
   window by nested scroll (`PushedOnNode`), if it could not from the finger's first move on. Text that is being selected and rows with `keepsSidewaysDrags` keep their drags.
 - `ParkHandle` rides on the window's inner edge, at the top as at the sides, and goes on under whatever the system has there.
+- At the top the pill over the bar (`WindowPill`, [bar.md](bar.md)) parks it and brings it down too, while the console is the window used last.
 - `ParkShelf` is the window's glass over the whole status bar, for one parked at the top. It is the window's foot (`EdgeWindow`'s `foot`), which on the last of the way (`EdgeWindowState.morph`)
   widens to the sides of the screen and stays over the bar. It draws the handle too, as one shape, so neither that nor the foot has glass of its own then: the console is glass all over
   and `leavesFootToShelf`. `EdgeWindowState.shelf` is how much of the bar it covers. While `isUnderStatusBar`, `BrowserScreen` has the bar's icons suit the theme rather than the page, and
