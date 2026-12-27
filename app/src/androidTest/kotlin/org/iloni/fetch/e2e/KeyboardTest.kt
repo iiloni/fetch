@@ -295,9 +295,10 @@ class KeyboardTest {
         awaitKeysScroll("the tab beside it closing")
 
         fetch.open(first)
-        onMain { check(browser.openPair(two, activeTab())) }
+        val three = activeTab()
+        onMain { check(browser.openPair(two, three)) }
         fetch.await("both panes are there") { browser.pairedSession.value != null }
-        for (pane in listOf(two, activeTab(), two)) {
+        for (pane in listOf(two, three, two)) {
             onMain { browser.selectTab(pane) }
             fetch.await("the pane has the bar") { activeTab() == pane }
             awaitKeysScroll("the focus moving between panes")
@@ -345,13 +346,17 @@ class KeyboardTest {
         }
     }
 
-    /** Page Down moves the page showing, which nobody has touched since [what] brought it up. */
+    /** Page Down moves the page showing, which nobody has touched since [what] brought it up. Home brings the bar back. */
     private fun awaitKeysScroll(what: String) {
         val session = fetch.session
         val from = fetch.scrollY
         press(KeyEvent.KEYCODE_PAGE_DOWN)
         fetch.await("after $what the page takes Page Down", 10_000) { fetch.scrollY > from }
         assertSame(session, fetch.session)
+        press(KeyEvent.KEYCODE_MOVE_HOME)
+        fetch.await("the page is at its top again, with its bar") {
+            fetch.scrollY == 0 && fetch.shows(fetch.described(R.string.bar_menu))
+        }
     }
 
     private fun press(key: Int) = InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(key)
