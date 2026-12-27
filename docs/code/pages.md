@@ -22,7 +22,7 @@ status bar and bottom edge).
 - Tabs picked in quick succession never wait for each other's fades.
 - These cut instead, under the cover: the tab switcher, a change between regular and private, picture-in-picture and a `SurfaceView`.
 - A new tab's page brings itself in over the last one (`NewTabEntrance`, see [tabs.md](tabs.md)).
-- The status bar goes with the page in sight.
+- The status bar goes with the page in sight. An expanding preview brings its own ([links.md](links.md)).
 - A floating tab's page is a layer too, over the others (`PageStack.floating`, [floating-tabs.md](floating-tabs.md)). A page that comes from its window or goes
   there keeps its layer, and with it its surface.
 

@@ -397,7 +397,8 @@ A **peek preview** shows where a link leads without leaving the page:
   tab, just as if expanded, and the window opens from there **(default)**. That is so whatever expanding is set to do: the page
   the preview was over stays, one Back further. Only a tap on the page does it, never the page alone.
 - **Expand** has the window grow into the whole page, exactly as it is, scrolled and filled in, without
-  loading it again, while the preview's site turns into the bar's address, in whatever form the bar has. **Open in split
+  loading it again, while the preview's site turns into the bar's address, in whatever form the bar has. It takes in the status bar as it
+  grows: that turns to the page's color along with the window, and the clock and icons once the window is behind them **(default)**. **Open in split
   view** keeps the page beside or below the one it came from: the window makes way for it, and the bar stays with the page
   the link was in.
 - Expanding **opens a new tab (default)** or **replaces the current tab**, as chosen in Settings. Holding the button
