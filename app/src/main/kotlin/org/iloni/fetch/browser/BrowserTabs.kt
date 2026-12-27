@@ -55,6 +55,11 @@ data class BrowserTabsState(
     /** The groups of each set, in no particular order; every one has a tab. Private ones are never saved. */
     val normalGroups: List<TabGroup> = emptyList(),
     val privateGroups: List<TabGroup> = emptyList(),
+    /** The tab of each set whose page stands in a window over the others, one at most. Never saved. */
+    val normalFloating: FloatingTab? = null,
+    val privateFloating: FloatingTab? = null,
+    /** The window has room for a floating tab over the stage. Without it one that is out waits as if parked. */
+    val hasRoomToFloat: Boolean = true,
 ) {
     val isPrivate: Boolean get() = mode == BrowsingMode.Private
 
@@ -64,11 +69,22 @@ data class BrowserTabsState(
     /** The groups of the set that is showing. */
     val groups: List<TabGroup> get() = groupsOf(isPrivate)
 
-    /** The tab on the stage, the page under the bar: the focused pane in split view. */
-    val stageTabId: String? get() = if (isPrivate) activePrivateTabId else activeNormalTabId
+    /**
+     * The tab on the stage, the page under the bar and under a floating one: the focused pane in split view, or
+     * the pane that had the focus last.
+     */
+    val stageTabId: String? get() = stageOf(isPrivate)
 
-    /** The tab that the bar and everything else acts on. For now that is always the stage's. */
-    val activeTabId: String? get() = stageTabId
+    val stageTab: TabModel? get() = stageTabId?.let(::find)
+
+    /** The floating tab of the set that is showing, its window out or parked. */
+    val floating: FloatingTab? get() = floatingOf(isPrivate)
+
+    /** The same while its page is on screen. */
+    val floatingOut: FloatingTab? get() = floating?.takeIf { hasRoomToFloat && !it.isParked }
+
+    /** The tab that the bar and everything else acts on: that of the page touched last. */
+    val activeTabId: String? get() = floatingOut?.takeIf { it.hasFocus }?.tabId ?: stageTabId
 
     val activeTab: TabModel? get() = activeTabId?.let(::find)
 
@@ -83,8 +99,12 @@ data class BrowserTabsState(
     /** The tab in the other pane, beside the stage's. */
     val pairedTab: TabModel? get() = split?.let { pair -> stageTabId?.let(pair::other) }?.let(::find)
 
-    /** Whether [id]'s page is on screen, in either pane. */
-    fun isOnScreen(id: String): Boolean = id == stageTabId || split?.contains(id) == true
+    /** Whether [id]'s page is on screen, in either pane or in a window over them. */
+    fun isOnScreen(id: String): Boolean =
+        id == stageTabId || split?.contains(id) == true || id == floatingOut?.tabId
+
+    /** The tab on the stage of the regular or private set, whichever is showing. */
+    internal fun stageOf(isPrivate: Boolean): String? = if (isPrivate) activePrivateTabId else activeNormalTabId
 
     fun find(id: String): TabModel? = normalTabs.firstOrNull { it.id == id } ?: privateTabs.firstOrNull { it.id == id }
 
@@ -94,13 +114,14 @@ data class BrowserTabsState(
      * What system back does once the active tab's page has no history left (spec: Gestures):
      * return to the page this one took the place of, or to the tab whose link opened it, or close it and
      * return to the app that sent it.
-     * Null when back leaves Fetch.
+     * Null when back leaves Fetch, or parks the window of a floating tab, which it never closes.
      */
     val backFromFirstPage: TabBack?
         get() {
             val tab = activeTab ?: return null
             return when {
                 tab.hasPageBefore -> TabBack.ReturnToPage
+                isFloating(tab.id) -> null
                 tab.parentId != null && tabs.any { it.id == tab.parentId } -> TabBack.ReturnToOpener
                 tab.openedByApp -> TabBack.ReturnToApp
                 else -> null
