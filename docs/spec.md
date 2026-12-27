@@ -586,8 +586,12 @@ page (24 dp), or a turn of the wheel, brings a hidden bar back, even if the page
 
 A **grid** of tab cards, anchored to the bottom so the newest tabs and the New tab control
 sit under the thumb: two columns on a phone, and as many more as keep each card at least
-180 dp wide, up to four, on an unfolded Fold or a tablet. A short set leaves the top empty
-rather than growing its cards. Cards close by swiping sideways or with their close control.
+180 dp wide, up to four, on an unfolded Fold or a tablet. The cards **fill it from the bottom left**, to the right
+and then upward: the pinned tabs first (see *Pinned tabs*), then the others from the newest to the oldest **(default)**. So a row that
+is not full is at the top, or right below a group, with its gap at the right. Private tabs lie the same way, and so do the cards to choose from for a split view or
+behind a floating tab. A short set leaves the top empty
+rather than growing its cards. A long one opens at its bottom, or as far up as it takes to have the active tab's card in sight. As tabs come and go, the cards
+before them stay where they are and those after them move up or down. Cards close by swiping sideways or with their close control.
 A swiped card fades out from where it was let go. A card keeps its page's picture through every change around
 it, and until a newer one is there; only a tab without a picture shows its site's icon and host instead. A picture
 that is still being read, as after Android ended the app, leaves its place plain for that moment **(default)**, and so does a site's icon that Fetch let go of to free memory.
@@ -607,16 +611,16 @@ page to go back in, such as the new tab page. With reduced motion they fade in p
   from the undo bar for a few seconds, all at once and as they were, and one by one from the menu after that; closing several private tabs asks
   first, as they never come back **(default)**. It leaves pinned tabs open (see *Pinned tabs*).
 - **Selecting tabs** starts by holding a card or a group's header, or with the button at the top left. Dragging
-  on from the hold selects every tab up to the finger, in the tabs' order, the grid scrolling by itself near its
+  on from the hold selects every tab up to the finger, in the order the grid fills up **(default)**, the grid scrolling by itself near its
   ends; taps then choose more or fewer. The dock turns into a bar that offers Select all or Deselect, Group (a new
   group, an existing one, or out of theirs), Pin or, with only pinned ones chosen, Unpin, Bookmark (web pages not bookmarked yet), Split and Close. **Split** opens a split view and takes
-  exactly two tabs, in the order they were chosen or, for those of one drag, in the tabs' order. It is dimmed otherwise, and where two pages do
+  exactly two tabs, in the order they were chosen or, for those of one drag, in the order the grid fills up. It is dimmed otherwise, and where two pages do
   not fit **(default)**. The switcher closes into the two panes, which take the place of the pair the set had; no tab moves and groups stay
   as they are. Back ends the selection before it closes the switcher.
 - **Tab groups** gather tabs of one set under a color and, if wanted, a name
   ([ADR 0007](decisions/0007-tab-groups.md)). In the grid a group is one card, tinted in its color, with its
   name on a colored tag and its tabs' cards on it. It takes the grid's whole width, on
-  phones and tablets alike, with its tabs in as many columns as the grid has. Its header folds its tabs away; the tab on screen stays in sight. The header's button changes the name and
+  phones and tablets alike, with its tabs in as many columns as the grid has. They fill it from the bottom left as well, under the header **(default)**, and what comes after a group starts a row of its own above it. Its header folds its tabs away; the tab on screen stays in sight, and a header in a long grid stays under the finger. The header's button changes the name and
   color, or ungroups the tabs, which stay open. A link opened from a grouped tab joins its group
   **(default)**, and a group ends with its last tab. Private groups are never saved.
 - **A floating tab's card** has a small window badge, and choosing it brings its window out. It stays in sight in a folded group
@@ -631,14 +635,14 @@ name, **Pin tab**, and an icon of its own.
 - **Where to pin**: hold a tab in the switcher, and more with it if wanted, then Pin; or hold it in the tab strip and let go.
   The same places unpin it, and so does the pin on its card in the switcher. Assistive technology has it among the tab's own actions. It is
   not in the menu.
-- **In the tab switcher** all tabs are one grid, with the pinned ones at the bottom, right after the others. Their cards are like the others', but
+- **In the tab switcher** all tabs are one grid, with the pinned ones at the bottom: the first is at the bottom left, and the others follow right after them. Their cards are like the others', but
   a pin has the close button's place, and a tap on it unpins the tab. A swipe closes the card as ever, and so does Close once it is selected.
 - **In the tab strip** they are at the left, before all others, and only their site's icon shows, without a close control.
   *Pinned tabs as icons* in Settings › Toolbar, on at first, gives them their titles back, after a small pin. They scroll along with the
   others, so that many of them leave a narrow strip its room **(default)**. In split view the icon has Exit split view beside it.
 - **They come first** wherever tabs have an order, such as a swipe on the pill. One newly pinned goes after the others that are, and one
-  unpinned before all that are not, or after those from the switcher, where that is next to the pinned ones and the card stays under the
-  finger **(default)**. Tabs cannot be reordered by hand, so there is no dragging one across the border.
+  unpinned before all that are not, or after those from the switcher, where that is next to the pinned ones: the last of them stays under
+  the finger, and another only makes way for those still pinned **(default)**. Tabs cannot be reordered by hand, so there is no dragging one across the border.
 - **They stay open** when many tabs close at once. Close all keeps them, and the undo bar says how many; with nothing else open it only
   says that they stay. Closing selected tabs with pinned ones among them asks first, naming how many, and can keep those. Closing one by
   a swipe, its menu or a gesture is as with any tab, and so is bringing it back. A window that its page would close stays too

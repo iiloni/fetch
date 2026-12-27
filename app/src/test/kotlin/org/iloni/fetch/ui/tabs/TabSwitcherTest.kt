@@ -88,17 +88,18 @@ class TabSwitcherTest {
         show()
         val bounds = compose.onAllNodesWithTag(TAB_CARD_TAG).fetchSemanticsNodes().map { it.boundsInRoot }
         assertEquals(3, bounds.size)
-        // Two in the first row, side by side; the third starts the next row at the left.
-        assertEquals(bounds[0].top, bounds[1].top, 0.5f)
-        assertTrue(bounds[1].left > bounds[0].right)
-        assertEquals(bounds[0].left, bounds[2].left, 0.5f)
-        assertTrue(bounds[2].top > bounds[0].bottom)
+        // The oldest is alone in the top row, at the left; the newest is at the bottom left, with the one before beside it.
+        val (one, two, three) = listOf("One", "Two", "Three").map { card(it).fetchSemanticsNode().boundsInRoot }
+        assertEquals(three.top, two.top, 0.5f)
+        assertTrue(two.left > three.right)
+        assertEquals(three.left, one.left, 0.5f)
+        assertTrue(one.bottom < three.top)
 
         // A short set sits right above the dock, under the thumb, not at the top.
         val dock = compose.onNodeWithTag(TAB_DOCK_TAG).fetchSemanticsNode().boundsInRoot
-        val gap = with(compose.density) { (dock.top - bounds[2].bottom).toDp() }
+        val gap = with(compose.density) { (dock.top - three.bottom).toDp() }
         assertTrue("cards sit just above the dock, $gap away", gap in 0.dp..64.dp)
-        assertTrue(bounds[0].top > rootHeight() / 3)
+        assertTrue(one.top > rootHeight() / 3)
     }
 
     @Test

@@ -82,16 +82,18 @@ In `ui/tabs`:
   detached controls: the Tabs / Private toggle and Done on thick glass, with New tab between them.
 - `SwitcherTopBar` has Select at the top left and Close all at the top right. Both lie flat until cards come under them (`SwitcherCover`). Every icon button names itself while held
   (`ui/HoldTooltip.kt`, shared with split view's handle).
-- `TabGrid` is laid out by the pure `switcherPlan` rather than a Compose grid. A group (`switcherEntries`; a collapsed one keeps its tabs on screen) is one tinted
+- `TabGrid` is laid out by the pure `switcherPlan` rather than a Compose grid, from the bottom left upward in `inGridOrder`: pinned tabs, then the others from the newest.
+  Places are measured from the grid's bottom, and the list scrolls from there (`reverseScrolling`), so what changes above a card never moves it. `SwitcherPlan.places` are from the top row down, as TalkBack
+  reads them and scrolls. A tapped group header stays in place as the list scrolls along (`GridChanges.toScroll`). A group (`switcherEntries`; a collapsed one keeps its tabs on screen) is one tinted
   `TabGroupCard`, always the grid's whole width.
 - `TabSelection` (an `ItemSelection`, `ui/`, shared with Downloads) is hoisted in `BrowserScreen`. Holding a card or header, or Select, starts it, and a drag on from the hold extends it. The dock's glass widens into its bar
   (`DockMorph`, holding `BulkBar`: Select all, Group, Pin or Unpin, Bookmark, Split for exactly two, Close). `inOrder` has the tabs as they were chosen.
 - `TabGroupDialogs.kt` has the group's name and color, the group picker and the confirmation before several private tabs close. `ClosePinnedTabsDialog` asks
   before a selection with pinned tabs does.
-- **Pinned tabs** are first among the tabs and last in the grid (`inGridOrder`), so one unpinned there goes to the end of the others (`unpinTabs` with `asLast`). A selection dragged over the grid follows the grid's order.
+- **Pinned tabs** are first among the tabs and in the grid, where the last of the others follows them, so one unpinned there goes to the end of the others (`unpinTabs` with `asLast`). A selection dragged over the grid follows the order in which it fills up.
 - **Undo** lasts a few seconds for closed regular tabs, which stay open but hidden until it is over. A card goes as the button is
   tapped or the swipe let go. The undo bar and the room the cards make for it move on one progress (`UndoRoom`), which stops while the
-  switcher leaves. A long list makes room only at its end, and with reduced motion the bar fades in place.
+  switcher leaves. A long list makes room only at its bottom, and with reduced motion the bar fades in place.
 
 ## The way in and out of the switcher
 

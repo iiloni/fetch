@@ -4,7 +4,7 @@ import androidx.compose.ui.unit.IntRect
 import org.iloni.fetch.browser.TabGroup
 import kotlin.math.roundToInt
 
-/** What the switcher's grid lists, in the tabs' order. */
+/** What the switcher's grid lists, in its own order ([inGridOrder]). */
 internal sealed interface SwitcherEntry {
     data class Single(
         val card: TabCard,
@@ -44,10 +44,13 @@ internal fun switcherEntries(
     }
 }
 
-/** Pinned tabs come first among the tabs, and at the grid's end, where the thumb is (ADR 0009). */
+/**
+ * The order in which the grid fills up from its bottom left, where the thumb is: the pinned tabs in theirs (ADR 0009),
+ * then the others from the newest to the oldest.
+ */
 internal fun List<TabCard>.inGridOrder(): List<TabCard> {
     val (pinned, others) = partition { it.isPinned }
-    return others + pinned
+    return pinned + others.asReversed()
 }
 
 /** What the grid is laid out with, in pixels. */
@@ -61,7 +64,10 @@ internal data class SwitcherMetrics(
     val header: Int,
 )
 
-/** Where one thing stands in the grid, from its top left corner. */
+/**
+ * Where one thing stands in the grid, from its bottom left corner: up is negative. So what comes and goes above
+ * something never moves it.
+ */
 internal sealed interface SwitcherPlace {
     /** The tab's own id for a card. */
     val key: String
@@ -85,15 +91,19 @@ internal sealed interface SwitcherPlace {
     }
 }
 
-/** The grid laid out: its [places] in the tabs' order, each group before its cards, and how tall it is. */
+/**
+ * The grid laid out: its [places] and how tall it is. They are in the order they are read out, from the top row down,
+ * each group before its cards: that is the way TalkBack scrolls on by itself once it is past the last one in sight.
+ */
 internal class SwitcherPlan(
     val places: List<SwitcherPlace>,
     val height: Int,
     private val metrics: SwitcherMetrics,
 ) {
     /**
-     * How far down the grid opens: at [tabId]'s card, the active tab's without one, or its group's top when the card
-     * is in the group's first row, whose header would otherwise wait out of reach behind the controls above.
+     * How far up the grid has to show as it opens: to the top of [tabId]'s card, the active tab's without one, or to
+     * its group's when the card is in the group's top row, whose header would otherwise wait out of reach behind the
+     * controls above.
      */
     fun openingOn(tabId: String? = null): Int {
         val card =
@@ -101,8 +111,8 @@ internal class SwitcherPlan(
                 it is SwitcherPlace.Card && if (tabId == null) it.card.isActive else it.card.id == tabId
             } as? SwitcherPlace.Card ?: return 0
         val group =
-            places.firstOrNull { it is SwitcherPlace.Group && it.group.id == card.groupId } ?: return card.bounds.top
-        return if (card.bounds.top == group.bounds.top + metrics.header) group.bounds.top else card.bounds.top
+            places.firstOrNull { it is SwitcherPlace.Group && it.group.id == card.groupId } ?: return -card.bounds.top
+        return if (card.bounds.top == group.bounds.top + metrics.header) -group.bounds.top else -card.bounds.top
     }
 
     /** The tabs at [x], [y]: a card's own, or all of a group's at its header. None between them. */
@@ -122,8 +132,9 @@ internal class SwitcherPlan(
 }
 
 /**
- * Lays [entries] out from the top: loose cards in rows, and each group across the whole width with its own
- * cards in as many columns. What follows a group starts a row of its own.
+ * Lays [entries] out from the bottom left, to the right and then upward: loose cards in rows, and each group across the
+ * whole width with its own cards in as many columns, by the same rule below its header. What follows a group starts a
+ * row of its own. A row that is not full, the top one or one below a group, has its gap at the right.
  */
 internal fun switcherPlan(
     entries: List<SwitcherEntry>,
@@ -136,11 +147,11 @@ internal fun switcherPlan(
     val cardHeight = ((step - gap) / CARD_ASPECT).roundToInt()
     val innerHeight = ((innerStep - inset) / CARD_ASPECT).roundToInt()
     val places = mutableListOf<SwitcherPlace>()
-    var top = 0
+    var bottom = 0
     var column = 0
 
     fun endRow() {
-        if (column > 0) top += cardHeight + gap
+        if (column > 0) bottom -= cardHeight + gap
         column = 0
     }
 
@@ -149,27 +160,27 @@ internal fun switcherPlan(
             is SwitcherEntry.Single -> {
                 val left = (column * step).roundToInt()
                 val right = ((column + 1) * step).roundToInt() - gap
-                places += SwitcherPlace.Card(entry.card, IntRect(left, top, right, top + cardHeight))
+                places += SwitcherPlace.Card(entry.card, IntRect(left, bottom - cardHeight, right, bottom))
                 if (++column == columns) endRow()
             }
 
             is SwitcherEntry.Group -> {
                 endRow()
                 val rows = (entry.cards.size + columns - 1) / columns
-                val bottom = top + header + rows * (innerHeight + inset)
+                val top = bottom - header - rows * (innerHeight + inset)
                 places += SwitcherPlace.Group(entry.group, entry.tabIds, IntRect(0, top, width, bottom))
                 entry.cards.forEachIndexed { index, card ->
                     val start = inset + (index % columns * innerStep).roundToInt()
                     val end = ((index % columns + 1) * innerStep).roundToInt()
-                    val row = top + header + index / columns * (innerHeight + inset)
-                    places += SwitcherPlace.Card(card, IntRect(start, row, end, row + innerHeight), entry.group.id)
+                    val foot = bottom - inset - index / columns * (innerHeight + inset)
+                    places += SwitcherPlace.Card(card, IntRect(start, foot - innerHeight, end, foot), entry.group.id)
                 }
-                top = bottom + gap
+                bottom = top - gap
             }
         }
     }
-    endRow()
-    return SwitcherPlan(places, (top - gap).coerceAtLeast(0), metrics)
+    val height = -(places.minOfOrNull { it.bounds.top } ?: 0)
+    return SwitcherPlan(places.sortedWith(compareBy({ it.bounds.top }, { it.bounds.left })), height, metrics)
 }
 
 /** Taller than wide, like the phone page each card pictures. */

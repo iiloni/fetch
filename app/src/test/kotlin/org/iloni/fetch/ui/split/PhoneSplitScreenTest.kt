@@ -483,7 +483,8 @@ class PhoneSplitScreenTest {
         assertEquals("the pages keep theirs", 2, surfaces.size)
 
         compose.mainClock.autoAdvance = false
-        compose.onAllNodesWithTag(TAB_CARD_TAG)[1].performClick()
+        // The newer one, which has the focus, is at the left.
+        compose.onAllNodesWithTag(TAB_CARD_TAG)[0].performClick()
         compose.mainClock.advanceTimeBy(80)
         compose.waitForIdle()
         assertEquals("both grow back", 2, heroes().size)
