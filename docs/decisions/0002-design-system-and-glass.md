@@ -325,7 +325,8 @@ is a wall of boxes, and in a window this low they leave hardly any glass. What m
 and the page's colors behind the text are bounded by the thick glass: `FetchColorsTest` holds every text role, and a warning's amber, to 4.5:1 on the wash
 over any page and with any site's tint on the glass. On light the wash is therefore a warm grey rather than ink: it shades the white glass over a light page, more
 than Throw's 4% of ink does, and hardly the glass over a black one, where muted text has no contrast to spare. On dark it is darker than the glass. It is also why an error is told by
-its red text and its sign alone: red on a wash of red falls below that. The rest is the library's: its motion, its dissolving ends, the glass of its dock.
+its red text and its sign alone: red on a wash of red falls below that. A form lies in such groups too: a field is a row, name over text, with a `glassField` of its own only while it is typed in,
+and its name is not muted then, as muted text is only sure to be read on the group itself. The rest is the library's: its motion, its dissolving ends, the glass of its dock.
 
 Going into a folder slides 56 dp and fades (`LibraryPlaces`), on `pane` and `quick`: enough to tell in from out without a
 screenful of text crossing another. What leaves takes no more taps and is gone for TalkBack at once. Tiles make room on `pane`,

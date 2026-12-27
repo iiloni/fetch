@@ -101,7 +101,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -147,6 +146,7 @@ import org.iloni.fetch.core.design.animateFractionAsState
 import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.tier.LayoutTier
+import org.iloni.fetch.ui.FieldWithKeyboard
 import org.iloni.fetch.ui.HoldTooltipState
 import org.iloni.fetch.ui.KeyboardPrivacy
 import org.iloni.fetch.ui.actions.BrowserAction
@@ -973,11 +973,15 @@ fun BrowserBar(
 
                         // Keyed to the tier: after a fold the field takes the keyboard back.
                         PillContent.Editing -> {
-                            EditingPill(editor, actions, Modifier.width(inputWidth), refocus = tier)
+                            FieldWithKeyboard(refocus = tier) { focusRequester ->
+                                EditingPill(editor, actions, focusRequester, Modifier.width(inputWidth))
+                            }
                         }
 
                         PillContent.Find -> {
-                            FindPill(find, actions, Modifier.width(inputWidth), refocus = tier)
+                            FieldWithKeyboard(refocus = tier) { focusRequester ->
+                                FindPill(find, actions, focusRequester, Modifier.width(inputWidth))
+                            }
                         }
                     }
                 }
@@ -1611,17 +1615,11 @@ private fun MiniAddress(
 private fun EditingPill(
     value: TextFieldValue,
     actions: BarActions,
+    focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
-    refocus: Any? = null,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
-    val focusRequester = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(focusRequester, refocus) {
-        focusRequester.requestFocus()
-        keyboard?.show()
-    }
     val context = LocalContext.current
     val clipboard: ClipboardManager? = remember(context) { context.getSystemService(ClipboardManager::class.java) }
     // Only the clip's description is read here, which never shows the system's paste notice.
@@ -1712,17 +1710,11 @@ private fun EditingPill(
 private fun FindPill(
     find: FindChrome,
     actions: BarActions,
+    focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
-    refocus: Any? = null,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
-    val focusRequester = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(focusRequester, refocus) {
-        focusRequester.requestFocus()
-        keyboard?.show()
-    }
     val fieldLabel = stringResource(R.string.find_field)
     val hasQuery = find.query.text.isNotEmpty()
     // Stepping waits for the page's answer: the counts until then describe another query.

@@ -107,6 +107,7 @@ internal data class DevConsolePage(
     val host: String?,
     val isPrivate: Boolean,
     val onReload: () -> Unit,
+    val isLoading: Boolean = false,
 )
 
 /**
@@ -282,6 +283,7 @@ private fun DevConsolePanel(
             when (tab) {
                 DevConsoleTab.Console -> ConsoleTab(state, page)
                 DevConsoleTab.Network -> NetworkTab(state, page)
+                DevConsoleTab.Storage -> StorageTab(state, page)
             }
         }
         // Here rather than in the tabs, so that it is still while they change.
@@ -349,6 +351,7 @@ private fun DevConsoleHeader(
             when (state.tab) {
                 DevConsoleTab.Console -> consoleMenuItems(state.console, page)
                 DevConsoleTab.Network -> networkMenuItems(state.network)
+                DevConsoleTab.Storage -> storageMenuItems(state.storage)
             }
         LibraryMenuButton(
             ofTab + items,

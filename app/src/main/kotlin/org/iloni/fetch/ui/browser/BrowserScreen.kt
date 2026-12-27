@@ -1939,6 +1939,7 @@ fun BrowserScreen(
                         host = pageLabel.pageName().takeUnless { isOnNewTabPage },
                         isPrivate = tabs.isPrivate,
                         onReload = { controller.reload() },
+                        isLoading = page.isLoading,
                     ),
                 window = window,
                 side = if (tier == LayoutTier.Expanded) sheetSide else UrlPillSide.Right,
