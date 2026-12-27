@@ -97,11 +97,11 @@ class SwitcherPlanTest {
         val tabs = "a b G:c G:d G:e f"
 
         fun opening(active: String) = switcherPlan(entries(tabs, active = active), METRICS)
-        assertEquals(0, opening("a").opening)
-        assertEquals(opening("c").group("G").top, opening("c").opening)
-        assertEquals(opening("d").group("G").top, opening("d").opening)
-        assertEquals("a row further down", opening("e").of("e").top, opening("e").opening)
-        assertEquals("outside the group", opening("f").of("f").top, opening("f").opening)
+        assertEquals(0, opening("a").openingOn())
+        assertEquals(opening("c").group("G").top, opening("c").openingOn())
+        assertEquals(opening("d").group("G").top, opening("d").openingOn())
+        assertEquals("a row further down", opening("e").of("e").top, opening("e").openingOn())
+        assertEquals("outside the group", opening("f").of("f").top, opening("f").openingOn())
     }
 
     @Test

@@ -54,6 +54,7 @@ val BarAction.title: Int
             BarAction.FindInPage -> R.string.menu_find
             BarAction.DesktopSite -> R.string.menu_desktop
             BarAction.DarkPage -> R.string.menu_dark_page
+            BarAction.SplitView -> R.string.split_menu
             BarAction.SiteSettings -> R.string.menu_site_settings
             BarAction.Settings -> R.string.menu_settings
         }
@@ -103,6 +104,7 @@ val BarAction.icon: ImageVector
             BarAction.FindInPage -> FetchIcons.Search
             BarAction.DesktopSite -> FetchIcons.Desktop
             BarAction.DarkPage -> FetchIcons.Moon
+            BarAction.SplitView -> FetchIcons.SplitView
             BarAction.SiteSettings -> FetchIcons.Site
             BarAction.Settings -> FetchIcons.Settings
         }

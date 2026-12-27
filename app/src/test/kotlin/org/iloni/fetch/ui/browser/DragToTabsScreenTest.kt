@@ -17,6 +17,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
@@ -29,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
@@ -48,7 +51,10 @@ import org.iloni.fetch.ui.bar.TAB_STRIP_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.tabs.TAB_CARD_TAG
+import org.iloni.fetch.ui.tabs.TAB_DROP_NAME_TAG
 import org.iloni.fetch.ui.tabs.TAB_HERO_TAG
+import org.iloni.fetch.ui.tabs.TAB_NEW_TAG
+import org.iloni.fetch.ui.tabs.TAB_PICK_BAR_TAG
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -415,6 +421,157 @@ class DragToTabsScreenTest {
         show(BarGestures(swipeUp = SwipeUp.TabSwitcher))
         threeTabs()
         assertOnlyLettingGoOpens()
+    }
+
+    // Into split view
+
+    @Test
+    fun heldInTheUpperHalfThePageGoesThereForAnotherTabToBeChosen() {
+        show()
+        val ids = threeTabs()
+        lift(up = 300)
+        assertFalse(exists(TAB_DROP_NAME_TAG))
+        assertEquals(1, played.size)
+        node(BAR_TAG).performTouchInput { repeat(10) { moveBy(Offset(0f, -20.dp.toPx()), delayMillis = 60) } }
+        assertTrue(exists(TAB_DROP_NAME_TAG))
+        assertEquals("told as the half has it", 2, played.size)
+        val held = hero()!!
+        assertEquals("small enough to see where it goes", with(compose.density) { 132.dp.toPx() }, held.width, 2f)
+        letGo()
+        assertNull(hero())
+        assertTrue(exists(TAB_PICK_BAR_TAG))
+        assertNull("nothing is among the tabs yet", controller.tabs.value.split)
+        assertEquals(ids[1], activeTab)
+        compose.onNodeWithText("three").performClick()
+        compose.waitForIdle()
+        assertEquals(SplitPair(ids[1], ids[2]), controller.tabs.value.split)
+        assertEquals("the one chosen has the focus", ids[2], activeTab)
+        assertFalse(exists(TAB_SWITCHER_TAG))
+    }
+
+    @Test
+    fun newTabComesInWhereItAlwaysStandsAsThePageLands() {
+        show()
+        threeTabs()
+        lift(up = 500)
+        compose.waitForIdle()
+
+        fun newTab() = node(TAB_NEW_TAG).fetchSemanticsNode().boundsInRoot
+        var last = newTab()
+        val center = last.center
+        compose.mainClock.autoAdvance = false
+        node(BAR_TAG).performTouchInput {
+            advanceEventTime(100)
+            up()
+        }
+        repeat(40) {
+            compose.mainClock.advanceTimeByFrame()
+            val now = newTab()
+            assertEquals("frame $it", 0f, (now.center - center).getDistance(), 0.5f)
+            assertTrue("frame $it: it only grows", now.width >= last.width - 0.5f)
+            last = now
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertTrue(exists(TAB_PICK_BAR_TAG))
+        assertEquals(
+            "all of it",
+            with(compose.density) { 56.dp.toPx() },
+            newTab().width,
+            6.dp.value * compose.density.density,
+        )
+    }
+
+    @Test
+    fun takenBackDownItIsTheSwitcherAgain() {
+        show()
+        threeTabs()
+        lift(up = 500)
+        assertTrue(exists(TAB_DROP_NAME_TAG))
+        node(BAR_TAG).performTouchInput { repeat(10) { moveBy(Offset(0f, 20.dp.toPx()), delayMillis = 60) } }
+        assertFalse(exists(TAB_DROP_NAME_TAG))
+        letGo()
+        assertTrue(exists(TAB_SWITCHER_TAG))
+        assertFalse(exists(TAB_PICK_BAR_TAG))
+    }
+
+    @Test
+    fun aFlickPastTheMiddleIsTheSwitcher() {
+        show()
+        threeTabs()
+        node(BAR_TAG).performTouchInput {
+            down(center)
+            repeat(12) { moveBy(Offset(0f, -50.dp.toPx()), delayMillis = 10) }
+            up()
+        }
+        compose.waitForIdle()
+        assertTrue(exists(TAB_SWITCHER_TAG))
+        assertFalse(exists(TAB_PICK_BAR_TAG))
+    }
+
+    @Test
+    fun theOnlyTabGetsANewOneBesideIt() {
+        show()
+        compose.runOnIdle {
+            controller.openSession().loadUrl("https://one.example/")
+            engine.session.finishLoading(title = "one")
+        }
+        compose.waitForIdle()
+        val only = activeTab
+        lift(up = 500)
+        letGo()
+        val state = controller.tabs.value
+        assertEquals(2, state.normalTabs.size)
+        assertEquals(only, state.split?.firstId)
+        assertEquals(state.activeTabId, state.split?.secondId)
+        assertFalse(exists(TAB_SWITCHER_TAG))
+    }
+
+    @Test
+    fun backOverTheUpperHalfLetsGoOfThePage() {
+        show()
+        threeTabs()
+        lift(up = 500)
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        letGo()
+        assertFalse(exists(TAB_SWITCHER_TAG))
+        assertNull(controller.tabs.value.split)
+    }
+
+    @Test
+    @Config(qualifiers = "w914dp-h411dp")
+    fun onItsSideAPhoneOffersNoHalf() = assertNoHalf(WindowGeometry(widthDp = 914f, heightDp = 411f), up = 300)
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun norDoesALargeScreen() = assertNoHalf(TABLET, up = 600)
+
+    private fun assertNoHalf(
+        geometry: WindowGeometry,
+        up: Int,
+    ) {
+        show(geometry = geometry)
+        threeTabs()
+        lift(up = up)
+        assertNotNull(hero())
+        assertFalse(exists(TAB_DROP_NAME_TAG))
+        letGo()
+        assertTrue(exists(TAB_SWITCHER_TAG))
+        assertFalse(exists(TAB_PICK_BAR_TAG))
+    }
+
+    @Test
+    fun norDoesASplitView() {
+        show()
+        val ids = threeTabs()
+        compose.runOnIdle { controller.openPair(ids[0], ids[1]) }
+        compose.waitForIdle()
+        lift(up = 500)
+        assertFalse(exists(TAB_DROP_NAME_TAG))
+        letGo()
+        assertTrue(exists(TAB_SWITCHER_TAG))
+        assertFalse(exists(TAB_PICK_BAR_TAG))
     }
 
     // Cut short

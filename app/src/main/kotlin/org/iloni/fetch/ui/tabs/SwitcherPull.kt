@@ -34,6 +34,10 @@ import kotlin.math.exp
  *
  * Letting go past [COMMIT], or with a quick flick, opens the switcher. Its owner feeds it the
  * bar's swipe, and [TabSwitcherHost] takes over from wherever it is once it is let go.
+ *
+ * On a phone held upright the upper half of the screen is a [target] of its own, which the finger, not the page,
+ * reaches: let go there, the page [lands][Phase.Landing] in that half, for another tab to be chosen beside it. Only a
+ * finger slower than a flick is taken for that, so a flick is the switcher however far it goes.
  */
 @Stable
 class SwitcherPull internal constructor(
@@ -51,6 +55,9 @@ class SwitcherPull internal constructor(
 
         /** Let go or called off, for the page to go back. */
         Returning,
+
+        /** Let go over its [target], for the page to go there. */
+        Landing,
     }
 
     internal var phase by mutableStateOf(Phase.Idle)
@@ -59,6 +66,20 @@ class SwitcherPull internal constructor(
     /** Letting go now opens the switcher. */
     var isArmed by mutableStateOf(false)
         private set
+
+    /** What letting go now has the page land in, rather than on its card. */
+    internal var target by mutableStateOf<DropTarget?>(null)
+        private set
+
+    /** The height of the screen whose upper half is a target, in the switcher's pixels; 0 where there is none. */
+    internal var splitHeight by mutableFloatStateOf(0f)
+
+    /** When the finger last moved over a target, too fast to be taken for it; null while it is not. */
+    internal var passedAt by mutableStateOf<Long?>(null)
+        private set
+
+    /** How much of the held page's way to the size it has over a target it has gone. */
+    internal val aim = Animatable(0f, FetchMotion.FRACTION_THRESHOLD)
 
     /** The switcher is laid out and goes where the finger does. Until then nothing of it shows. */
     internal var isLeading by mutableStateOf(false)
@@ -111,6 +132,19 @@ class SwitcherPull internal constructor(
 
     /** Where the finger took the page, in the switcher's pixels. */
     internal val grabbedAt: Offset get() = grab
+
+    /** Where the page has the finger: a little behind it until it has caught up. */
+    internal val finger: Offset get() = grab + Offset(across, -way) * catchUp.value
+
+    /** How near the finger is to the target, from 0 where nothing shows of it yet to 1 once it is over it. */
+    internal val nearness: Float
+        get() {
+            if (phase != Phase.Held || splitHeight <= 0f) return 0f
+            return ((SPLIT_NEAR - fingerShare()) / (SPLIT_NEAR - SPLIT_AT)).coerceIn(0f, 1f)
+        }
+
+    /** How far down the screen the finger is, as a share of its height. */
+    private fun fingerShare(): Float = (grab.y - way) / splitHeight
 
     val isHeld: Boolean get() = phase == Phase.Held
 
@@ -181,10 +215,31 @@ class SwitcherPull internal constructor(
         across = at.x
         // A little slack, so a finger resting there does not flicker.
         val armed = way >= if (isArmed) commit * DISARM else commit
-        return (armed && !isArmed).also { isArmed = armed }
+        return (armed && !isArmed).also {
+            isArmed = armed
+            reachForTarget()
+        }
     }
 
-    /** The finger lifted if [released], at [timeMillis], or the swipe was cancelled. True if the switcher opens. */
+    /** Takes the finger for the target it is over, unless it only [passes][passedAt], or lets go of that again. */
+    private fun reachForTarget() {
+        val isOver = splitHeight > 0f && fingerShare() < if (target != null) SPLIT_LEFT_AT else SPLIT_AT
+        val passes = isOver && target == null && speed() >= flick
+        passedAt = lastMove.takeIf { passes }
+        target = DropTarget.Split.takeIf { isOver && !passes }
+    }
+
+    /** The finger has stopped over a target that it was too fast for. */
+    internal fun rest() {
+        if (phase != Phase.Held || passedAt == null) return
+        passedAt = null
+        target = DropTarget.Split
+    }
+
+    /**
+     * The finger lifted if [released], at [timeMillis], or the swipe was cancelled. True if the switcher opens; over
+     * its [target] the page is [Phase.Landing] instead.
+     */
     internal fun onPullEnd(
         released: Boolean,
         timeMillis: Long,
@@ -201,8 +256,20 @@ class SwitcherPull internal constructor(
                     isArmed -> true
                     else -> speed >= flick && way >= flickFrom
                 }
-        phase = if (opens) Phase.Opening else Phase.Returning
-        return opens
+        val lands = opens && target != null && speed < flick
+        phase =
+            when {
+                lands -> Phase.Landing
+                opens -> Phase.Opening
+                else -> Phase.Returning
+            }
+        aimAtNothing()
+        return opens && !lands
+    }
+
+    private fun aimAtNothing() {
+        target = null
+        passedAt = null
     }
 
     /**
@@ -225,6 +292,7 @@ class SwitcherPull internal constructor(
         if (phase != Phase.Held) return
         velocity.resetTracking()
         isDropped = atOnce
+        aimAtNothing()
         phase = Phase.Returning
     }
 
@@ -247,6 +315,7 @@ class SwitcherPull internal constructor(
         phase = Phase.Idle
         isLeading = false
         isArmed = false
+        aimAtNothing()
         way = 0f
         across = 0f
     }
@@ -261,6 +330,9 @@ class SwitcherPull internal constructor(
     /** How fast [fraction] goes as the finger lets go, in a second. */
     internal fun fractionVelocity(): Float =
         ((fractionAt(ahead().y) - fractionAt(way)) / VELOCITY_STEP).takeIf { isLeading } ?: 0f
+
+    /** How fast the finger goes as it lets go, in pixels a second on the screen. */
+    internal fun fingerVelocity(): Offset = velocity.calculateVelocity().let { Offset(it.x, -it.y) }
 
     /** Where the finger would be a moment on, across and on its way. */
     private fun ahead(): Offset {
@@ -329,10 +401,21 @@ class SwitcherPull internal constructor(
         val FLICK = 900.dp
         val FLICK_FROM = 16.dp
 
+        /**
+         * The finger is over the upper half above this share of the screen's height, and no longer below the next: a
+         * little slack, so that a finger resting on the line does not flicker. The half begins to show from the last.
+         */
+        private const val SPLIT_AT = 0.5f
+        private const val SPLIT_LEFT_AT = 0.54f
+        private const val SPLIT_NEAR = 0.62f
+
+        /** How wide the page is in hand over a target: small enough to see where it would go. */
+        val AIMED_WIDTH = 132.dp
+
         /** On its way back at this share of a flick's speed, the page goes back from wherever it is. */
         private const val TURN_BACK = 0.3f
         private val SIDEWAYS_FROM = 48.dp
-        private const val RESTED_MILLIS = 50L
+        const val RESTED_MILLIS = 50L
 
         private const val TRACKED_MILLIS = 40L
 
