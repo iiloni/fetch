@@ -49,6 +49,10 @@ class SvgIconServiceTest {
             "$dark $light",
             "$dark @media screen and (prefers-color-scheme:light) { $light }",
             "@media(prefers-color-scheme:light){$light}$dark",
+            "@media not (prefers-color-scheme: dark) { $light } $dark",
+            "$light @media not all and (prefers-color-scheme: light) { rect { fill: #FF0000 } }",
+            "@media (prefers-reduced-motion: reduce) { rect { fill: #FF0000 } } $light",
+            "@media screen and (min-width: 1px) and (max-width: 2px) { rect { fill: #FF0000 } } $light",
         )
         ) {
             val icon =
@@ -79,6 +83,9 @@ class SvgIconServiceTest {
         for (rect in listOf(
             "<rect width='8' height='8' style='fill:#00AA00;fill:$wide;fill-opacity:1;'/>",
             "<style>rect { fill: #00AA00; fill: $wide }</style><rect width='8' height='8'/>",
+            "<style>rect { fill: #00AA00; fill: $wide !important; }</style><rect width='8' height='8'/>",
+            "<style>path{fill:$wide}rect{fill:#00AA00}</style><rect width='8' height='8'/>",
+            "<rect width='8' height='8' style='fill:#00AA00;fill:$wide!important'/>",
         )) {
             val icon = drawn("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'>$rect</svg>")
             assertEquals(rect, GREEN, icon.getPixel(48, 48))

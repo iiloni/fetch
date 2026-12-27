@@ -126,8 +126,9 @@ internal fun drawSvgIcon(file: ByteArray): ByteArray? =
 
 /**
  * [file] in words that AndroidSVG draws as browsers do. Real icons have all of these:
- * - Styles for a dark or a light theme. It knows only types of media, and leaves out every style from the first other
- *   condition on. Icons stand on a light plate in either theme, so those for a light one are the ones to use.
+ * - Styles under a condition, such as a dark theme. It knows only types of media, and leaves out every style from the
+ *   first other condition on. Icons stand on a light plate in either theme, so those for a light one are the ones to use,
+ *   and none of those for a screen's size or for less motion.
  * - A color it doesn't know after one it does (`fill:#863BFF;fill:color(display-p3 …)`). It then has neither.
  * - Styles for `g`, an element it calls `group` when it looks for what a style is for.
  */
@@ -135,13 +136,21 @@ private fun adapted(file: ByteArray): ByteArray {
     // One byte is one character here and back, whatever the file is written in.
     val text = String(file, Charsets.ISO_8859_1)
     return text
-        .replace(THEME_CONDITION) { if (it.groupValues[1] == "light") "@media all{" else "@media print{" }
-        .replace(WIDE_COLOR, "")
+        .replace(CONDITION) { if (isForLight(it.value)) "@media all{" else "@media print{" }
+        // Another style in its place, as a rule without any is an error to it.
+        .replace(WIDE_COLOR, "unknown:none")
         .replace(STYLES) { styles -> styles.value.replace(GROUP_SELECTOR, "group") }
         .toByteArray(Charsets.ISO_8859_1)
 }
 
-private val THEME_CONDITION = Regex("""@media[^{}]*\(\s*prefers-color-scheme\s*:\s*(light|dark)\s*\)[^{}]*\{""")
-private val WIDE_COLOR = Regex("""(?<=[;"'{\s])(fill|stroke|stop-color)\s*:\s*color\([^)]*\)\s*;?""")
+private fun isForLight(condition: String): Boolean {
+    val theme = THEME.find(condition)?.groupValues?.get(1) ?: return false
+    return (theme == "light") != NOT.containsMatchIn(condition)
+}
+
+private val CONDITION = Regex("""@media[^{}(]*\([^{}]*\{""")
+private val THEME = Regex("""prefers-color-scheme\s*:\s*(light|dark)""")
+private val NOT = Regex("""\bnot\b""")
+private val WIDE_COLOR = Regex("""(?<=[;"'{\s])(fill|stroke|stop-color)\s*:\s*color\([^)]*\)""")
 private val STYLES = Regex("""<style[\s>][^<]*(<!\[CDATA\[.*?]]>[^<]*)?</style""", RegexOption.DOT_MATCHES_ALL)
 private val GROUP_SELECTOR = Regex("""(?<=[\s,>+~{}])g(?=[\s,>+~{:.#])""")

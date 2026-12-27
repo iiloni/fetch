@@ -18,7 +18,7 @@ internal data class DeclaredIcon(
 /** An address to try for a page's icon. */
 internal data class IconChoice(
     val url: String,
-    /** Android cannot decode it: Gecko has to draw it first ([SvgIconDrawer]). */
+    /** Android cannot decode it: it has to be drawn first ([SvgIconDrawer]). */
     val isSvg: Boolean = false,
 )
 
@@ -47,7 +47,7 @@ internal fun declaredIcons(message: Any?): List<DeclaredIcon>? {
 /**
  * Which addresses to try for [pageUrl]'s icon, best first: the few [declared] icons closest to
  * the size Fetch shows, then the site's `/favicon.ico`, as every browser asks for, and only then
- * the SVGs, which take a page of the engine's to draw. Empty for anything but a web page.
+ * the SVGs, which take a process of their own to draw. Empty for anything but a web page.
  */
 internal fun iconChoices(
     pageUrl: String,

@@ -93,14 +93,11 @@ class SiteIconTest {
         val image = "<image width='8' height='8' xlink:href='data:image/png;base64,$picture'/>"
         val names = "xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'"
         val file = "<svg $names viewBox='0 0 8 8'>$image</svg>"
+        val before = endedThemselves()
         fetch.open(iconPage("/growing", file))
-        // Android ends it once Fetch lets go of it, which is another reason than a process that ends itself.
-        val app = InstrumentationRegistry.getInstrumentation().targetContext.packageName
-        fetch.await("its process ended itself") {
-            // Android tells an app nothing of its isolated processes.
-            val ends = fetch.shell("dumpsys activity exit-info $app").lines().filter { ":svgicons" in it }
-            ends.any { "(SIGNALED)" in it }
-        }
+        fetch.await("the file was asked for") { site.requestsFor("/growing.svg").isNotEmpty() }
+        // Well before Fetch would give up on it, which can end it in the same way.
+        fetch.await("its process ended itself", timeoutMs = 4_000) { (endedThemselves() - before).isNotEmpty() }
         assertNull(fetch.session?.favicon?.value)
         fetch.open(iconPage("/next", svg(GREEN_UNLESS_DARK)))
         assertGreen(awaitIcon())
@@ -195,6 +192,17 @@ class SiteIconTest {
                 .associate { it[0] to Drawing(it[1].toFloat(), it[2]) }
         Log.i(TAG, "drawing: ${processes.map { (pid, it) -> "$pid ${it.share}% ${it.memory}" }}")
         return processes.values.toList()
+    }
+
+    /** Those of the processes that drew icons, by their number. Android tells an app nothing of its isolated ones. */
+    private fun endedThemselves(): Set<String> {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.packageName
+        return fetch
+            .shell("dumpsys activity exit-info $app")
+            .split("ApplicationExitInfo #")
+            .filter { ":svgicons" in it && "(SIGNALED)" in it }
+            .mapNotNull { Regex("pid=(\\d+)").find(it)?.groupValues?.get(1) }
+            .toSet()
     }
 
     private companion object {
