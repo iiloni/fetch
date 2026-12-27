@@ -293,7 +293,8 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 - **Pull down at the top of a page** refreshes it. **Holding** the pull past that point for a
   moment turns it into a **hard refresh**, which bypasses the cache: a ring around the indicator
   fills meanwhile, then a second, firmer haptic and a "Hard refresh" label say so before the
-  finger lifts. Pulling back up drops it. The pull can also do nothing (see *Choices*).
+  finger lifts. Pulling back up drops it. Once a pull has begun the finger moves only the indicator:
+  the page stays still until the next touch. The pull can also do nothing (see *Choices*).
 - **System back** goes back in the tab's history, then returns to the page a preview replaced, then closes a tab that was opened by
   another app (returning to that app) or by a link in another tab (returning to that tab)
   **(default)**, then leaves the app. It goes by the page touched last: in a floating tab's window it goes back in that page, and from its first page
