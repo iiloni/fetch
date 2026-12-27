@@ -279,7 +279,8 @@ class PageTest {
 
         fetch.dragPageThrough(
             0.35f,
-            0.6f to { fetch.awaitShown(indicator) },
+            // Short of the threshold: held past it, the indicator soon says something else.
+            0.45f to { fetch.awaitShown(indicator) },
             // Past where it went down, and at rest for longer than a long press takes.
             0.15f to {
                 fetch.staysTrue("the page is still at its top", durationMs = 1_500) { fetch.scrollY == 0 }
