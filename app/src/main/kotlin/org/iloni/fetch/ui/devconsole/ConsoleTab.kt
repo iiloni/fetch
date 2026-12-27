@@ -2,21 +2,16 @@ package org.iloni.fetch.ui.devconsole
 
 import android.content.Context
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -49,18 +44,12 @@ import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.browser.MenuItem
 import org.iloni.fetch.ui.copyText
 import org.iloni.fetch.ui.icons.FetchIcons
-import org.iloni.fetch.ui.library.LibraryIconButton
-import org.iloni.fetch.ui.library.LibraryPlaces
-import org.iloni.fetch.ui.library.SearchField
-import org.iloni.fetch.ui.window.EdgeWindowGrip
-import org.iloni.fetch.ui.window.EdgeWindowState
 import org.iloni.fetch.ui.window.keepsSidewaysDrags
 
-/** What the [page] logs, and a line to run code in it. In a [window] too low for more, the filters give their room to the list. */
+/** What the [page] logs, and a line to run code in it. In a window too low for more, the filters give their room to the list. */
 @Composable
 internal fun ConsoleTab(
     state: DevConsoleState,
-    window: EdgeWindowState,
     page: DevConsolePage,
     modifier: Modifier = Modifier,
 ) {
@@ -70,16 +59,18 @@ internal fun ConsoleTab(
         val hasFilters = isFiltered || maxHeight >= ROOM_FOR_FILTERS
         Column(Modifier.fillMaxSize()) {
             if (hasFilters) ConsoleFilters(log)
-            // Each filter has a list of its own, which stands at its newest.
-            LibraryPlaces(log.filter, log.shown(), Modifier.weight(1f).fillMaxWidth()) { _, shown ->
-                if (shown.isEmpty()) ConsoleEmpty(state, page) else ConsoleList(state, shown, page)
-            }
+            DevConsoleItems(
+                state = state,
+                filter = log.filter,
+                shown = log.shown(),
+                modifier = Modifier.weight(1f),
+                empty = { DevConsoleEmpty(state, page, hasItems = log.items.isNotEmpty(), EMPTY) },
+            ) { filter, shown -> ConsoleList(state, filter, shown, page) }
             ConsoleInput(
                 log = log,
                 canRun = page.host != null && state.status == DevConsoleStatus.Attached,
                 onRun = state::run,
             )
-            if (window.edge.isSide) Spacer(Modifier.size(FetchTheme.spacing.sm)) else EdgeWindowGrip(window)
         }
     }
 }
@@ -104,12 +95,6 @@ internal fun consoleMenuItems(
             },
             enabled = hasText,
         ),
-        MenuItem(
-            label = stringResource(R.string.devconsole_preserve),
-            icon = FetchIcons.Pin,
-            onClick = { log.isPreserved = !log.isPreserved },
-            checked = log.isPreserved,
-        ),
     )
 }
 
@@ -121,50 +106,18 @@ internal fun copyConsoleText(
 
 @Composable
 private fun ConsoleFilters(log: ConsoleLog) {
-    val spacing = FetchTheme.spacing
-    Row(
-        Modifier.fillMaxWidth().padding(start = DEV_CONSOLE_FILL_INSET, end = spacing.xs).keepsSidewaysDrags(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (log.isSearching) {
-            SearchField(
-                query = log.query,
-                onQueryChange = { log.query = it },
-                hint = stringResource(R.string.devconsole_search),
-                modifier = Modifier.weight(1f),
-                ready = true,
-            )
-            // The field has a cross of its own while there is something in it.
-            LibraryIconButton(
-                FetchIcons.ChevronUp,
-                stringResource(R.string.devconsole_search_close),
-                log::endSearch,
-            )
-        } else {
-            Row(
-                Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-            ) {
-                for (filter in ConsoleFilter.entries) FilterChip(log, filter)
-            }
-            LibraryIconButton(FetchIcons.Search, stringResource(R.string.devconsole_search), log::startSearch)
+    DevConsoleFilterRow(log, hint = R.string.devconsole_search) {
+        for (filter in ConsoleFilter.entries) {
+            val (name, count) =
+                when (filter) {
+                    ConsoleFilter.All -> R.string.devconsole_filter_all to 0
+                    ConsoleFilter.Errors -> R.string.devconsole_filter_errors to log.errors
+                    ConsoleFilter.Warnings -> R.string.devconsole_filter_warnings to log.warnings
+                    ConsoleFilter.Logs -> R.string.devconsole_filter_logs to 0
+                }
+            DevConsoleChip(stringResource(name), log.filter == filter, { log.filter = filter }, count = count)
         }
     }
-}
-
-@Composable
-private fun FilterChip(
-    log: ConsoleLog,
-    filter: ConsoleFilter,
-) {
-    val (name, count) =
-        when (filter) {
-            ConsoleFilter.All -> R.string.devconsole_filter_all to 0
-            ConsoleFilter.Errors -> R.string.devconsole_filter_errors to log.errors
-            ConsoleFilter.Warnings -> R.string.devconsole_filter_warnings to log.warnings
-            ConsoleFilter.Logs -> R.string.devconsole_filter_logs to 0
-        }
-    DevConsoleChip(stringResource(name), log.filter == filter, onSelect = { log.filter = filter }, count = count)
 }
 
 /** Where code is typed. Up and down have what was run before. */
@@ -274,7 +227,7 @@ private fun ConsoleIconButton(
     Box(
         modifier
             .size(FetchTheme.spacing.touchTarget)
-            .clip(CircleShape)
+            .clip(FetchTheme.shapes.control)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -291,8 +244,14 @@ private fun ConsoleIconButton(
 internal const val PROMPT = ">"
 private const val DISABLED_ALPHA = 0.5f
 
-/** Of what is below the header: a list of a few lines with the filters, the input and the grip around it. */
-private val ROOM_FOR_FILTERS = 200.dp
+private val EMPTY =
+    EmptyTexts(
+        noPage = R.string.devconsole_no_page_detail,
+        ended = R.string.devconsole_ended_detail,
+        noMatch = R.string.devconsole_no_match_detail,
+        title = R.string.devconsole_empty,
+        detail = R.string.devconsole_empty_detail,
+    )
 
 const val DEV_CONSOLE_INPUT_TAG = "dev_console_input"
 const val DEV_CONSOLE_RUN_TAG = "dev_console_run"

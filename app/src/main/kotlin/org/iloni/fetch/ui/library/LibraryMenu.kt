@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -32,18 +33,22 @@ import org.iloni.fetch.ui.browser.MenuRow
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.settings.DropdownPosition
 
-/** The More button of a sheet's header, or of a row, and the [items] it opens, over everything in a window of their own. */
+/**
+ * The More button of a sheet's header, or of a row, and the [items] it opens, over everything in a window of their own.
+ * One that is for something in particular has an [icon] of its own.
+ */
 @Composable
 internal fun LibraryMenuButton(
     items: List<MenuItem>,
     modifier: Modifier = Modifier,
     contentDescription: String = stringResource(R.string.bookmarks_more),
     tint: Color = FetchTheme.colors.content,
+    icon: ImageVector = FetchIcons.More,
 ) {
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         LibraryIconButton(
-            icon = FetchIcons.More,
+            icon = icon,
             contentDescription = contentDescription,
             onClick = { open = true },
             tint = tint,

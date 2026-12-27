@@ -13,7 +13,9 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -38,7 +40,6 @@ import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.devconsole.DEV_CONSOLE_CLOSE_TAG
-import org.iloni.fetch.ui.devconsole.DEV_CONSOLE_PARK_TAG
 import org.iloni.fetch.ui.devconsole.MENU_DEV_CONSOLE_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
@@ -264,7 +265,7 @@ class StatusBarColorTest {
         tap(MENU_BUTTON_TAG)
         tap(MENU_DEV_CONSOLE_TAG)
         assertTrue("the page's, under an open one", darkStatusIcons())
-        tap(DEV_CONSOLE_PARK_TAG)
+        parkTheConsole()
         assertFalse("dark icons on dark glass", darkStatusIcons())
 
         compose.runOnIdle { session.update { it.copy(isFullScreen = true) } }
@@ -288,7 +289,7 @@ class StatusBarColorTest {
         load(color = LIGHT)
         tap(MENU_BUTTON_TAG)
         tap(MENU_DEV_CONSOLE_TAG)
-        tap(DEV_CONSOLE_PARK_TAG)
+        parkTheConsole()
 
         fun assertStrip(
             isThere: Boolean,
@@ -339,7 +340,7 @@ class StatusBarColorTest {
         assertTrue("$faded", faded > 0.3f)
         tap(MENU_BUTTON_TAG)
         tap(MENU_DEV_CONSOLE_TAG)
-        tap(DEV_CONSOLE_PARK_TAG)
+        parkTheConsole()
         assertTrue("${below()}", below() < 0.05f)
 
         // What needs its place has it fade away there, still parked.
@@ -352,6 +353,12 @@ class StatusBarColorTest {
         tap(MENU_DEV_CONSOLE_TAG)
         tap(DEV_CONSOLE_CLOSE_TAG)
         assertEquals(faded, below(), 0.01f)
+    }
+
+    private fun parkTheConsole() {
+        compose.onNodeWithContentDescription("Dev console options").performClick()
+        compose.onNodeWithText("Park at the edge").performClick()
+        settle()
     }
 
     private fun tap(tag: String) {

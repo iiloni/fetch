@@ -237,9 +237,27 @@ class DevConsoleTest {
         fetch.type(fetch.described(R.string.devconsole_input), "greet('ada')")
         fetch.tap(fetch.described(R.string.devconsole_run))
         fetch.awaitShown(fetch.labelled("hi ada"))
-        fetch.tap(fetch.described(R.string.library_park))
+        fetch.tap(fetch.described(R.string.devconsole_more))
+        fetch.tap(fetch.labelled(R.string.library_park))
         val title = fetch.plural(R.plurals.devconsole_title_errors, 1)
         fetch.awaitShown(fetch.described(R.string.library_parked, title))
+        assertEquals("Strict", fetch.page.title)
+    }
+
+    @Test
+    fun theNetworkTabShowsWhatThePageAsksForAndWhatCameBack() {
+        text("/api", "{\"name\":\"ada\"}".toByteArray(), "application/json")
+        fetch.open(strictPage("fetch('/api')"))
+        turn(on = true)
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.devconsole_title))
+        fetch.tap(fetch.labelled(R.string.devconsole_tab_network))
+        fetch.tap(fetch.labelled(R.string.devconsole_reload))
+        // The page's own request is there too, though it began before the page did.
+        fetch.awaitShown(fetch.labelled("GET /"))
+        fetch.tap(fetch.labelled("GET /api"))
+        fetch.tap(fetch.labelled(R.string.devconsole_section_response))
+        fetch.awaitShown(fetch.labelled("  \"name\": \"ada\""))
         assertEquals("Strict", fetch.page.title)
     }
 
@@ -253,7 +271,8 @@ class DevConsoleTest {
         fetch.tap(fetch.labelled(R.string.devconsole_title))
         val back = mapOf("a tap" to { fetch.tap(handle) }, "a pull" to { fetch.pullDown(handle, to = 0.5f) })
         for ((what, act) in back) {
-            fetch.tap(fetch.described(R.string.library_park))
+            fetch.tap(fetch.described(R.string.devconsole_more))
+            fetch.tap(fetch.labelled(R.string.library_park))
             fetch.awaitShown(handle)
             act()
             fetch.await("$what brings the console back") {

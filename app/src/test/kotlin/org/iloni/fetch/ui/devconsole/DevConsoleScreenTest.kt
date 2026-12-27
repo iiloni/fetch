@@ -5,10 +5,18 @@ import android.content.ClipboardManager
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
@@ -17,7 +25,9 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -33,7 +43,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.font.createFontFamilyResolver
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -47,10 +61,16 @@ import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.design.FetchRadii
+import org.iloni.fetch.core.design.FetchSpacing
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.design.FetchTypography
+import org.iloni.fetch.core.engine.CapturedText
 import org.iloni.fetch.core.engine.ConsoleLevel
 import org.iloni.fetch.core.engine.DevConsoleEvent
 import org.iloni.fetch.core.engine.EvalResult
+import org.iloni.fetch.core.engine.HttpHeader
+import org.iloni.fetch.core.engine.NetworkEntry
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.FakeSettingsRepository
@@ -67,6 +87,7 @@ import org.iloni.fetch.ui.browser.BrowserScreen
 import org.iloni.fetch.ui.browser.MENU_BOOKMARKS_TAG
 import org.iloni.fetch.ui.browser.MENU_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
+import org.iloni.fetch.ui.library.LIBRARY_SEARCH_TAG
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.split.SPLIT_DIVIDER_TAG
 import org.iloni.fetch.ui.window.PARK_HANDLE_TAG
@@ -84,6 +105,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.util.ReflectionHelpers
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /** The dev console over the browser: where it is, what it follows, and what it makes way for. */
@@ -100,26 +122,37 @@ class DevConsoleScreenTest {
     private val settings = FakeSettingsRepository(BrowserSettings(developerMode = true, devConsoleEnabled = true))
     private var window by mutableStateOf(PHONE)
     private var covered by mutableStateOf(false)
+    private var fontScale by mutableFloatStateOf(1f)
+    private var direction by mutableStateOf(LayoutDirection.Ltr)
 
     @After
     fun stopController() {
         scope.cancel()
     }
 
-    private fun show(geometry: WindowGeometry = PHONE) {
+    private fun show(
+        geometry: WindowGeometry = PHONE,
+        fontScale: Float = 1f,
+    ) {
         window = geometry
+        this.fontScale = fontScale
         bridge.setEnabled(settings.current.value.isDevConsoleOn)
         val library = fakeLibrary()
         compose.setContent {
-            FetchTheme {
-                BrowserScreen(
-                    controller = controller,
-                    settings = settings,
-                    window = window,
-                    shortcuts = FakeShortcutRepository(),
-                    library = library,
-                    covered = covered,
-                )
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, this.fontScale),
+                LocalLayoutDirection provides direction,
+            ) {
+                FetchTheme {
+                    BrowserScreen(
+                        controller = controller,
+                        settings = settings,
+                        window = window,
+                        shortcuts = FakeShortcutRepository(),
+                        library = library,
+                        covered = covered,
+                    )
+                }
             }
         }
         compose.waitForIdle()
@@ -142,6 +175,12 @@ class DevConsoleScreenTest {
     private fun toggle() {
         tap(MENU_BUTTON_TAG)
         tap(MENU_DEV_CONSOLE_TAG)
+    }
+
+    private fun park() {
+        compose.onNodeWithContentDescription("Dev console options").performClick()
+        compose.onNodeWithText("Park at the edge").performClick()
+        settle()
     }
 
     private fun showOpen(geometry: WindowGeometry = PHONE): FakeEngineSession {
@@ -218,6 +257,7 @@ class DevConsoleScreenTest {
     private fun SemanticsNodeInteraction.topRow(): Pair<String, Float> =
         fetchSemanticsNode()
             .children
+            .filter { it.boundsInRoot.height > 0 }
             .minBy { it.boundsInRoot.top }
             .let { it.config[SemanticsProperties.Text].first().text to it.positionInRoot.y }
 
@@ -267,7 +307,7 @@ class DevConsoleScreenTest {
         toggle()
         assertOpen()
         assertEquals(session, bridge.attached)
-        tap(DEV_CONSOLE_PARK_TAG)
+        park()
         assertParked()
         log("while parked")
         tap(PARK_HANDLE_TAG)
@@ -314,7 +354,7 @@ class DevConsoleScreenTest {
         compose.onNodeWithText("kept").assertIsDisplayed()
         compose.onNodeWithText("a + b").assertIsDisplayed()
 
-        tap(DEV_CONSOLE_PARK_TAG)
+        park()
         assertParked()
         compose.runOnIdle { window = PHONE }
         settle()
@@ -432,8 +472,7 @@ class DevConsoleScreenTest {
         assertOpen()
         compose.onNodeWithTag(SPLIT_DIVIDER_TAG).assertDoesNotExist()
 
-        tap(DEV_CONSOLE_PARK_TAG)
-        settle()
+        park()
         assertParked()
         assertEquals(between, bounds(SPLIT_DIVIDER_TAG))
     }
@@ -513,7 +552,7 @@ class DevConsoleScreenTest {
         compose.onNodeWithText("Errors 1").assertIsSelected()
         compose.onNodeWithText("fine").assertDoesNotExist()
         compose.onNodeWithText("bad").assertIsDisplayed()
-        tap(DEV_CONSOLE_PARK_TAG)
+        park()
         compose.onNodeWithContentDescription("Dev console, 1 error, parked").assertIsDisplayed()
     }
 
@@ -682,12 +721,148 @@ class DevConsoleScreenTest {
         settle()
         assertParked()
         tap(PARK_HANDLE_TAG)
-        compose.onNode(hasText("example.com") and inConsole).performTouchInput {
+        compose.onNodeWithText("Console").performTouchInput {
             swipeUp(
                 startY = centerY,
                 endY = centerY - 400,
             )
         }
+        settle()
+        assertParked()
+    }
+
+    /** How far the tabs go with Storage among them, and where the menu's button begins, on a small phone. */
+    private fun endOfTabs(fontScale: Float): Pair<Float, Float> {
+        val phone = WindowGeometry(widthDp = 360f, heightDp = 780f)
+        show(phone, fontScale)
+        load()
+        toggle()
+        val density = Density(compose.density.density, fontScale)
+        val names = TextMeasurer(createFontFamilyResolver(compose.activity), density, LayoutDirection.Ltr)
+        val storage = names.measure("Storage", FetchTypography.Default.label).size.width
+        // The gap before it, and what its fill has beside the name.
+        val gap = with(density) { (FetchSpacing().xxs + 20.dp).toPx() }
+        val network = compose.onNodeWithText("Network").fetchSemanticsNode().boundsInRoot
+        val more = compose.onNodeWithContentDescription("Dev console options").fetchSemanticsNode().boundsInRoot
+        return network.right + gap + storage to more.left
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun threeTabsFitASmallPhone() {
+        val (end, room) = endOfTabs(fontScale = 1f)
+        assertTrue("$end of $room", end <= room)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun largeTextIsWholeInTheTabs() {
+        endOfTabs(fontScale = 2f)
+        val name = compose.onNodeWithText("Console", useUnmergedTree = true).fetchSemanticsNode()
+        val line =
+            with(Density(compose.density.density, 2f)) {
+                FetchTypography.Default.label.lineHeight
+                    .toPx()
+            }
+        assertTrue("${name.size}", name.size.height >= line)
+        assertEquals(name.size.height.toFloat(), name.boundsInRoot.height, 1f)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun theFillOfTheChosenTabFadesToTheNext() {
+        endOfTabs(fontScale = 1f)
+        settle()
+
+        // Left of the name, halfway up. How much of the accent it has, as the glass itself is not the same everywhere.
+        fun tintOf(tab: String): Float {
+            val picture = compose.onNodeWithText(tab).captureToImage().toPixelMap()
+            return picture[picture.width / 30, picture.height / 2].run { blue - red }
+        }
+        val chosen = tintOf("Console")
+        val other = tintOf("Network")
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Network").performClick()
+        compose.mainClock.advanceTimeBy(80)
+        val between = tintOf("Network")
+        compose.mainClock.autoAdvance = true
+        settle()
+        val then = tintOf("Network")
+        assertTrue("$other, $between, $then", between > other && then > between)
+        assertTrue("$chosen, ${tintOf("Console")}", tintOf("Console") < chosen / 2)
+    }
+
+    /** The fill of the chosen tab is inside the window's edge with some air, 2 dp of it at the round corners, where large text makes it high. */
+    private fun assertFillIsInside(tab: String) {
+        val panel = bounds(DEV_CONSOLE_TAG)
+        // Of the first of its modifiers, which is all of the fill: the node itself is only the name.
+        val name = compose.onNodeWithText(tab, useUnmergedTree = true).fetchSemanticsNode()
+        val row = compose.onNode(hasContentDescription("Dev console") and inConsole).fetchSemanticsNode().boundsInRoot
+        val fill =
+            name.layoutInfo
+                .getModifierInfo()
+                .first()
+                .coordinates
+                .boundsInRoot()
+                .intersect(row)
+        val where = "$tab at $fontScale, $direction: $fill in $panel"
+        val radii = FetchRadii()
+        with(compose.density) {
+            // From the middle of the corner's curve to that of the fill's, where they are not past each other.
+            val apart = (radii.dockedSheet - radii.control).toPx()
+            val across = (apart - minOf(fill.left - panel.left, panel.right - fill.right)).coerceAtLeast(0f)
+            val down = (apart - (fill.top - panel.top)).coerceAtLeast(0f)
+            val air = apart - hypot(across, down)
+            assertTrue("$where, ${air.toDp()} of air", air >= 2.dp.toPx())
+            assertTrue(where, fill.top - panel.top >= 4.dp.toPx())
+            assertTrue(where, fill.width > 0 && fill.height > 0)
+        }
+    }
+
+    private fun assertFillsAreInside() {
+        for (way in LayoutDirection.entries) {
+            for (scale in listOf(1f, 2f)) {
+                direction = way
+                fontScale = scale
+                settle()
+                for (tab in listOf("Network", "Console")) {
+                    compose.onNodeWithText(tab).performClick()
+                    settle()
+                    assertFillIsInside(tab)
+                }
+            }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w360dp-h780dp-xhdpi")
+    fun theFillOfATabStaysInsideTheRoundCorner() {
+        showOpen(WindowGeometry(widthDp = 360f, heightDp = 780f))
+        assertFillsAreInside()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w640dp-h360dp-xhdpi")
+    fun theFillOfATabStaysInsideANarrowWindowAtTheSide() {
+        showOpen(WindowGeometry(widthDp = 640f, heightDp = 360f))
+        assertFillsAreInside()
+        val width = with(compose.density) { bounds(DEV_CONSOLE_TAG).width.toDp() }
+        assertTrue("$width", width <= 330.dp)
+    }
+
+    @Test
+    fun theHeaderHasNoHostAndIsAHeadingThatCanPark() {
+        showOpen()
+        compose.onNode(hasText("example.com") and inConsole).assertDoesNotExist()
+        val header = compose.onNode(hasContentDescription("Dev console") and inConsole).fetchSemanticsNode().config
+        assertTrue(SemanticsProperties.Heading in header)
+        val action = header[SemanticsActions.CustomActions].single { it.label == "Park at the edge" }
+        compose.runOnIdle { action.action() }
         settle()
         assertParked()
     }
@@ -726,7 +901,7 @@ class DevConsoleScreenTest {
         fun assertStatusBar(isAskedFor: Boolean) = assertEquals(isAskedFor, statusBarAskedFor())
         val session = showOpen()
         assertStatusBar(true)
-        tap(DEV_CONSOLE_PARK_TAG)
+        park()
         assertParked()
         assertStatusBar(true)
         compose.runOnIdle { session.update { it.copy(isFullScreen = true) } }
@@ -755,6 +930,174 @@ class DevConsoleScreenTest {
         tap(MENU_BUTTON_TAG)
         compose.onNodeWithTag(MENU_DEV_CONSOLE_TAG).assertIsNotEnabled()
         back()
+    }
+
+    private fun ask(vararg entries: NetworkEntry) {
+        compose.runOnIdle { bridge.tell(DevConsoleEvent.Requested(entries.toList())) }
+        settle()
+    }
+
+    private fun showNetwork(geometry: WindowGeometry = PHONE) {
+        showOpen(geometry)
+        compose.onNodeWithText("Network").performClick()
+        settle()
+    }
+
+    private fun copied(item: String): String {
+        compose.onNodeWithContentDescription("Copy").performClick()
+        compose.onNodeWithText(item).performClick()
+        settle()
+        return compose.runOnIdle {
+            val clip = compose.activity.getSystemService(ClipboardManager::class.java).primaryClip!!
+            clip.getItemAt(0).text.toString()
+        }
+    }
+
+    @Test
+    fun eachTabHasItsOwnListAndBothListen() {
+        showNetwork()
+        compose.onNodeWithText("Network").assertIsSelected()
+        compose.onNodeWithText("No requests yet").assertIsDisplayed()
+        log("meanwhile")
+        ask(request("a", "https://api.example/items?page=2", code = 200))
+        compose.onNodeWithText("GET /items?page=2").assertIsDisplayed()
+        compose.onNodeWithText("1 request").assertIsDisplayed()
+        compose.onNodeWithText("Console").performClick()
+        compose.onNodeWithText("meanwhile").assertIsDisplayed()
+        compose.onNodeWithText("GET /items?page=2").assertDoesNotExist()
+
+        compose.onNodeWithText("Network").performClick()
+        compose.runOnIdle { window = INNER }
+        settle()
+        compose.onNodeWithText("GET /items?page=2").assertIsDisplayed()
+    }
+
+    @Test
+    fun requestsAreFilteredAndSearched() {
+        showNetwork(INNER)
+        ask(
+            request("a", "https://api.example/good", code = 200),
+            request("b", "https://api.example/missing", code = 404),
+        )
+        compose.onNodeWithText("Errors 1").performClick()
+        compose.onNodeWithText("GET /good").assertDoesNotExist()
+        compose.onNodeWithText("GET /missing").assertIsDisplayed()
+        compose.onNodeWithText("1 of 2 requests").assertIsDisplayed()
+        compose.onNodeWithText("All").performClick()
+        compose.onNodeWithContentDescription("Search addresses").performClick()
+        compose.onNodeWithTag(LIBRARY_SEARCH_TAG).performTextInput("good")
+        settle()
+        compose.onNodeWithText("GET /missing").assertDoesNotExist()
+        compose.onNodeWithText("GET /good").assertIsDisplayed()
+    }
+
+    @Test
+    fun aRequestOpensWithAllThatIsKnownOfIt() {
+        showNetwork(INNER)
+        bridge.bodies["a"] = CapturedText("{\"name\":\"ada\"}", isCut = true)
+        ask(
+            request("a", "https://api.example/save", code = 201).copy(
+                method = "POST",
+                statusLine = "HTTP/2 201 Created",
+                payload = CapturedText("sent=1"),
+                requestHeaders = listOf(HttpHeader("Cookie", "s=1")),
+                responseHeaders = listOf(HttpHeader("X-Turned", "\u202Eback")),
+                hasResponseBody = true,
+            ),
+        )
+        compose.onNodeWithText("POST /save").performClick()
+        settle()
+        compose.onNodeWithText("HTTP/2 201 Created", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Headers").performClick()
+        compose.onNodeWithText("X-Turned: <U+202E>back").assertIsDisplayed()
+        compose.onNodeWithText("Cookie: s=1").assertIsDisplayed()
+        compose.onNodeWithText("Payload").performClick()
+        compose.onNodeWithText("sent=1").assertIsDisplayed()
+        compose.onNodeWithText("Response").performClick()
+        compose.onNodeWithText("  \"name\": \"ada\"").assertIsDisplayed()
+        compose.onNodeWithText("Cut short", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Show as sent").performClick()
+        compose.onNodeWithText("{\"name\":\"ada\"}").assertIsDisplayed()
+
+        assertEquals("https://api.example/save", copied("Copy URL"))
+        assertEquals("{\"name\":\"ada\"}", copied("Copy response"))
+        assertTrue(copied("Copy as cURL").startsWith("curl 'https://api.example/save'"))
+    }
+
+    @Test
+    fun backClosesARequestThenTheSearchThenParks() {
+        showNetwork()
+        ask(request("a", code = 200))
+        compose.onNodeWithContentDescription("Search addresses").performClick()
+        compose.onNodeWithTag(DEV_CONSOLE_REQUEST_TAG).performClick()
+        settle()
+        compose.onNodeWithTag(DEV_CONSOLE_DETAIL_TAG).assertIsDisplayed()
+        back()
+        compose.onNodeWithTag(DEV_CONSOLE_DETAIL_TAG).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Close search").assertIsDisplayed()
+        back()
+        compose.onNodeWithContentDescription("Close search").assertDoesNotExist()
+        assertOpen()
+        back()
+        assertParked()
+    }
+
+    @Test
+    fun aRequestAndTheListGiveWayToEachOtherWithAFade() {
+        showNetwork()
+        ask(request("a", "https://api.example/a", code = 200))
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("GET /a").performClick()
+        compose.mainClock.advanceTimeBy(80)
+        compose.onNodeWithTag(DEV_CONSOLE_DETAIL_TAG).assertExists()
+        // On its way out, it is seen but no longer there for anything else.
+        compose.onNodeWithTag(DEV_CONSOLE_REQUESTS_TAG).assertDoesNotExist()
+        val grip = bounds(WINDOW_GRIP_TAG)
+        compose.mainClock.autoAdvance = true
+        settle()
+        assertEquals(grip, bounds(WINDOW_GRIP_TAG))
+        compose.onNodeWithText("https://api.example/a").assertIsDisplayed()
+    }
+
+    /** What is on its way out is kept by what draws it, which another tab's page must not come up behind. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun nothingOfATabFadesOutOverAnother() {
+        showNetwork()
+        ask(request("a", "https://api.example/a", code = 200))
+        compose.onNodeWithText("GET /a").performClick()
+        settle()
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread {
+            controller.openTab("https://second.example/")
+            engine.session.finishLoading()
+        }
+        // The turn to the new tab, and no more than the first frames after it.
+        repeat(4) { compose.mainClock.advanceTimeByFrame() }
+        val soon = compose.onNodeWithTag(DEV_CONSOLE_TAG).captureToImage().toPixelMap()
+        compose.mainClock.advanceTimeBy(300)
+        val later = compose.onNodeWithTag(DEV_CONSOLE_TAG).captureToImage().toPixelMap()
+        val rows = soon.height / 4 until soon.height / 2
+        val changed = rows.sumOf { y -> (0 until soon.width).count { x -> soon[x, y] != later[x, y] } }
+        assertEquals(0, changed)
+    }
+
+    @Test
+    fun theListOfRequestsIsWhereItWasAfterOneOfThem() {
+        showNetwork()
+        ask(*Array(100) { request("r$it", startedAt = it.toLong(), code = 200) })
+        compose.onNodeWithText("GET /r99").assertIsDisplayed()
+        compose.onNodeWithTag(DEV_CONSOLE_REQUESTS_TAG).performTouchInput { swipeDown() }
+        settle()
+        val before = compose.onNodeWithTag(DEV_CONSOLE_REQUESTS_TAG).topRow()
+        compose.onAllNodesWithTag(DEV_CONSOLE_REQUEST_TAG)[1].performClick()
+        settle()
+        back()
+        settle()
+        assertEquals(before, compose.onNodeWithTag(DEV_CONSOLE_REQUESTS_TAG).topRow())
+        compose.onNodeWithContentDescription("Go to the newest request").performClick()
+        settle()
+        compose.onNodeWithText("GET /r99").assertIsDisplayed()
     }
 
     private companion object {
