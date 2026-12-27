@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The dev console: its window, its Console tab and its item in the menu. -->
+<!-- The dev console: its window, its tabs and its item in the menu. -->
 <resources>
     <string name="devconsole_title">Dev console</string>
     <plurals name="devconsole_title_errors">
         <item quantity="one">Dev console, %1$d error</item>
         <item quantity="other">Dev console, %1$d errors</item>
     </plurals>
+    <string name="devconsole_tab_console">Console</string>
+    <string name="devconsole_tab_network">Network</string>
     <string name="devconsole_more">Dev console options</string>
     <string name="devconsole_other_side">Move to the other side</string>
     <string name="devconsole_reload">Reload page</string>
@@ -64,4 +66,86 @@
     <string name="devconsole_run">Run</string>
     <string name="devconsole_older">Older code</string>
     <string name="devconsole_newer">Newer code</string>
+
+    <!-- The Network tab. -->
+    <string name="devconsole_network_no_page">Open a page to see what it requests.</string>
+    <string name="devconsole_network_empty">No requests yet</string>
+    <string name="devconsole_network_empty_detail">Reload the page to see everything it requests.</string>
+    <string name="devconsole_network_no_match">No request fits this filter.</string>
+    <string name="devconsole_network_ended">New requests don\'t show here.</string>
+    <string name="devconsole_network_search">Search addresses</string>
+    <string name="devconsole_network_newest">Go to the newest request</string>
+    <plurals name="devconsole_requests">
+        <item quantity="one">%1$d request</item>
+        <item quantity="other">%1$d requests</item>
+    </plurals>
+    <!-- How many the filter shows, of how many requests: "3 of 12 requests". -->
+    <string name="devconsole_requests_shown">%1$d of %2$s</string>
+    <string name="devconsole_filter_fetch">Fetch/XHR</string>
+    <string name="devconsole_filter_documents">Doc</string>
+    <string name="devconsole_filter_code">JS/CSS</string>
+    <string name="devconsole_filter_media">Media</string>
+
+    <string name="devconsole_type_document">document</string>
+    <string name="devconsole_type_frame">frame</string>
+    <string name="devconsole_type_script">script</string>
+    <string name="devconsole_type_stylesheet">stylesheet</string>
+    <string name="devconsole_type_fetch">fetch</string>
+    <string name="devconsole_type_image">image</string>
+    <string name="devconsole_type_media">media</string>
+    <string name="devconsole_type_font">font</string>
+    <string name="devconsole_type_websocket">WebSocket</string>
+    <string name="devconsole_type_ping">ping</string>
+    <string name="devconsole_type_other">other</string>
+    <string name="devconsole_cached">cached</string>
+    <string name="devconsole_in_frame">in a frame</string>
+    <string name="devconsole_ms">%1$d ms</string>
+    <string name="devconsole_seconds">%1$s s</string>
+
+    <string name="devconsole_status_pending">Pending</string>
+    <string name="devconsole_status_none">Unknown</string>
+    <string name="devconsole_status_blocked">Blocked</string>
+    <string name="devconsole_status_cancelled">Cancelled</string>
+    <string name="devconsole_status_failed">Failed</string>
+    <string name="devconsole_status_pending_detail">Still loading</string>
+    <string name="devconsole_status_lost_detail">Its end wasn\'t seen</string>
+    <string name="devconsole_status_blocked_detail">Blocked by Tracking Protection</string>
+    <string name="devconsole_status_cancelled_detail">Cancelled by the page or blocked by the ad blocker</string>
+    <string name="devconsole_status_failed_detail">Failed: %1$s</string>
+
+    <string name="devconsole_request_back">Back to the requests</string>
+    <string name="devconsole_section_summary">Summary</string>
+    <string name="devconsole_section_headers">Headers</string>
+    <string name="devconsole_section_payload">Payload</string>
+    <string name="devconsole_section_response">Response</string>
+    <string name="devconsole_copy_url">Copy URL</string>
+    <string name="devconsole_copy_curl">Copy as cURL</string>
+    <string name="devconsole_copy_curl_signs_in">Includes your cookies or sign-in</string>
+    <string name="devconsole_copy_curl_cut">The payload is cut short</string>
+    <string name="devconsole_copy_response">Copy response</string>
+    <string name="devconsole_fact_url">URL</string>
+    <string name="devconsole_fact_method">Method</string>
+    <string name="devconsole_fact_status">Status</string>
+    <string name="devconsole_fact_redirect">Redirected to</string>
+    <string name="devconsole_fact_type">Type</string>
+    <string name="devconsole_fact_began">Began</string>
+    <string name="devconsole_fact_waited">Waited for an answer</string>
+    <string name="devconsole_fact_duration">Took in all</string>
+    <string name="devconsole_fact_sent">Sent</string>
+    <string name="devconsole_fact_received">Received</string>
+    <string name="devconsole_fact_source">Source</string>
+    <string name="devconsole_from_cache">The browser\'s cache</string>
+    <string name="devconsole_headers_response">Response headers</string>
+    <string name="devconsole_headers_request">Request headers</string>
+    <string name="devconsole_headers_none">None seen</string>
+    <string name="devconsole_format">Format JSON</string>
+    <string name="devconsole_as_sent">Show as sent</string>
+    <string name="devconsole_payload_cut">Cut short: only the first 16 KB are kept, and no files.</string>
+    <string name="devconsole_response_cut">Cut short: only the first 64 KB are kept.</string>
+    <string name="devconsole_response_pending">Loading…</string>
+    <string name="devconsole_response_empty">The response is empty</string>
+    <string name="devconsole_response_gone">No longer kept</string>
+    <string name="devconsole_response_gone_detail">Older responses make room for newer ones. Reload the page to see it again.</string>
+    <string name="devconsole_response_none">No response to show</string>
+    <string name="devconsole_response_none_detail">Only the text of pages, scripts, stylesheets and fetches is kept.</string>
 </resources>

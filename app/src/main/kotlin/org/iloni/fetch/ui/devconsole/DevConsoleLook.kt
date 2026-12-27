@@ -13,12 +13,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -53,6 +56,8 @@ internal fun DevConsoleChip(
 ) {
     val colors = FetchTheme.colors
     val interactions = remember { MutableInteractionSource() }
+    val intoView = remember { BringIntoViewRequester() }
+    LaunchedEffect(isSelected) { if (isSelected) intoView.bringIntoView() }
     val fill by animateColorAsState(
         targetValue = if (isSelected) colors.accentSubtle else colors.accentSubtle.copy(alpha = 0f),
         animationSpec = FetchTheme.motion.quick(),
@@ -60,6 +65,7 @@ internal fun DevConsoleChip(
     )
     Box(
         modifier
+            .bringIntoViewRequester(intoView)
             .heightIn(min = FetchTheme.spacing.touchTarget)
             .selectable(isSelected, interactions, indication = null, role = Role.Tab, onClick = onSelect),
         contentAlignment = Alignment.Center,

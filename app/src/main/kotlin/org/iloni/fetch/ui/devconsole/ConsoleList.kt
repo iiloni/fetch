@@ -5,31 +5,16 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,79 +23,44 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.ConsoleAction
 import org.iloni.fetch.core.engine.ConsoleLevel
-import org.iloni.fetch.ui.GLASS_GROUP_INSET
 import org.iloni.fetch.ui.GlassGroupItemShape
-import org.iloni.fetch.ui.glassGroup
-import org.iloni.fetch.ui.library.dissolvingEdges
 import org.iloni.fetch.ui.library.foldUp
 import org.iloni.fetch.ui.library.unfoldBelow
 
-/** The [shown] rows, the newest last. It stays with the newest as they come, unless the user has scrolled away from it. */
+/** The [shown] rows of a [filter], the newest last. */
 @Composable
 internal fun ConsoleList(
     state: DevConsoleState,
+    filter: ConsoleFilter,
     shown: List<ConsoleItem>,
     page: DevConsolePage,
-    modifier: Modifier = Modifier,
 ) {
     val log = state.console
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = shown.lastIndex)
-    var follows by remember { mutableStateOf(true) }
-    LaunchedEffect(list) {
-        snapshotFlow { list.isScrollInProgress }.collect { if (!it) follows = !list.canScrollForward }
-    }
-    LaunchedEffect(shown) {
-        if (follows && !list.isScrollInProgress) list.requestScrollToItem(shown.lastIndex)
-    }
-    Box(modifier.fillMaxSize().padding(horizontal = FetchTheme.spacing.sm)) {
-        Box(Modifier.fillMaxWidth().glassGroup().padding(horizontal = GLASS_GROUP_INSET)) {
-            LazyColumn(
-                Modifier.fillMaxWidth().dissolvingEdges(list, hasDock = false).testTag(DEV_CONSOLE_LIST_TAG),
-                state = list,
-                contentPadding = PaddingValues(vertical = GLASS_GROUP_INSET),
-            ) {
-                itemsIndexed(
-                    shown,
-                    key = { _, item -> item.id },
-                    contentType = { _, item -> item is ConsoleItem.Note },
-                ) { index, item ->
-                    DevConsoleListRow(isFirst = index == 0) {
-                        if (item is ConsoleItem.Note) {
-                            ConsoleNote(item)
-                        } else {
-                            ConsoleRow(item, log.isOpen(item), page.isPrivate, onClick = { log.toggle(item) })
-                        }
-                    }
-                }
-                if (state.status == DevConsoleStatus.Ended) {
-                    item(key = "ended") { DevConsoleListRow(isFirst = false) { ConsoleEnded(onRetry = state::retry) } }
-                }
-            }
+    DevConsoleList(
+        state = state,
+        place = log.places.of(filter),
+        shown = shown,
+        key = { it.id },
+        newest = stringResource(R.string.devconsole_newest),
+        tag = DEV_CONSOLE_LIST_TAG,
+        contentType = { it is ConsoleItem.Note },
+    ) { item ->
+        if (item is ConsoleItem.Note) {
+            ConsoleNote(item)
+        } else {
+            ConsoleRow(item, log.isOpen(item), page.isPrivate, onClick = { log.toggle(item) })
         }
-        val isBehind by remember(list) { derivedStateOf { !follows && list.canScrollForward } }
-        DevConsoleNewestButton(
-            isBehind = isBehind,
-            label = stringResource(R.string.devconsole_newest),
-            onClick = {
-                follows = true
-                list.requestScrollToItem(shown.lastIndex)
-            },
-            modifier = Modifier.align(Alignment.BottomEnd),
-        )
     }
 }
 
@@ -256,7 +206,7 @@ private fun ConsoleRowFoot(
             color = colors.contentMuted,
             modifier = Modifier.weight(1f).padding(start = SIGN_WIDTH + 6.dp),
         )
-        TextButton(stringResource(R.string.devconsole_copy)) {
+        DevConsoleTextButton(stringResource(R.string.devconsole_copy)) {
             haptics.confirm()
             copyConsoleText(context, item.openText(), isPrivate)
         }
@@ -298,119 +248,11 @@ private fun ConsoleNote(note: ConsoleItem.Note) {
                 stringResource(R.string.devconsole_note_unavailable)
             }
         }
-    Text(
-        text = text,
-        style = FetchTheme.typography.caption,
-        color = FetchTheme.colors.contentMuted,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = FetchTheme.spacing.sm, vertical = 6.dp),
-    )
-}
-
-@Composable
-private fun ConsoleEnded(onRetry: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = FetchTheme.spacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            stringResource(R.string.devconsole_ended),
-            style = FetchTheme.typography.caption,
-            color = FetchTheme.colors.content,
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(stringResource(R.string.devconsole_retry), onRetry)
-    }
-}
-
-/** What stands in for a list with nothing in it, and what can be done about that. */
-@Composable
-internal fun ConsoleEmpty(
-    state: DevConsoleState,
-    page: DevConsolePage,
-) {
-    val log = state.console
-    val reload = stringResource(R.string.devconsole_reload) to page.onReload
-    when {
-        page.host == null -> {
-            ConsoleSays(R.string.devconsole_no_page, R.string.devconsole_no_page_detail)
-        }
-
-        state.status == DevConsoleStatus.Ended -> {
-            ConsoleSays(
-                R.string.devconsole_ended,
-                R.string.devconsole_ended_detail,
-                stringResource(R.string.devconsole_retry) to state::retry,
-            )
-        }
-
-        log.items.isNotEmpty() -> {
-            ConsoleSays(R.string.devconsole_no_match, R.string.devconsole_no_match_detail)
-        }
-
-        state.status == DevConsoleStatus.Attached -> {
-            ConsoleSays(R.string.devconsole_empty, R.string.devconsole_empty_detail, reload)
-        }
-
-        else -> {
-            // Mostly over before it could be read.
-            var isSlow by remember { mutableStateOf(false) }
-            LaunchedEffect(Unit) {
-                delay(SLOW_MS)
-                isSlow = true
-            }
-            if (isSlow) ConsoleSays(R.string.devconsole_connecting, null)
-        }
-    }
-}
-
-@Composable
-private fun ConsoleSays(
-    title: Int,
-    detail: Int?,
-    action: Pair<String, () -> Unit>? = null,
-) {
-    val colors = FetchTheme.colors
-    val type = FetchTheme.typography
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(
-            // Large text or a low window can leave it too little room.
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = FetchTheme.spacing.lg),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(stringResource(title), style = type.label, color = colors.content, textAlign = TextAlign.Center)
-            detail?.let {
-                Text(
-                    stringResource(it),
-                    style = type.caption,
-                    color = colors.contentMuted,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            action?.let { (label, onClick) -> TextButton(label, onClick) }
-        }
-    }
-}
-
-@Composable
-private fun TextButton(
-    label: String,
-    onClick: () -> Unit,
-) {
-    Box(
-        Modifier
-            .heightIn(min = FetchTheme.spacing.touchTarget)
-            .clip(FetchTheme.shapes.control)
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = FetchTheme.spacing.md),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, style = FetchTheme.typography.label, color = FetchTheme.colors.accent)
-    }
+    DevConsoleNote(text)
 }
 
 private const val CLOSED_LINES = 3
 private const val DEEPEST_INDENT = 6
-private const val SLOW_MS = 400L
 private val GROUP_INDENT = 12.dp
 private val SIGN_WIDTH = 10.dp
 private val ROW_LEAST = 30.dp

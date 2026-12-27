@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.iloni.fetch.core.engine.CapturedText
 import org.iloni.fetch.core.engine.DevConsoleBridge
 import org.iloni.fetch.core.engine.DevConsoleEvent
 import org.iloni.fetch.core.engine.EngineSession
@@ -189,5 +190,61 @@ class DevConsoleStateTest {
             assertEquals(emptyList<String>(), state.texts)
             assertEquals(false, state.console.canRecallOlder)
             assertEquals(false, state.console.isSearching)
+        }
+
+    private fun TestScope.ask(id: String) {
+        bridge.tell(DevConsoleEvent.Requested(listOf(request(id, code = 200))))
+        advanceTimeBy(DevConsoleState.PUBLISH_EVERY_MS + 1)
+    }
+
+    private val DevConsoleState.requests get() = network.items.map { it.id }
+
+    @Test
+    fun requestsGoWithTheirTab() =
+        runTest {
+            val state = stateOf()
+            val first = follow(state, one)
+            ask("a")
+            state.network.open(state.network.items.single() as NetworkItem.Request)
+            state.network.startSearch()
+            assertEquals(listOf("a"), state.requests)
+            first.cancelAndJoin()
+            follow(state, two)
+            assertEquals(emptyList<String>(), state.requests)
+            assertEquals(null, state.network.opened)
+            ask("b")
+            state.forget()
+            assertEquals(emptyList<String>(), state.requests)
+            assertEquals(false, state.network.isSearching)
+        }
+
+    @Test
+    fun preservingIsForEveryTab() =
+        runTest {
+            val state = stateOf()
+            follow(state, one)
+            state.isPreserved = true
+            log("kept")
+            ask("a")
+            bridge.tell(DevConsoleEvent.Navigated("https://example.com/", null))
+            advanceTimeBy(200)
+            assertEquals("kept", state.texts.first())
+            assertEquals("a", state.requests.first())
+            state.isPreserved = false
+            bridge.tell(DevConsoleEvent.Navigated("https://example.com/", null))
+            advanceTimeBy(200)
+            assertEquals(emptyList<String>(), state.texts + state.requests)
+        }
+
+    @Test
+    fun aResponseIsReadForTheRequestThatIsOpen() =
+        runTest {
+            val state = stateOf()
+            follow(state, one)
+            bridge.bodies["a"] = CapturedText("hello")
+            ask("a")
+            state.network.open(state.network.items.single() as NetworkItem.Request)
+            state.readBody("a")
+            assertEquals(ResponseBody.Kept(CapturedText("hello")), state.network.body)
         }
 }

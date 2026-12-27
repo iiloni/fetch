@@ -1,9 +1,18 @@
 package org.iloni.fetch.ui.devconsole
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,7 +20,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -27,21 +41,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.toRect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.withSaveLayer
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -59,17 +87,21 @@ import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryIconButton
 import org.iloni.fetch.ui.library.LibraryMenuButton
+import org.iloni.fetch.ui.library.LibraryPlaces
 import org.iloni.fetch.ui.window.EdgeWindow
+import org.iloni.fetch.ui.window.EdgeWindowGrip
 import org.iloni.fetch.ui.window.EdgeWindowSizes
 import org.iloni.fetch.ui.window.EdgeWindowSizing
 import org.iloni.fetch.ui.window.EdgeWindowState
 import org.iloni.fetch.ui.window.ParkHandleIcon
 import org.iloni.fetch.ui.window.ScreenEdge
 import org.iloni.fetch.ui.window.edge
+import org.iloni.fetch.ui.window.keepsSidewaysDrags
 import org.iloni.fetch.ui.window.offersParking
 import org.iloni.fetch.ui.window.parksWhenPushed
 import org.iloni.fetch.ui.window.rememberEdgeWindowState
 import org.iloni.fetch.ui.window.sideWindowSize
+import kotlin.math.roundToInt
 
 /** The page the dev console is open for. */
 internal data class DevConsolePage(
@@ -228,7 +260,7 @@ private fun ErrorCount(count: Int) {
     )
 }
 
-/** What is in the window: its header, and below it the Console. */
+/** What is in the window: its header, and below it the tab that is chosen there. */
 @Composable
 private fun DevConsolePanel(
     state: DevConsoleState,
@@ -248,7 +280,15 @@ private fun DevConsolePanel(
             .testTag(DEV_CONSOLE_TAG),
     ) {
         DevConsoleHeader(state, window, page)
-        ConsoleTab(state, window, page, Modifier.weight(1f))
+        // Its tabs show what the state has now, so one on its way out keeps nothing of the last page.
+        LibraryPlaces(state.tab, Unit, Modifier.weight(1f).fillMaxWidth()) { tab, _ ->
+            when (tab) {
+                DevConsoleTab.Console -> ConsoleTab(state, page)
+                DevConsoleTab.Network -> NetworkTab(state, page)
+            }
+        }
+        // Here rather than in the tabs, so that it is still while they change.
+        if (window.edge.isSide) Spacer(Modifier.size(FetchTheme.spacing.sm)) else EdgeWindowGrip(window)
     }
 }
 
@@ -260,30 +300,32 @@ private fun DevConsoleHeader(
     modifier: Modifier = Modifier,
 ) {
     val spacing = FetchTheme.spacing
-    val type = FetchTheme.typography
-    val colors = FetchTheme.colors
+    val title = stringResource(R.string.devconsole_title)
     val park = stringResource(R.string.library_park)
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = HEADER_HEIGHT)
-            .padding(start = spacing.lg, end = spacing.xs),
+            // Clear of the window's round corner, which the first tab's fill would cross.
+            .padding(start = DEV_CONSOLE_FILL_INSET, top = spacing.xs, end = spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f).offersParking(park).semantics(mergeDescendants = true) { heading() }) {
-            Text(stringResource(R.string.devconsole_title), style = type.label, color = colors.content, maxLines = 1)
-            page.host?.let {
-                Text(
-                    text = visibleText(it),
-                    style = type.caption,
-                    color = colors.contentMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        Box(
+            Modifier
+                .weight(1f)
+                .offersParking(park)
+                .semantics {
+                    contentDescription = title
+                    heading()
+                },
+        ) { DevConsoleTabs(state) }
         val items =
             listOfNotNull(
+                MenuItem(
+                    label = stringResource(R.string.devconsole_preserve),
+                    icon = FetchIcons.Pin,
+                    onClick = { state.isPreserved = !state.isPreserved },
+                    checked = state.isPreserved,
+                ),
                 MenuItem(
                     stringResource(R.string.devconsole_reload),
                     FetchIcons.Refresh,
@@ -295,19 +337,25 @@ private fun DevConsoleHeader(
                     FetchIcons.Swap,
                     { state.isAcross = !state.isAcross },
                 ).takeIf { window.edge.isSide },
+                MenuItem(
+                    label = park,
+                    icon =
+                        when (window.edge) {
+                            ScreenEdge.Top -> FetchIcons.ChevronUp
+                            ScreenEdge.Left -> FetchIcons.ChevronLeft
+                            ScreenEdge.Right -> FetchIcons.ChevronRight
+                        },
+                    onClick = { window.park.onPark(true) },
+                ),
             )
+        val ofTab =
+            when (state.tab) {
+                DevConsoleTab.Console -> consoleMenuItems(state.console, page)
+                DevConsoleTab.Network -> networkMenuItems(state.network)
+            }
         LibraryMenuButton(
-            consoleMenuItems(state.console, page) + items,
+            ofTab + items,
             contentDescription = stringResource(R.string.devconsole_more),
-        )
-        LibraryIconButton(
-            FetchIcons.ChevronUp,
-            park,
-            { window.park.onPark(true) },
-            Modifier
-                .rotate(
-                    if (window.edge.isSide) QUARTER * window.edge.outward else 0f,
-                ).testTag(DEV_CONSOLE_PARK_TAG),
         )
         LibraryIconButton(
             FetchIcons.Close,
@@ -317,6 +365,103 @@ private fun DevConsoleHeader(
         )
     }
 }
+
+/** The console's tabs. Where they need more room than there is, as with large text, they scroll. */
+@Composable
+private fun DevConsoleTabs(state: DevConsoleState) {
+    val colors = FetchTheme.colors
+    val scroll = rememberScrollState()
+    // With room for all of them, a sideways push here is one of the window like any other.
+    val overflows = scroll.maxValue in 1 until Int.MAX_VALUE
+    val motion = FetchTheme.motion
+    val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    // Where the middle of each is in the row.
+    val middles = remember { mutableStateMapOf<DevConsoleTab, Float>() }
+    val middle = middles[state.tab]
+    LaunchedEffect(middle, overflows, scroll.maxValue, scroll.viewportSize, isLtr) {
+        if (middle == null || !overflows) return@LaunchedEffect
+        // In the middle, with the names beside it under the fading ends rather than its own.
+        val fromStart = if (isLtr) middle else scroll.maxValue + scroll.viewportSize - middle
+        val target = (fromStart - scroll.viewportSize / 2f).roundToInt().coerceIn(0, scroll.maxValue)
+        scroll.animateScrollTo(target, motion.quick())
+    }
+    Row(
+        Modifier
+            .then(if (overflows) Modifier.keepsSidewaysDrags().fadingEnds(scroll) else Modifier)
+            .horizontalScroll(scroll, enabled = overflows)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(FetchTheme.spacing.xxs),
+    ) {
+        for (tab in DevConsoleTab.entries) {
+            val isSelected = state.tab == tab
+            val touches = remember { MutableInteractionSource() }
+            val fill by animateColorAsState(
+                if (isSelected) colors.accentSubtle else colors.accentSubtle.copy(alpha = 0f),
+                motion.quick(),
+                label = "tab fill",
+            )
+            val name by animateColorAsState(
+                if (isSelected) colors.content else colors.contentMuted,
+                motion.quick(),
+                label = "tab name",
+            )
+            Box(
+                Modifier
+                    .onPlaced { middles[tab] = it.positionInParent().x + it.size.width / 2f }
+                    .heightIn(min = FetchTheme.spacing.touchTarget)
+                    .selectable(
+                        selected = isSelected,
+                        interactionSource = touches,
+                        indication = null,
+                        role = Role.Tab,
+                        onClick = { state.tab = tab },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    stringResource(tab.label),
+                    style = FetchTheme.typography.label,
+                    color = name,
+                    maxLines = 1,
+                    modifier =
+                        Modifier
+                            .clip(FetchTheme.shapes.control)
+                            .background(fill)
+                            // In the shape that is seen, which is lower than what takes the touch.
+                            .indication(touches, LocalIndication.current)
+                            .padding(horizontal = TAB_PADDING, vertical = FetchTheme.spacing.sm),
+                )
+            }
+        }
+    }
+}
+
+/** Has a row that goes on past its ends dissolve there, rather than cut through a letter. */
+private fun Modifier.fadingEnds(scroll: ScrollState): Modifier =
+    drawWithContent {
+        fun fade(
+            size: Float,
+            isLeft: Boolean,
+        ) {
+            if (size <= 0f) return
+            val from = if (isLeft) 0f else this.size.width - size
+            val colors = listOf(Color.Transparent, Color.Black)
+            drawRect(
+                Brush.horizontalGradient(if (isLeft) colors else colors.reversed(), from, from + size),
+                Offset(from, 0f),
+                Size(size, this.size.height),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+        val isLtr = layoutDirection == LayoutDirection.Ltr
+        val before = minOf(scroll.value.toFloat(), FADE.toPx())
+        val after = minOf((scroll.maxValue - scroll.value).toFloat(), FADE.toPx())
+        drawContext.canvas.withSaveLayer(size.toRect(), Paint()) {
+            this@drawWithContent.drawContent()
+            fade(if (isLtr) before else after, isLeft = true)
+            fade(if (isLtr) after else before, isLeft = false)
+        }
+    }
 
 /** From here on a window lying on its side has it at the side, as the menu there has the room to lie flat. */
 private const val SIDE_FROM_WIDTH = 560f
@@ -334,13 +479,14 @@ private const val TOP_MOST_SHARE = 0.72f
 /** How much of the page is to be seen over its keyboard. */
 private val PAGE_LEAST = 120.dp
 private const val KEYBOARD_SETTLE_MS = 100L
-private val HEADER_HEIGHT = 52.dp
+private val TAB_PADDING = 10.dp
+
+/** Well past the gap between two tabs: where the row ends in one, the name before it is what shows that there is more. */
+private val FADE = 40.dp
 
 /** From the middle of one parked window's handle to the next one's. */
 private val HANDLE_APART = 100.dp
 private const val MOST_COUNTED = 99
-private const val QUARTER = 90f
 
 const val DEV_CONSOLE_TAG = "dev_console"
-const val DEV_CONSOLE_PARK_TAG = "dev_console_park"
 const val DEV_CONSOLE_CLOSE_TAG = "dev_console_close"
