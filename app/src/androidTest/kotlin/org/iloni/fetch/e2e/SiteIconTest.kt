@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -59,22 +60,20 @@ class SiteIconTest {
     }
 
     @Test
-    fun aFileThatNeverFinishesIsGivenUpWithItsProcess() {
+    fun aFileThatNeverFinishesIsGivenUpWithItsProcessAndHoldsUpNoPage() {
         val layers = (1..12).joinToString("") { "<g id='g$it'>${"<use href='#g${it - 1}'/>".repeat(10)}</g>" }
         val endless = svg("<defs><g id='g0'><rect width='1' height='1'/></g>$layers</defs><use href='#g12'/>")
-        fetch.open(iconPage("/good", svg(GREEN_UNLESS_DARK)))
-        awaitIcon()
-        val before = processes()
-        fetch.open(iconPage("/endless", endless))
-        fetch.await("the file is being drawn") { site.requestsFor("/endless.svg").isNotEmpty() }
+        site.serve("/tick") { FixtureSite.Response(body = ByteArray(0)) }
+        fetch.open(iconPage("/endless", endless, "<script>setInterval(() => fetch('/tick'), 250)</script>"))
+        fetch.await("a process is busy drawing", timeoutMs = 30_000) { busiest() > BUSY_SHARE }
+
+        val ticks = site.requestsFor("/tick").size
+        fetch.await("the page goes on meanwhile", timeoutMs = 5_000) { site.requestsFor("/tick").size > ticks + 4 }
         // The next icon waits for its turn, which comes once the file before is given up.
         fetch.open(iconPage("/next", svg(GREEN_UNLESS_DARK)))
         assertGreen(awaitIcon())
-        fetch.await("no process is still busy with it") {
-            val now = processes()
-            Log.i(TAG, "before $before, now $now")
-            busiest(now) < BUSY_SHARE
-        }
+        // Gecko gives a process some time to end by itself first.
+        fetch.await("no process is busy with it any more", timeoutMs = 90_000) { busiest() < BUSY_SHARE }
     }
 
     @Test
@@ -87,12 +86,16 @@ class SiteIconTest {
                 "/nested" to svg("<g>".repeat(depth) + GREEN_UNLESS_DARK + "</g>".repeat(depth)),
                 "/entities" to "<!DOCTYPE svg [<!ENTITY a0 'aaaaaaaaaa'>$entities]>" + svg("<text>&a12;</text>"),
             )
-        for ((path, file) in files) {
-            fetch.open(iconPage(path, file))
-            fetch.await("$path was asked for") { site.requestsFor("$path.svg").isNotEmpty() }
-        }
+        val sessions =
+            files.map { (path, file) ->
+                fetch.open(iconPage(path, file))
+                fetch.await("$path was asked for") { site.requestsFor("$path.svg").isNotEmpty() }
+                path to checkNotNull(fetch.session)
+            }
         fetch.open(iconPage("/good", svg(GREEN_UNLESS_DARK)))
+        // One at a time, in order: the others are done with.
         assertGreen(awaitIcon())
+        for ((path, session) in sessions) assertNull(path, session.favicon.value)
     }
 
     private fun svg(content: String) = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'>$content</svg>"
@@ -100,9 +103,10 @@ class SiteIconTest {
     private fun iconPage(
         path: String,
         file: String,
+        script: String = "",
     ): String {
         site.serve("$path.svg") { FixtureSite.Response(type = "image/svg+xml", body = file.toByteArray()) }
-        return site.page(path, "Icon", "<link rel='icon' href='$path.svg'><p>Hello")
+        return site.page(path, "Icon", "<link rel='icon' href='$path.svg'><p>Hello$script")
     }
 
     private fun awaitIcon(): Bitmap {
@@ -123,16 +127,20 @@ class SiteIconTest {
         assertTrue("#%08X".format(color), isGreen)
     }
 
-    /** Fetch's processes, and the share of a processor each has now. */
-    private fun processes(): Map<String, Float> =
-        fetch
-            .shell("top -b -n 1 -d 1 -o PID,%CPU,NAME")
-            .lines()
-            .map { it.trim().split(Regex("\\s+")) }
-            .filter { it.size >= 3 && it.last().startsWith("org.iloni.fetch.dev:") }
-            .associate { "${it[0]} ${it.last()}" to (it[1].toFloatOrNull() ?: 0f) }
-
-    private fun busiest(processes: Map<String, Float>) = processes.values.maxOrNull() ?: 0f
+    /** The share of a processor that the busiest of the engine's page processes has now. */
+    private fun busiest(): Float {
+        val shares =
+            fetch
+                .shell("top -b -q -n 2 -d 1 -o PID,%CPU,NAME")
+                .lines()
+                .map { it.trim().split(Regex("\\s+")) }
+                .filter { it.size >= 3 && ":sandboxed_tab" in it.last() }
+                // The first round is of each process's whole life, the second of the last second.
+                .associate { it[0] to it[1].toFloat() }
+        Log.i(TAG, "busy: $shares")
+        check(shares.isNotEmpty()) { "top names no page process" }
+        return shares.values.max()
+    }
 
     private companion object {
         const val TAG = "SiteIconTest"

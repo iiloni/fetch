@@ -102,6 +102,24 @@ class PageIconMessagesTest {
     }
 
     @Test
+    fun anSvgForADarkThemeComesAfterTheOthers() {
+        val light = DeclaredIcon("https://example.com/light.svg", media = "(prefers-color-scheme: light)")
+        val dark = DeclaredIcon("https://example.com/dark.svg", media = "(prefers-color-scheme:dark)")
+        assertEquals(listOf(FALLBACK, light.url, dark.url), choices(light, dark))
+        assertEquals(listOf(FALLBACK, light.url, dark.url), choices(dark, light))
+        val message = JSONObject("""{"icons":[{"href":"${dark.url}","rel":"icon","media":"${dark.media}"}]}""")
+        assertEquals(listOf(dark), declaredIcons(message))
+    }
+
+    @Test
+    fun anSvgAtTheUsualPlaceIsTriedAsBoth() {
+        assertEquals(
+            listOf(IconChoice(FALLBACK), IconChoice(FALLBACK, isSvg = true)),
+            iconChoices(PAGE, listOf(DeclaredIcon(FALLBACK, type = "image/svg+xml"))),
+        )
+    }
+
+    @Test
     fun svgsAreFewAndHeldToTheSameRulesAsOtherIcons() {
         val many = (1..9).map { DeclaredIcon("https://example.com/$it.svg") }
         assertEquals(2, iconChoices(PAGE, many).count { it.isSvg })

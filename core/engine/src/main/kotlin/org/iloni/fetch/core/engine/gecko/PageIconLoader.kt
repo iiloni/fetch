@@ -2,7 +2,6 @@ package org.iloni.fetch.core.engine.gecko
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
 import android.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -173,14 +172,35 @@ internal fun InputStream.readAtMost(limit: Int): ByteArray? {
 internal fun dataUriBytes(uri: String): ByteArray? {
     val comma = uri.indexOf(',')
     if (comma < 0) return null
-    val data = Uri.decode(uri.substring(comma + 1).substringBefore('#'))
-    if (!uri.substring(0, comma).endsWith(";base64", ignoreCase = true)) return data.toByteArray()
+    val data = percentDecoded(uri.substring(comma + 1).substringBefore('#'))
+    if (!uri.substring(0, comma).endsWith(";base64", ignoreCase = true)) return data
     return try {
         Base64.decode(data, Base64.DEFAULT)
     } catch (_: IllegalArgumentException) {
         null
     }
 }
+
+/** As browsers do, and unlike [android.net.Uri.decode]: a `%` that begins no escape, as in `width='100%'`, stays. */
+private fun percentDecoded(text: String): ByteArray {
+    val source = text.toByteArray()
+    val decoded = ByteArrayOutputStream(source.size)
+    var at = 0
+    while (at < source.size) {
+        val high = if (source[at] == '%'.code.toByte()) source.hexDigit(at + 1) else -1
+        val low = if (high >= 0) source.hexDigit(at + 2) else -1
+        if (low >= 0) {
+            decoded.write(high * HEX + low)
+            at += 3
+        } else {
+            decoded.write(source[at].toInt())
+            at++
+        }
+    }
+    return decoded.toByteArray()
+}
+
+private fun ByteArray.hexDigit(at: Int): Int = getOrNull(at)?.let { Character.digit(it.toInt(), HEX) } ?: -1
 
 /**
  * [bytes] as an icon at most [EngineFavicon.MAX_SIZE_PX] on its longer side, or null when it is
@@ -223,5 +243,6 @@ private fun Bitmap.isClear(): Boolean {
 }
 
 internal const val MAX_ICON_BYTES = 1_024 * 1_024
+private const val HEX = 16
 private const val MIN_ICON_PX = 8
 private const val MAX_SOURCE_PX = 4_096

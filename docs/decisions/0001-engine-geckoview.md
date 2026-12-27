@@ -87,7 +87,10 @@ only when no other icon of the site works, `/favicon.ico` included. The file com
 a private tab, with a page of its own that holds the file as a `data:` image, draws it on a canvas of the
 size Fetch shows and tells the PNG in an alert. As an image, an SVG runs no scripts and loads nothing, and
 Gecko draws it in a content process, not in Fetch's. The session closes with the answer, or after five
-seconds without one, and icons are drawn one at a time. What was weighed against it (December 2026):
+seconds without one, and icons are drawn one at a time. Closing it does not stop a file made to take forever
+(a few levels of `<use>` are enough), and Gecko never ends the last process that pages without a site share: it
+went on at full speed for as long as it was watched. So the session has a `contextId` of its own, which gives it a
+process that no tab is in and that Gecko ends after the session, by force if need be. What was weighed against it (December 2026):
 
 - AndroidSVG, which has no release since 1.4 of 2019, would parse these files inside Fetch's own process. Its parser
   expands entities unless told not to, and its renderer has no limit on nesting or on how often `<use>` repeats

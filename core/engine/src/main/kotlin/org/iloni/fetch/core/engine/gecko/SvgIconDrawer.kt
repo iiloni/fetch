@@ -27,6 +27,8 @@ internal fun interface SvgIconDrawer {
  * as it has answered, or after [TIMEOUT_MS] without an answer. The file is only ever an image there, for which
  * Gecko runs no scripts and loads nothing. It is drawn in a content process, never in Fetch's own nor in the one
  * all extensions share, where a file that takes forever would hold up uBlock Origin and with it every page.
+ * [CONTEXT] makes that process one no tab is in, and has Gecko end it once the session is closed, by force if the
+ * file still keeps it busy. The process other pages without a site share is kept, and would go on drawing for good.
  *
  * One at a time, so that pages full of such files cannot start many processes.
  */
@@ -51,7 +53,14 @@ internal class GeckoSvgIconDrawer(
         isPrivate: Boolean,
     ): String? {
         val answer = CompletableDeferred<String?>()
-        val session = GeckoSession(GeckoSessionSettings.Builder().usePrivateMode(isPrivate).build())
+        val session =
+            GeckoSession(
+                GeckoSessionSettings
+                    .Builder()
+                    .usePrivateMode(isPrivate)
+                    .contextId(CONTEXT)
+                    .build(),
+            )
         session.promptDelegate =
             object : GeckoSession.PromptDelegate {
                 override fun onAlertPrompt(
@@ -83,6 +92,8 @@ internal class GeckoSvgIconDrawer(
     }
 
     private companion object {
+        const val CONTEXT = "svg-icons"
+
         /** Most of it is for a slow device to start a process: drawing an icon takes milliseconds. */
         const val TIMEOUT_MS = 5_000L
     }

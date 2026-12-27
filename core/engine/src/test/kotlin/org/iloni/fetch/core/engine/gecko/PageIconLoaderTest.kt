@@ -173,6 +173,12 @@ class PageIconLoaderTest {
         val encoded = Base64.encodeToString(svg.toByteArray(), Base64.NO_WRAP)
         assertEquals(svg, dataUriBytes("data:image/svg+xml;base64,$encoded")?.decodeToString())
         assertNull(dataUriBytes("data:image/svg+xml"))
+        val loose = "<rect width='100%' height='5%zz' x='%C3%A9'/>%4"
+        assertEquals(
+            "a stray % stays, as in browsers",
+            "<rect width='100%' height='5%zz' x='\u00e9'/>%4",
+            dataUriBytes("data:image/svg+xml,$loose")?.decodeToString(),
+        )
     }
 
     @Test

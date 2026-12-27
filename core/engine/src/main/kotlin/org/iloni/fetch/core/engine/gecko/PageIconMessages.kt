@@ -11,6 +11,8 @@ internal data class DeclaredIcon(
     /** The `sizes` attribute as written: `32x32`, several of them, `any`, or empty. */
     val sizes: String = "",
     val type: String = "",
+    /** The `media` attribute: some sites have an icon for each theme. */
+    val media: String = "",
 )
 
 /** An address to try for a page's icon. */
@@ -37,6 +39,7 @@ internal fun declaredIcons(message: Any?): List<DeclaredIcon>? {
             rel = icon.optString("rel").take(MAX_ATTRIBUTE_LENGTH),
             sizes = icon.optString("sizes").take(MAX_ATTRIBUTE_LENGTH),
             type = icon.optString("type").take(MAX_ATTRIBUTE_LENGTH),
+            media = icon.optString("media").take(MAX_ATTRIBUTE_LENGTH),
         )
     }
 }
@@ -65,8 +68,10 @@ internal fun iconChoices(
         .take(MAX_DECLARED_TRIES)
         .map { IconChoice(it.url) }
         .plus(IconChoice(fallback))
-        .plus(svgs.take(MAX_DECLARED_TRIES).map { IconChoice(it.url, isSvg = true) })
-        .distinctBy { it.url }
+        // One for a dark theme is often white, and icons stand on a light plate in either theme.
+        .plus(svgs.sortedBy { it.isForDark }.take(MAX_DECLARED_TRIES).map { IconChoice(it.url, isSvg = true) })
+        // Not by address alone: an SVG may be at `/favicon.ico`.
+        .distinct()
 }
 
 /**
@@ -135,6 +140,8 @@ private val DeclaredIcon.isSvg: Boolean
             url.startsWith("data:image/svg", ignoreCase = true) ||
             url.substringBefore('?').substringBefore('#').endsWith(".svg", ignoreCase = true)
 
+private val DeclaredIcon.isForDark: Boolean get() = DARK_THEME.containsMatchIn(media)
+
 private val DeclaredIcon.isTouchIcon: Boolean get() = rel.contains("apple-touch-icon", ignoreCase = true)
 
 /** The declared size nearest the one wanted, or what such an icon usually is. */
@@ -159,6 +166,7 @@ private val DeclaredIcon.tier: Int
         }
 
 private val SIZE = Regex("(\\d{1,4})[xX]\\d{1,4}")
+private val DARK_THEME = Regex("prefers-color-scheme\\s*:\\s*dark", RegexOption.IGNORE_CASE)
 private val LINK_LOCAL_V6 = Regex("^fe[89ab]")
 
 /** Reserved for, or commonly given to, names on a private network. */
