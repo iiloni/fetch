@@ -333,6 +333,10 @@ private fun barShortcut(
         BarShortcut.DesktopSite -> {
             menuRow(BarAction.DesktopSite)
         }
+
+        BarShortcut.Home -> {
+            menuRow(BarAction.Home)
+        }
     }
 }
 

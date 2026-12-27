@@ -392,6 +392,7 @@ class OverflowMenuScreenTest {
         compose.onNodeWithTag(MENU_REOPEN_TAB_TAG).assertIsNotEnabled()
         val names =
             mapOf(
+                MENU_HOME_TAG to "Home",
                 MENU_NEW_TAB_TAG to "New tab",
                 MENU_NEW_PRIVATE_TAB_TAG to "New private tab",
                 MENU_REOPEN_TAB_TAG to "Reopen closed tab",
@@ -404,6 +405,36 @@ class OverflowMenuScreenTest {
         }
         compose.onNodeWithTag(MENU_TAG).assertIsDisplayed()
         compose.runOnIdle { assertEquals(tabs, controller.tabs.value) }
+    }
+
+    @Test
+    fun homeShowsTheNewTabPageInTheTabAndBackBringsThePageBack() {
+        show()
+        val session = load("https://example.com/")
+        val tabs =
+            compose.runOnIdle {
+                controller.tabs.value.tabs
+                    .map { it.id }
+            }
+        openMenu()
+        compose.onNodeWithTag(MENU_HOME_TAG).performClick()
+        compose.onNodeWithTag(MENU_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(NEW_TAB_TAG).assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(
+                tabs,
+                controller.tabs.value.tabs
+                    .map { it.id },
+            )
+        }
+
+        openMenu()
+        compose.onNodeWithTag(MENU_HOME_TAG).assertIsNotEnabled()
+        back()
+        back()
+        compose.runOnIdle { session.finishLoading(title = "A page") }
+        compose.onNodeWithTag(NEW_TAB_TAG).assertDoesNotExist()
+        compose.runOnIdle { assertEquals("https://example.com/", session.state.value.url) }
     }
 
     @Test
@@ -458,6 +489,7 @@ class OverflowMenuScreenTest {
         assertSideBySide(MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
         assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
         assertSideBySide(*TAB_TAGS)
+        for (tag in TAB_TAGS) compose.onNodeWithTag(tag).assertWidthIsAtLeast(48.dp)
         val menu = bounds(MENU_TAG)
         assertTrue("clear of both edges: $menu", menu.left >= 16.dp && menu.right <= 304.dp)
     }
@@ -638,6 +670,7 @@ class OverflowMenuScreenTest {
             )
         val TAB_TAGS =
             arrayOf(
+                MENU_HOME_TAG,
                 MENU_NEW_TAB_TAG,
                 MENU_NEW_PRIVATE_TAB_TAG,
                 MENU_REOPEN_TAB_TAG,

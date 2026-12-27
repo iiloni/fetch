@@ -82,6 +82,13 @@ interface EngineSession : AutoCloseable {
     )
 
     /**
+     * Leaves the page for a blank one, over which the app shows its new tab page. It takes a place in the history
+     * after the page, which [goBack] then returns to, whether or not the user ever touched it. A page that is
+     * still to come is given up at once.
+     */
+    fun loadBlank()
+
+    /**
      * Whether a link that asks for a new window gets one while the page is on screen, which the engine loads
      * itself ([EngineEvent.OpenInNewTab.session]); not at first. Otherwise the engine only tells of the link,
      * and refuses a window without an address.

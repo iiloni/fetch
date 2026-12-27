@@ -309,6 +309,7 @@ private val BarShortcut.label: Int
             BarShortcut.History -> R.string.menu_history
             BarShortcut.Share -> R.string.menu_share
             BarShortcut.DesktopSite -> R.string.menu_desktop
+            BarShortcut.Home -> R.string.action_home
         }
 
 @get:StringRes
