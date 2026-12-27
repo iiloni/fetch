@@ -59,8 +59,6 @@ import org.iloni.fetch.ui.library.LibraryIconButton
 import org.iloni.fetch.ui.library.LibraryMenuButton
 import org.iloni.fetch.ui.library.LibrarySectionHeader
 import org.iloni.fetch.ui.library.dissolvingEdges
-import org.iloni.fetch.ui.prompts.ActionEmphasis
-import org.iloni.fetch.ui.prompts.PromptAction
 import org.iloni.fetch.ui.window.keepsSidewaysDrags
 import java.time.Instant
 import java.time.ZoneId
@@ -152,13 +150,12 @@ internal fun StorageEntryFoot(
             color = FetchTheme.colors.destructive,
             modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
         )
-        PromptAction(
-            text = stringResource(R.string.devconsole_storage_save),
+        DevConsoleFilledButton(
+            label = stringResource(R.string.devconsole_storage_save),
             onClick = {
                 focusManager.clearFocus()
                 state.saveStored(editor)
             },
-            emphasis = ActionEmphasis.Primary,
             enabled = editor.canSave,
             modifier = Modifier.testTag(DEV_CONSOLE_SAVE_TAG),
         )
