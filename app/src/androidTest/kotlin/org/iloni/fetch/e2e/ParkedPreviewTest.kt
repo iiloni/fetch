@@ -72,6 +72,12 @@ class ParkedPreviewTest {
             fetch.dragPage(from = 0.7f, to = 0.5f)
             session.scroll.value.scrollY > 0
         }
+        // A tap on a page that still glides only stops it.
+        fetch.await("the page has come to rest") {
+            val before = session.scroll.value.scrollY
+            SystemClock.sleep(REST_MS)
+            session.scroll.value.scrollY == before
+        }
         val at = state("first").also { assertTrue("scrolled and filled in: $it", it.startsWith("k&")) }
         assertTrue(at.substringAfter('&').toInt() > 0)
 
