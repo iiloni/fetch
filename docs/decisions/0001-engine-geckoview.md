@@ -256,6 +256,19 @@ engine's word, so a page's own load cannot set it. `PageLoad` has the rules, whi
 - **A page can hold up a load the user asked for**, with a question or by being busy, before the engine reports a start. The page's
   own address is back while it asks, and after five seconds.
 
+**A page that never answered is reloaded on a new connection.** A connection can die without either end being told, as when a VPN or a
+router drops what it knew of it. The engine finds out when nothing comes back for 30 seconds (`network.tcp.user_timeout`; HTTP/3's idle timeout is as long).
+Until then every plain reload and new tab waits on that same connection, over HTTP/2 and HTTP/3, while a private tab or another app has the page at once. A network that
+keeps dropping connections can so keep a site from loading for much of the time (FET-191). Firefox does the same.
+
+So when the user reloads a page whose last load had no answer, still under way or stopped by them (`PageLoad.isUnanswered`), Fetch asks as for a hard refresh:
+`LOAD_FLAGS_BYPASS_CACHE` is the one thing in GeckoView's API that has the engine open new connections. The cost is that this one load takes nothing from the cache, and that other sites'
+connections of the same kind of tab are opened anew when next used. That is also so for a server that is only slow. A shorter timeout would have ended slow but live connections
+on every site, and hearing of a changed network does not free a load that already waits.
+
+A window that a page opened empty and then sent to an address has that empty document in its history. `GeckoSession.reload` goes back to it and ends the load, every
+time, so until its page is there Fetch asks for the address again itself (`sentTo`).
+
 **A frame that has to stand in for a page is read from the view.** `capturePixels` has the engine draw the page
 again. On a `TextureView` that left the surface empty for some 200 ms (seen on the software-rendered emulator), a
 blank flash in a page that is on screen. So where the user is looking, as when a preview grows into a tab,

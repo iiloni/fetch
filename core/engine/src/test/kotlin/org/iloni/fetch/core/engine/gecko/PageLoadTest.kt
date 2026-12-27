@@ -70,6 +70,58 @@ class PageLoadTest {
     }
 
     @Test
+    fun aLoadHasNoAnswerUntilItsPageIsThere() {
+        start(PAGE)
+        assertTrue(load.isUnanswered(PAGE))
+        move(PAGE)
+        assertFalse("its pictures may still load", load.isUnanswered(PAGE))
+        secure()
+        stop()
+        assertFalse(load.isUnanswered(PAGE))
+    }
+
+    @Test
+    fun aReloadHasNoAnswerEither() {
+        show(PAGE, "Page")
+        start(PAGE)
+        assertTrue(load.isUnanswered(PAGE))
+        load.givenUp()
+        stop(success = false)
+        assertTrue("stopped by the user", load.isUnanswered(PAGE))
+        start(PAGE)
+        move(PAGE)
+        secure()
+        stop()
+        assertFalse(load.isUnanswered(PAGE))
+    }
+
+    @Test
+    fun anotherAddressWithoutAnAnswerSaysNothingOfThePage() {
+        show(PAGE, "Page")
+        start("https://other.example/")
+        assertFalse(load.isUnanswered(PAGE))
+        load.givenUp()
+        stop(success = false)
+        assertFalse(load.isUnanswered(PAGE))
+    }
+
+    @Test
+    fun aWindowSentToItsAddressHasNoAnswerYet() {
+        state = load.sent(state, PAGE)
+        assertTrue(load.isUnanswered(PAGE))
+    }
+
+    @Test
+    fun whatEndsByItselfWasAnswered() {
+        show(PAGE, "Page")
+        start(PAGE)
+        stop(success = false)
+        assertFalse("a download", load.isUnanswered(PAGE))
+        load.givenUp()
+        assertFalse("nothing was under way", load.isUnanswered(PAGE))
+    }
+
+    @Test
     fun aFirstPageShowsWhereItIsGoing() {
         start(PAGE)
         assertEquals(PAGE, state.address)

@@ -24,6 +24,12 @@ internal class PageLoad(
     var isUnderWay = false
         private set
 
+    /** The address of the load under way, or of the last one. */
+    private var startedUrl: String? = null
+
+    /** The address of a load the user stopped before anything came of it, until another starts. */
+    private var givenUpUrl: String? = null
+
     private var loadingMode = desktopMode
 
     /** The layout the page on screen was loaded in; [loadingMode] is that of the page on its way. */
@@ -72,6 +78,8 @@ internal class PageLoad(
     ): EngineSessionState {
         asked = null
         isUnderWay = true
+        startedUrl = url
+        givenUpUrl = null
         loadingMode = state.desktopMode
         replacedTitle = null
         titleReported = false
@@ -95,6 +103,8 @@ internal class PageLoad(
         val loadingUrl = if (isAsked) asked.takeIf { state.hasPage } else state.loadingUrl.takeIf { asked != null }
         if (isAsked) asked = null
         isUnderWay = true
+        startedUrl = url
+        givenUpUrl = null
         loadingMode = desktopMode
         replacedTitle = null
         titleReported = false
@@ -222,9 +232,18 @@ internal class PageLoad(
         return if (titleReported || !success || !state.hasPage) stopped else stopped.copy(title = "")
     }
 
+    /** The user stops whatever is under way. */
+    fun givenUp() {
+        if (isUnderWay) givenUpUrl = startedUrl
+    }
+
+    /** Whether the last that was asked of [url] has had no answer: the connection it waits on may be dead. */
+    fun isUnanswered(url: String): Boolean = url == if (isUnderWay) startedUrl else givenUpUrl
+
     /** The page's process is gone, and with it whatever was under way. */
     fun lost() {
         asked = null
+        givenUpUrl = null
         isUnderWay = false
         replacedTitle = null
     }

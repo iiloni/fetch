@@ -186,6 +186,11 @@ class GeckoSessionStateTest {
     }
 
     @Test
+    fun whatHadNoAnswerIsAskedForOnAnotherConnection() {
+        assertEquals(reloadFlags(bypassCache = true), reloadFlags(bypassCache = false, isUnanswered = true))
+    }
+
+    @Test
     fun onlyTheTextureViewBackendCanBeBlurred() {
         assertEquals(GeckoView.BACKEND_TEXTURE_VIEW, RenderBackend.TextureView.toGecko())
         assertEquals(GeckoView.BACKEND_SURFACE_VIEW, RenderBackend.SurfaceView.toGecko())

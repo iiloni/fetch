@@ -41,7 +41,7 @@ pages).
 - `EngineSessionState.url` is the page on screen. `loadingUrl` is what the user asked for while that page is still up, and `address` the one of them to
   show. `isAwaited` says that nothing has come of `url` yet, and `hasPage` that its page is there. Whatever goes by the page's site reads `url`; only the bar and the preview
   read `address`.
-- `PageLoad` works them out from GeckoView's callbacks.
+- `PageLoad` works them out from GeckoView's callbacks. Its `isUnanswered` has `reload` open a new connection for a page that never came.
 - `LayoutMode` holds the engine's desktop or mobile settings back until the tab requests another page, as the engine uses them on the page
   showing too: the viewport at its next resize, the user agent at once. It gives the page its own back when a load comes to nothing. `HistoryEntry.document`
   tells Back and Forward to another page from those within one (`pushState`), which load nothing.

@@ -178,6 +178,9 @@ internal class GeckoEngineSession(
     /** What rebuilds the page after a crash too soon after the last, run by the user's reload. */
     private var pendingRecovery: (() -> Unit)? = null
     private var lastCrashAt = Long.MIN_VALUE / 2
+
+    /** Where a page sent this window, which it had opened empty, until a page is there ([expectLink]). */
+    private var sentTo: String? = null
     private var closed = false
 
     private val firstPage = FirstPageGate()
@@ -386,10 +389,15 @@ internal class GeckoEngineSession(
             recover()
             return
         }
-        session.reload(reloadFlags(bypassCache))
+        val flags = reloadFlags(bypassCache, isUnanswered = pageLoad.isUnanswered(state.value.url))
+        val url = sentTo ?: return session.reload(flags)
+        // The engine would reload the empty document instead, and the window stay blank for good.
+        firstPage.expect(url)
+        session.load(linkFromNowhere().uri(url).flags(flags))
     }
 
     override fun stop() {
+        pageLoad.givenUp()
         session.stop()
         forgetAsked()
         // Stopped before its page started: nothing of it will report the end.
@@ -813,6 +821,7 @@ internal class GeckoEngineSession(
         requestedUrl = url
         requestedLink = true
         savedState = null
+        sentTo = url
         // Gecko asks about a page's own load once it has started.
         firstPage.expect(url, hasStarted = true)
         mutableState.update { pageLoad.sent(it, url) }
@@ -862,6 +871,7 @@ internal class GeckoEngineSession(
             if (!firstPage.admitsLocation(url.orEmpty())) return
             // Whatever asks from here on may be the new page.
             sentOn = null
+            sentTo = null
             val isSamePage = !pageLoad.isUnderWay && state.value.hasPage
             mutableState.update { pageLoad.moved(it, url.orEmpty()) }
             layoutMode.moved(url.orEmpty(), state.value.hasPage)
@@ -1642,9 +1652,15 @@ internal fun verticalClipping(
 /**
  * How the engine is asked to reload. A hard refresh sets both flags, as desktop Firefox does, so
  * a proxy's cache on the way does not answer for the site either.
+ *
+ * So does the reload of a page that [isUnanswered]. It may be waiting on a connection that has died unnoticed, on
+ * which a plain reload would wait again, for 30 seconds in all. These flags alone have the engine open another.
  */
-internal fun reloadFlags(bypassCache: Boolean): Int =
-    if (bypassCache) {
+internal fun reloadFlags(
+    bypassCache: Boolean,
+    isUnanswered: Boolean = false,
+): Int =
+    if (bypassCache || isUnanswered) {
         GeckoSession.LOAD_FLAGS_BYPASS_CACHE or GeckoSession.LOAD_FLAGS_BYPASS_PROXY
     } else {
         GeckoSession.LOAD_FLAGS_NONE
