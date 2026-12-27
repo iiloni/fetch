@@ -116,6 +116,7 @@ import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.design.FetchGlassMode
+import org.iloni.fetch.core.design.FetchHaptics
 import org.iloni.fetch.core.design.FetchStatusBarEdge
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
@@ -169,6 +170,7 @@ import org.iloni.fetch.ui.bar.StripTabMenu
 import org.iloni.fetch.ui.bar.StripTabMenuState
 import org.iloni.fetch.ui.bar.TabStripGroup
 import org.iloni.fetch.ui.bar.TabStripItem
+import org.iloni.fetch.ui.bar.WindowChrome
 import org.iloni.fetch.ui.bar.addressLabel
 import org.iloni.fetch.ui.bar.addressStandIn
 import org.iloni.fetch.ui.bar.barEdgeVisible
@@ -235,6 +237,7 @@ import org.iloni.fetch.ui.tabs.rememberNewTabEntrance
 import org.iloni.fetch.ui.tabs.rememberSwitcherPull
 import org.iloni.fetch.ui.tabs.rememberTabPicker
 import org.iloni.fetch.ui.tabs.rememberTabSelection
+import org.iloni.fetch.ui.window.EdgePark
 import org.iloni.fetch.ui.window.PARK_HANDLE_DEPTH
 import org.iloni.fetch.ui.window.edge
 import org.iloni.fetch.ui.window.isUpright
@@ -861,10 +864,19 @@ fun BrowserScreen(
             )
         }
     floatingWindow = floatingTabWindow
-    // One window beside the page is open at a time.
-    LaunchedEffect(tabs.floatingOut?.tabId) { if (tabs.floatingOut != null) devConsole.park() }
+    // One window beside the page is open at a time. With both parked, the pill over the bar is for the last one of them.
+    var consoleWasLast by remember { mutableStateOf(false) }
+    LaunchedEffect(tabs.floatingOut?.tabId) {
+        if (tabs.floatingOut != null) {
+            consoleWasLast = false
+            devConsole.park()
+        }
+    }
     LaunchedEffect(devConsole.isOpen, devConsole.isParked) {
-        if (devConsole.isOpen && !devConsole.isParked) controller.parkFloating()
+        if (devConsole.isOpen && !devConsole.isParked) {
+            consoleWasLast = true
+            controller.parkFloating()
+        }
     }
     // A page that takes the whole screen by itself is the one to look at.
     LaunchedEffect(stagePage.isFullScreen) {
@@ -1773,6 +1785,35 @@ fun BrowserScreen(
             // The two flows change one after the other: never one of the other browsing mode, not even for a frame.
             val parked = parkedPeek?.takeIf { it.isPrivate == tabs.isPrivate }
             val parkedShown = parked != null && chromeAtRest && !switcherPull.isHeld
+            val windowShown = chromeAtRest && !switcherPull.isHeld
+            val windowAtTop =
+                when {
+                    !window.isUpright -> {
+                        null
+                    }
+
+                    devConsole.isOpen && (consoleWasLast || floatingTab == null) -> {
+                        WindowChrome(
+                            isParked = devConsole.isParked,
+                            shown = windowShown,
+                            onToggle = { devConsole.window?.park?.let { toggleParked(it, haptics) } },
+                        )
+                    }
+
+                    floatingTab != null -> {
+                        WindowChrome(
+                            tab = stripItem(floatingTab),
+                            isPrivate = floatingTab.isPrivate,
+                            isParked = tabs.floatingOut == null,
+                            shown = windowShown,
+                            onToggle = { toggleParked(floatingTabWindow.edge.park, haptics) },
+                        )
+                    }
+
+                    else -> {
+                        null
+                    }
+                }
             // Drawn afresh once the saved tabs are back, so the bar opens on them rather than
             // sliding over from the empty strip before them. Not under the user's typing, though.
             val barInUse = remember(tabs.isRestored) { editing || finding }
@@ -1897,10 +1938,13 @@ fun BrowserScreen(
                             onOpen = controller::unparkPeek,
                             onClose = controller::dismissParkedPeek,
                         ),
+                    window = windowAtTop,
                 )
             }
-            // Above Back / Forward, a closed tab's pill and a parked preview while they show, so they never overlap.
-            val pillShown = navigationShown || reopenable != null || (parkedShown && mode == BarMode.Browsing)
+            // Above Back / Forward, a closed tab's pill, a parked preview and a window's pill while they show, so they never overlap.
+            val pillShown =
+                navigationShown || reopenable != null ||
+                    ((parkedShown || windowAtTop?.shown == true) && mode == BarMode.Browsing)
             val bannerLift by animateDpAsState(
                 if (pillShown) FetchTheme.spacing.touchTarget + FetchTheme.spacing.pillMargin else 0.dp,
                 FetchTheme.motion.bar(),
@@ -2341,6 +2385,15 @@ private fun FullScreenSystemBars(fullScreen: Boolean) {
         }
         onDispose { if (fullScreen) insets.show(WindowInsetsCompat.Type.systemBars()) }
     }
+}
+
+/** Brings a window that is [park]ed back in, as its handle does, or parks it. */
+private fun toggleParked(
+    park: EdgePark,
+    haptics: FetchHaptics,
+) {
+    if (!park.parked) haptics.pillSnap()
+    park.onPark(!park.parked)
 }
 
 /** Whether the page of a parked preview waits for an answer. What all sessions ask for together, [shown] has as well. */
