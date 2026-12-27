@@ -224,6 +224,45 @@ class DevConsoleTest {
         )
     }
 
+    @Test
+    fun theWindowShowsWhatThePageLogsAndRunsWhatIsTyped() {
+        fetch.open(strictPage("console.error('it broke'); window.greet = name => 'hi ' + name"))
+        turn(on = true)
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.devconsole_title))
+        // Nothing from before it was opened.
+        fetch.tap(fetch.labelled(R.string.devconsole_reload))
+        fetch.awaitShown(fetch.labelled("it broke"))
+        fetch.tap(fetch.described(R.string.devconsole_input))
+        fetch.type(fetch.described(R.string.devconsole_input), "greet('ada')")
+        fetch.tap(fetch.described(R.string.devconsole_run))
+        fetch.awaitShown(fetch.labelled("hi ada"))
+        fetch.tap(fetch.described(R.string.library_park))
+        val title = fetch.plural(R.plurals.devconsole_title_errors, 1)
+        fetch.awaitShown(fetch.described(R.string.library_parked, title))
+        assertEquals("Strict", fetch.page.title)
+    }
+
+    /** The status bar keeps the touches on it, which only Android itself can show, so the handle has to be in reach below it. */
+    @Test
+    fun parkedItsHandleIsInReachBelowTheStatusBarAndNothingMoves() {
+        fetch.open(strictPage("onresize = () => { document.title = 'Moved' }"))
+        turn(on = true)
+        val handle = fetch.described(R.string.library_parked, fetch.string(R.string.devconsole_title))
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.devconsole_title))
+        val back = mapOf("a tap" to { fetch.tap(handle) }, "a pull" to { fetch.pullDown(handle, to = 0.5f) })
+        for ((what, act) in back) {
+            fetch.tap(fetch.described(R.string.library_park))
+            fetch.awaitShown(handle)
+            act()
+            fetch.await("$what brings the console back") {
+                fetch.shows(fetch.described(R.string.devconsole_input))
+            }
+        }
+        assertEquals("Strict", fetch.page.title)
+    }
+
     /** Also that a response reaches the page as it comes, whole, whatever is kept of it. */
     @Test
     fun requestsAreToldWithWhatTheySentAndGot() {

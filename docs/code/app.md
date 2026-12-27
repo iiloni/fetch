@@ -56,7 +56,7 @@ Decisions: ADR 0001 (engine, modules, dependency injection), 0002 (splash, icons
 
 - One `BackStepHandler` (`ui/BackPreview.kt`) in `BrowserScreen` picks the top layer's `BackStep`, in this order: menu,
   library sheet, the switcher's selection, switcher, editing, find, the selected text's menu, the selected text,
-  fullscreen, then the tab's own Back.
+  fullscreen, the dev console (`DevConsoleState.backStep`), then the tab's own Back.
 - Split view's handle, an open bookmark folder, the link menu and the peek have handlers of their own above it. None takes Back
   while Settings covers the browser. Without a step, Back is Android's.
 - Each step has a `BackPreview`, the predictive gesture's progress, which its surface draws:
@@ -65,6 +65,7 @@ Decisions: ADR 0001 (engine, modules, dependency injection), 0002 (splash, icons
   | --- | --- |
   | Library sheets | `drawSheetBack` |
   | The peek | `FloatingWindow` |
+  | The dev console | `EdgePark`'s `lean`, part of the way to being parked |
   | The switcher's selection bar | `DockMorph` |
   | The overflow and link menus, split view's pill, Settings' picker | `rememberFetchPopover`'s `back` |
   | The switcher | `TabSwitcherHost`'s scrub of its zoom |

@@ -67,6 +67,7 @@ class FetchStatusBarEdgeTest {
     private var pageColor by mutableStateOf<Color?>(null)
     private var backgroundColor by mutableStateOf<Color?>(null)
     private var covered by mutableFloatStateOf(1f)
+    private var feather by mutableFloatStateOf(1f)
     private var pageClicks = 0
     private lateinit var host: View
 
@@ -164,6 +165,22 @@ class FetchStatusBarEdgeTest {
             middle.distanceTo(under) > 3 && middle.distanceTo(LEFT) > 3,
         )
         assertColor(LEFT, pixels.at(LEFT_X, STATUS_BAR + Feather + 1.dp))
+    }
+
+    /** Something in front of the status bar may bring an edge of its own, down to where this one is. */
+    @Test
+    fun theFeatherCanDrawBackToTheStatusBarWhichStaysFilled() {
+        backgroundColor = HEADER
+        render(darkTheme = true, blurEnabled = true)
+        val status = screen().at(LEFT_X, STATUS_BAR - 1.dp)
+        compose.runOnIdle { feather = 0.5f }
+        compose.waitForIdle()
+        assertTrue(screen().at(LEFT_X, STATUS_BAR + 1.dp).distanceTo(LEFT) > 12)
+        assertColor(LEFT, screen().at(LEFT_X, STATUS_BAR + Feather / 2 + 1.dp))
+        compose.runOnIdle { feather = 0f }
+        compose.waitForIdle()
+        assertColor(LEFT, screen().at(LEFT_X, STATUS_BAR + 1.dp))
+        assertColor(status, screen().at(LEFT_X, STATUS_BAR - 1.dp))
     }
 
     @Test
@@ -354,6 +371,7 @@ class FetchStatusBarEdgeTest {
                             pageColor = pageColor,
                             backgroundColor = backgroundColor,
                             covered = { covered },
+                            feather = { feather },
                             insets = WindowInsets(top = statusBar),
                         )
                     }

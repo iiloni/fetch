@@ -157,6 +157,8 @@ fun SettingsHost(
             onGestures = { change -> writer.write { changeGestures(change) } },
             onLinkPreviews = { mode -> writer.write { setLinkPreviews(mode) } },
             onPreviewExpansion = { expansion -> writer.write { setPreviewExpansion(expansion) } },
+            onDeveloperMode = { enabled -> writer.write { setDeveloperMode(enabled) } },
+            onDevConsole = { enabled -> writer.write { setDevConsoleEnabled(enabled) } },
         )
 
     val motion = FetchTheme.motion

@@ -191,7 +191,8 @@ fades in over the color, following the scroll over the status bar's height:
 `FetchTopSafeArea` records the page into a `FetchPageEdge` as it draws, and the edge draws
 that recording again, mirrored up from the page's top edge so whatever color is there
 continues without a seam, blurred by 32 dp so text and pictures become color alone, and
-feathered out over the first 12 dp of the page so there is no hard line. The theme does not tint
+feathered out over the first 12 dp of the page so there is no hard line. Under the parked dev console's glass, which
+has an edge of its own there, the feather draws back as that comes down. The theme does not tint
 it: under `glassTint`, a dark theme laid brown bands over a white page. Instead the page's own
 background veils it at 80%: bare, a bold button nearing the top poured its color down the status
 bar, mirrored, against the scroll. That background is read from the sides of the top 32 dp of
@@ -312,6 +313,17 @@ just over the keyboard; seldom-used actions stay at the top, out of the way. The
 show the page through the sheet instead of the rows under it, and the rows are gone just inside its top (`dissolvingEdges`,
 a mask, as a feather of tint would double the glass's own). The sheet's corners are 30 dp, concentric with the 22 dp pill
 inset 8 dp.
+
+**The dev console's rows are one group.** Its lists lie on the glass as the account and workspace do at the top of Throw's drawer: all rows on
+one thin wash (`glassGroup`), parted by hairlines that stop short of its sides, and none with a ground of its own but the rounded
+shape a press shows in. It first had one opaque slab of `background`, which read as paper stuck on the glass. The library's
+tiles would have been the next step, but a log is one run of short lines, not groups of things to open, move and swipe away: a tile for each line
+is a wall of boxes, and in a window this low they leave hardly any glass. What made tiles necessary there does not apply. The wash holds the rows together,
+and the page's colors behind the text are bounded by the thick glass: `FetchColorsTest` holds every text role, and a warning's amber, to 4.5:1 on the wash
+over any page and with any site's tint on the glass. On light the wash is therefore a warm grey rather than ink: it shades the white glass over a light page, more
+than Throw's 4% of ink does, and hardly the glass over a black one, where muted text has no contrast to spare. On dark it is darker than the glass. It is also why an error is told by
+its red text and its sign alone: red on a wash of red falls below that. The rest is the library's: its motion, its dissolving ends, the glass of its dock.
+
 Going into a folder slides 56 dp and fades (`LibraryPlaces`), on `pane` and `quick`: enough to tell in from out without a
 screenful of text crossing another. What leaves takes no more taps and is gone for TalkBack at once. Tiles make room on `pane`,
 since tiles that overshot would run into each other.

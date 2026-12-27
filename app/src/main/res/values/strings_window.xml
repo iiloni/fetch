@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Windows at the screen's edges (ui/window). What parks them is in strings_library.xml. -->
+<resources>
+    <string name="window_resize">Resize</string>
+    <string name="window_taller">Make taller</string>
+    <string name="window_shorter">Make shorter</string>
+    <string name="window_wider">Make wider</string>
+    <string name="window_narrower">Make narrower</string>
+</resources>

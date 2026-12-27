@@ -18,7 +18,7 @@ Behavior: `docs/spec.md`, "Settings (v1)" and "Buttons on the bar". Decision: AD
 ## Pages
 
 - `SettingsScreen` is stateless and shows one `SettingsPage` at a time: Toolbar, Links, Appearance, Search, Tracking, Ad blocker, Sites, Browsing data, Updates and
-  About, under `SettingsSection` headings. Every change goes to `SettingsRepository` at once.
+  About, with Customize toolbar and Developer a page further in, under `SettingsSection` headings. Every change goes to `SettingsRepository` at once.
 - There is no top bar. The page's large title settles into a glass title pill as it scrolls, under `fetchGlassEdge` at the top and
   bottom. Its content is at most 640 dp wide.
 - **Compact**: `SettingsDock` stands where the bar's pill does, with Back and the page's name. That opens `SettingsPicker`, a thick glass card of the
@@ -36,7 +36,8 @@ What is worth knowing about each page:
 | Browsing data | History's `ClearBrowsingDataDialog`, over `BrowsingDataCleaner`, and a `siteDataContent` slot ([sites.md](sites.md)) |
 | Sites | A `sitesContent` slot ([sites.md](sites.md)) |
 | Updates | An `updatesContent` slot that `MainActivity` fills ([updates.md](updates.md)) |
-| About | `AboutInfo`: version, channel, engine, license and the source link, which opens in a tab |
+| About | `AboutInfo`: version, channel, engine, license and the source link, which opens in a tab. Developer mode's switch, and below it the way to Developer while it is on |
+| Developer | A switch for each tool for developers, so far the dev console's ([devconsole.md](devconsole.md)). Its `parent` is About |
 
 `BarPosition` is not offered.
 

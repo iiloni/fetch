@@ -315,7 +315,18 @@ class FetchDriver(
 
     // Touches
 
-    fun tap(selector: BySelector) {
+    fun tap(selector: BySelector) = atRest(selector).let { touch(it.centerX(), it.centerY()) }
+
+    /** Pulls what [selector] finds straight down [to] a share of the screen's height. */
+    fun pullDown(
+        selector: BySelector,
+        to: Float,
+    ) {
+        val from = atRest(selector)
+        device.swipe(from.centerX(), from.centerY(), from.centerX(), (height * to).toInt(), PULL_STEPS)
+    }
+
+    private fun atRest(selector: BySelector): Rect {
         var bounds: Rect? = null
         var looks = 0
         // Menus and sheets grow into place, and the bar moves with the keyboard: only a control that
@@ -327,7 +338,7 @@ class FetchDriver(
             bounds = found
             looks >= LOOKS_AT_REST
         }
-        bounds?.let { touch(it.centerX(), it.centerY()) }
+        return checkNotNull(bounds)
     }
 
     /** Taps the page at a place given as shares of the screen. */
@@ -721,6 +732,7 @@ class FetchDriver(
         const val DRAG_STEPS = 20
         const val PREVIEW_ATTEMPTS = 5
         const val LOOKS_AT_REST = 5
+        const val PULL_STEPS = 40
         const val COLOR_TOLERANCE = 12
 
         /** Above the bar. */

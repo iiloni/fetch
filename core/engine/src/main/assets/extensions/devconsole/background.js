@@ -17,6 +17,9 @@ const SCRIPTS = ["describe.js", "page.js"];
 const FLUSH_MS = 50;
 /** How long to wait for what normally takes no time: pages letting go, and tabs saying whose they are. */
 const PATIENCE_MS = 1000;
+/** After how long to look for the tab again, twice as long each time up to the last. */
+const FIRST_RETRY_MS = 250;
+const LAST_RETRY_MS = 4000;
 /** What the engine says of a script whose value cannot leave the page. */
 const UNCOPIED = /non-structured-clonable/;
 /** At most this many of each go to the app at a time. */
@@ -39,6 +42,8 @@ class Inspection {
     this.dropped = 0;
     this.requests = new Map();
     this.timer = 0;
+    this.retry = 0;
+    this.retryAfter = FIRST_RETRY_MS;
     this.answers = new Map();
   }
 
@@ -49,11 +54,17 @@ class Inspection {
   }
 
   async start() {
+    clearTimeout(this.retry);
     const tabId = await tabOfApp();
-    if (this.isOver || tabId === null) {
+    if (this.isOver) {
+      return;
+    }
+    if (tabId === null) {
+      this.startLater();
       return;
     }
     this.tabId = tabId;
+    this.retryAfter = FIRST_RETRY_MS;
     this.network = new FetchNetwork(tabId, request => this.onRequest(request));
     await inTime(
       browser.scripting.registerContentScripts([
@@ -78,7 +89,22 @@ class Inspection {
     this.tell({ type: "attached" });
   }
 
+  /** The app is told nothing until there is a tab, and a busy one may only have been slow to say that it is the one. */
+  startLater() {
+    this.retry = setTimeout(
+      () =>
+        next(async () => {
+          if (inspected === this && this.tabId === null) {
+            await this.start();
+          }
+        }),
+      this.retryAfter,
+    );
+    this.retryAfter = Math.min(this.retryAfter * 2, LAST_RETRY_MS);
+  }
+
   async stop() {
+    clearTimeout(this.retry);
     this.network?.close();
     this.network = null;
     this.tabId = null;

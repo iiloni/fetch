@@ -3,17 +3,22 @@ package org.iloni.fetch.ui.window
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Icon
@@ -25,6 +30,7 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -35,65 +41,73 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import org.iloni.fetch.R
-import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassFade
 import org.iloni.fetch.core.design.fetchGlassThick
-import org.iloni.fetch.ui.actions.icon
-import org.iloni.fetch.ui.actions.title
-import kotlin.math.roundToInt
 
 /** The middle of a window's edge toward the page, which a [ParkHandle] sits on. */
-internal val UrlPillSide.inner: Alignment
-    get() = if (this == UrlPillSide.Left) AbsoluteAlignment.CenterRight else AbsoluteAlignment.CenterLeft
+internal val UrlPillSide.inner: Alignment get() = edge.inner
+
+/** The middle of a window's edge toward the page, which its [ParkHandle] sits on. */
+internal val ScreenEdge.inner: Alignment
+    get() =
+        when (this) {
+            ScreenEdge.Top -> Alignment.BottomCenter
+            ScreenEdge.Left -> AbsoluteAlignment.CenterRight
+            ScreenEdge.Right -> AbsoluteAlignment.CenterLeft
+        }
 
 /**
- * What is left at the edge of a window [park]ed over that [side]: a short tab with the icon of the [action] it came
- * from. A pull, which the window follows, or a tap ([onPull]) brings it back, and [swipeModifier] dismisses it as it does the
- * window. It rides on the window's edge toward the page, coming out from under it as it goes. It keeps the system's
- * Back gesture off its own few dp of the edge, as that starts where it is pulled from. It fades while not [shown].
+ * What is left of a window called [title] that is [park]ed over an edge: a short tab with its [content], such as an icon
+ * and what there is to tell beside it. A pull, which the window follows, or a tap ([onPull]) brings it back, and
+ * [swipeModifier] dismisses it. It rides on the window's side toward the page, coming out from under it as it goes. It
+ * fades while not [shown].
+ *
+ * It goes on under a bar or cutout there, out to the edge, with its content clear of them. At a side it keeps the system's
+ * Back gesture off its own few dp, as that starts where it is pulled from. Without [glass] it lies on something that has it,
+ * as at the top on the [ParkShelf].
  */
 @Composable
 internal fun ParkHandle(
-    action: BarAction,
+    title: String,
     park: EdgePark,
-    side: UrlPillSide,
     shown: Boolean,
     onPull: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     swipeModifier: Modifier = Modifier,
+    glass: Boolean = true,
+    content: @Composable () -> Unit,
 ) {
     val sight by animateFloatAsState(if (shown) 1f else 0f, FetchTheme.motion.quick(), label = "parkHandle")
-    val isThere by remember(park) { derivedStateOf { (park.parked || park.out > 0f) && sight > 0f } }
+    val isThere by remember(park) { derivedStateOf { (park.parked || park.drawnOut > 0f) && sight > 0f } }
     if (!isThere) return
-    val label = stringResource(R.string.library_parked, stringResource(action.title))
+    val edge = park.edge
+    val label = stringResource(R.string.library_parked, title)
     val pullOut = stringResource(R.string.library_pull_out)
     val close = stringResource(R.string.library_close)
-    val density = LocalDensity.current
-    val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
-    val direction = LocalLayoutDirection.current
-    // Clear of a bar or cutout at that side, and out to the edge under it.
-    val inset =
-        with(density) {
-            (if (side == UrlPillSide.Left) insets.getLeft(this, direction) else insets.getRight(this, direction)).toDp()
-        }
-    val isAtLeft = side == UrlPillSide.Left
+    val inset = edgeInset(edge)
+    // What a finger finds of it, from the edge.
+    val touchDepth = TOUCH_DEPTH + inset
     val usable = shown && park.parked
     Box(
         modifier
-            .offset {
-                // Joined to the window's edge all the way, but for the last of it, where it goes in under the window.
-                val way = (TOUCH_WIDTH + inset).toPx() * park.handleOut
-                IntOffset((-way * side.outward).roundToInt(), 0)
-            }.size(TOUCH_WIDTH + inset, HEIGHT)
-            .then(if (usable) Modifier.systemGestureExclusion() else Modifier)
+            // Joined to the window's edge all the way, but for the last of it, where it goes in under the window.
+            .offset { edge.toward(-edge.outward * touchDepth.toPx() * park.handleOut).round() }
+            .then(
+                if (edge.isSide) {
+                    Modifier.size(touchDepth, LENGTH)
+                } else {
+                    Modifier.height(touchDepth).widthIn(min = LENGTH)
+                },
+            ).then(if (usable && edge.isSide) Modifier.systemGestureExclusion() else Modifier)
             .then(swipeModifier)
-            .parksSideways(park)
+            .parksWhenPushed(park)
             .then(
                 if (usable) {
                     Modifier
@@ -117,36 +131,78 @@ internal fun ParkHandle(
                     Modifier.clearAndSetSemantics {}
                 },
             ),
-        contentAlignment = if (isAtLeft) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight,
+        contentAlignment = edge.outer,
     ) {
         val shapes = FetchTheme.shapes
         val shape =
-            remember(shapes, isAtLeft) {
+            remember(shapes, edge) {
                 val round = shapes.radii.card
-                if (isAtLeft) {
-                    AbsoluteRoundedCornerShape(topRight = round, bottomRight = round)
-                } else {
-                    AbsoluteRoundedCornerShape(topLeft = round, bottomLeft = round)
+                when (edge) {
+                    ScreenEdge.Top -> AbsoluteRoundedCornerShape(bottomLeft = round, bottomRight = round)
+                    ScreenEdge.Left -> AbsoluteRoundedCornerShape(topRight = round, bottomRight = round)
+                    ScreenEdge.Right -> AbsoluteRoundedCornerShape(topLeft = round, bottomLeft = round)
                 }
             }
+        val covered = inset + BLEED
         Box(
             Modifier
                 // On under the window, which is still fading in as the first of it comes over the screen's edge.
-                .absoluteOffset(x = if (isAtLeft) -BLEED else BLEED)
-                .width(WIDTH + inset + BLEED)
-                .fillMaxHeight()
-                .fetchGlassFade { sight * park.handleOut }
-                .fetchGlassThick(FetchTheme.glass, shape)
+                .offset { edge.toward(BLEED.toPx() * edge.outward).round() }
+                .then(
+                    if (edge.isSide) {
+                        Modifier.width(PARK_HANDLE_DEPTH + covered).fillMaxHeight()
+                    } else {
+                        Modifier.height(PARK_HANDLE_DEPTH + covered).widthIn(min = LENGTH)
+                    },
+                ).fetchGlassFade { sight * park.handleOut }
+                .then(if (glass) Modifier.fetchGlassThick(FetchTheme.glass, shape) else Modifier)
                 .absolutePadding(
-                    left = if (isAtLeft) inset + BLEED else 0.dp,
-                    right = if (isAtLeft) 0.dp else inset + BLEED,
+                    left = if (edge == ScreenEdge.Left) covered else 0.dp,
+                    top = if (edge == ScreenEdge.Top) covered else 0.dp,
+                    right = if (edge == ScreenEdge.Right) covered else 0.dp,
                 ),
             contentAlignment = Alignment.Center,
-        ) {
-            Icon(action.icon, contentDescription = null, Modifier.size(ICON), tint = FetchTheme.colors.content)
-        }
+        ) { HandleParts(edge, content) }
     }
 }
+
+/** How much the system's bars and cutouts cover at an [edge]. They count while hidden too, so that it stays as it is while it fades. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun edgeInset(edge: ScreenEdge): Dp {
+    val insets = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
+    val direction = LocalLayoutDirection.current
+    return with(LocalDensity.current) {
+        when (edge) {
+            ScreenEdge.Top -> insets.getTop(this)
+            ScreenEdge.Left -> insets.getLeft(this, direction)
+            ScreenEdge.Right -> insets.getRight(this, direction)
+        }.toDp()
+    }
+}
+
+/** What is on a handle, one beside the other along its [edge]. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HandleParts(
+    edge: ScreenEdge,
+    content: @Composable () -> Unit,
+) {
+    FlowRow(
+        modifier = if (edge.isSide) Modifier else Modifier.padding(horizontal = PARTS_MARGIN),
+        horizontalArrangement = Arrangement.spacedBy(PARTS_APART, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(PARTS_APART),
+        itemVerticalAlignment = Alignment.CenterVertically,
+        maxItemsInEachRow = if (edge.isSide) 1 else Int.MAX_VALUE,
+    ) { content() }
+}
+
+/** The usual [content][ParkHandle] of a handle. */
+@Composable
+internal fun ParkHandleIcon(
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+) = Icon(icon, contentDescription = null, modifier.size(ICON), tint = FetchTheme.colors.content)
 
 /** Keeps a window that is [parked] from the keyboard's focus and from assistive technology, as it is from sight. */
 internal fun Modifier.parkedAway(parked: Boolean): Modifier =
@@ -157,14 +213,30 @@ internal fun Modifier.parkedAway(parked: Boolean): Modifier =
 
 const val PARK_HANDLE_TAG = "park_handle"
 
-/** Wide enough for a thumb, though only [WIDTH] of it shows. */
-private val TOUCH_WIDTH = 48.dp
-private val WIDTH = 32.dp
-private val HEIGHT = 88.dp
+private val ScreenEdge.outer: Alignment
+    get() =
+        when (this) {
+            ScreenEdge.Top -> Alignment.TopCenter
+            ScreenEdge.Left -> AbsoluteAlignment.CenterLeft
+            ScreenEdge.Right -> AbsoluteAlignment.CenterRight
+        }
+
+/** What shows of a handle, from what the system has at the edge. */
+internal val PARK_HANDLE_DEPTH = 32.dp
+
+/** Enough for a thumb, though only [PARK_HANDLE_DEPTH] of it shows. */
+private val TOUCH_DEPTH = 48.dp
+
+/** Along the edge. */
+private val LENGTH = 88.dp
 private val ICON = 20.dp
+
+/** Between what is on a handle, and around it along the edge. */
+private val PARTS_APART = 6.dp
+private val PARTS_MARGIN = 10.dp
 private val BLEED = EdgePark.EDGE_FADE
 
 /** How far out a window is, of its way, as all of its handle has come out from under it. */
 private const val HANDLE_OUT = 0.25f
 
-private val EdgePark.handleOut: Float get() = (out / HANDLE_OUT).coerceAtMost(1f)
+private val EdgePark.handleOut: Float get() = (drawnOut / HANDLE_OUT).coerceAtMost(1f)

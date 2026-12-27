@@ -324,11 +324,13 @@ internal fun menuActions(
  * beside the page, so nothing moves for that. Only Back and Forward are not: they float beside the bar whenever
  * they are not on it.
  *
- * On a new tab page there is no page to act on, and its switches are left out.
+ * On a new tab page there is no page to act on, and its switches are left out. The [tools] for developers, if any, are
+ * among the settings.
  */
 internal fun menuGroups(
     actions: Map<BarAction, BrowserAction>,
     menu: MenuClosing,
+    tools: List<MenuItem> = emptyList(),
 ): List<MenuGroup> {
     fun items(vararg ids: BarAction): List<MenuItem> =
         ids.mapNotNull { actions[it] }.map { action ->
@@ -348,7 +350,9 @@ internal fun menuGroups(
     return listOfNotNull(
         MenuGroup(MenuBlock.Switches(items(BarAction.DesktopSite, BarAction.DarkPage)))
             .takeIf { hasPageActions(actions) },
-        MenuGroup(MenuBlock.Icons(items(BarAction.SplitView, BarAction.SiteSettings, BarAction.Settings))),
+        MenuGroup(
+            MenuBlock.Icons(items(BarAction.SplitView, BarAction.SiteSettings) + tools + items(BarAction.Settings)),
+        ),
         MenuGroup(MenuBlock.Tiles(items(BarAction.Bookmarks, BarAction.History, BarAction.Downloads))),
     )
 }

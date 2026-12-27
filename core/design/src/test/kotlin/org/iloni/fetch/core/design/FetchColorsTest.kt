@@ -129,6 +129,52 @@ class FetchColorsTest {
         }
     }
 
+    /** The dev console's lists: rows of any text role, and warnings in amber, on one wash over thick glass. */
+    @Test
+    fun aGroupOfRowsOnThickGlassKeepsEveryTextRoleLegibleOverAnyPage() {
+        for (colors in schemes) {
+            for ((name, tint) in listOf("thick" to colors.glassThickTint, "fallback" to colors.glassFallbackTint)) {
+                for (page in worstCasePages + colors.background) {
+                    for (site in List(24) { Color.hsv(it * 15f, 1f, 1f) } + Color.White) {
+                        val glass = fetchSiteWash(site, colors).compositeOver(tint.compositeOver(page))
+                        val group = colors.glassGroup.compositeOver(glass)
+                        val where = "in a group on $name glass over ${page.toHex()}, tinted by ${site.toHex()}"
+                        colors.assertText(group, where)
+                        colors.assertPair(4.5f, colors.groups.amber, group, "a warning $where")
+                        // A tint of the site's brings light glass over black so close to the least contrast that little is left.
+                        val least = if (site == Color.White) 1.03f else 1.01f
+                        colors.assertPair(least, glass, group, "the glass around a group, $where")
+                    }
+                }
+            }
+        }
+    }
+
+    /** Most pages are light, and on those it is to be seen at a glance. */
+    @Test
+    fun aGroupOfRowsStandsOutMoreOnALightPage() {
+        val glass = LightFetchColors.glassThickTint.compositeOver(Color.White)
+        LightFetchColors.assertPair(
+            1.1f,
+            glass,
+            LightFetchColors.glassGroup.compositeOver(glass),
+            "the glass around a group",
+        )
+    }
+
+    /** What is selected in a window of thick glass: the dev console's chips. */
+    @Test
+    fun theAccentWashOnThickGlassKeepsContentLegibleOverAnyPage() {
+        for (colors in schemes) {
+            for (tint in listOf(colors.glassThickTint, colors.glassFallbackTint)) {
+                for (page in worstCasePages + colors.background) {
+                    val washed = colors.accentSubtle.compositeOver(tint.compositeOver(page))
+                    colors.assertPair(7f, colors.content, washed, "content on washed thick glass over ${page.toHex()}")
+                }
+            }
+        }
+    }
+
     /**
      * WCAG 1.4.11: an accent fill that carries meaning without text (the tab count's filled
      * badge, the active tab's monogram, the load progress line) stands out 3:1 from the glass it
