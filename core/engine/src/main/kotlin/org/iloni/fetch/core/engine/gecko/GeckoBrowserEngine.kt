@@ -32,6 +32,7 @@ import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
 import org.mozilla.geckoview.StorageController
+import org.mozilla.geckoview.withRenderBackendPerPage
 import java.io.File
 
 /**
@@ -208,6 +209,7 @@ class GeckoBrowserEngine(
                         .cookieBehavior(blocking.cookieBehavior)
                         .build(),
                 ).build()
+                .withRenderBackendPerPage()
         }
     }
 }
