@@ -543,7 +543,7 @@ class KeyboardTest {
         side: SplitSlot? = null,
         top: Float = 0.1f,
     ) {
-        fetch.goBack()
+        fetch.closeKeyboard()
         fetch.await("the keyboard is gone") { keyboardHeight() == 0 }
         telling(path, side) {
             fetch.await("the page has its room back: $before", 15_000) {

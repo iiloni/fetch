@@ -298,10 +298,21 @@ class FetchDriver(
                 .onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
         }
 
-    /** Android's own Back, for whatever is in front. */
+    /**
+     * Android's own Back, for whatever is in front but the keyboard ([closeKeyboard]). One that is on its way out
+     * still takes it: a person sees that and presses again, but a test would wait for a step that never comes.
+     */
     fun goBack() {
+        await("the keyboard leaves Back to others") { !keyboardTakesBack() }
         device.pressBack()
     }
+
+    /**
+     * Whether Back is the keyboard's, which only Android knows: the keyboard can be gone from the screen and from the
+     * window's insets and still take it, or come once more for a field that has just closed.
+     */
+    private fun keyboardTakesBack(): Boolean =
+        shell("dumpsys activity top").lineSequence().any { "Top Callback:" in it && ".Ime" in it }
 
     /** Gives the display another size and density, as folding a phone does. */
     fun resizeDisplay(
@@ -615,7 +626,9 @@ class FetchDriver(
 
     /** Closes the keyboard with Back, and waits until it takes no touches meant for the page any more. */
     fun closeKeyboard() {
-        goBack()
+        // Before that, it would be a step back for the page.
+        await("the keyboard takes Back") { keyboardTakesBack() }
+        device.pressBack()
         await("the keyboard is gone") { !shows(keyboard) }
     }
 
