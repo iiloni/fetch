@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.peek
 
 import android.content.ClipboardManager
+import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Looper
 import androidx.activity.ComponentActivity
@@ -14,6 +15,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -852,6 +855,156 @@ class PeekScreenTest {
         compose.waitForIdle()
         assertSame(session, controller.peek.value?.session)
         assertFalse(exists(PEEK_SPLIT_TAG))
+    }
+
+    /** What the share sheet was last asked to share: the address and the title. */
+    private fun shared(): Pair<String?, String?> {
+        val chooser = shadowOf(compose.activity).nextStartedActivity
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        @Suppress("DEPRECATION")
+        val send = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        return send.getStringExtra(Intent.EXTRA_TEXT) to send.getStringExtra(Intent.EXTRA_SUBJECT)
+    }
+
+    @Test
+    fun whereThereIsRoomAButtonSharesThePageItShowsNow() {
+        show()
+        openTabs("One")
+        val session = peek()
+        compose.runOnIdle {
+            session.finishLoading(title = "A page")
+            session.sendTo("https://next.example/")
+            session.finishLoading(title = "The next")
+        }
+        choose(PEEK_SHARE_TAG)
+        assertEquals("https://next.example/" to "The next", shared())
+        assertSame("it stays open", session, controller.peek.value?.session)
+        compose.onNodeWithTag(PEEK_WINDOW_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun onAPhoneTheSitesMenuSharesAndCopies() {
+        window = WindowGeometry(widthDp = 360f, heightDp = 800f)
+        show()
+        openTabs("Secret", isPrivate = true)
+        val session = peek()
+        compose.runOnIdle { session.finishLoading(title = "A page") }
+        compose.waitForIdle()
+        assertFalse(exists(PEEK_SHARE_TAG))
+        val site = bounds(PEEK_SITE_TAG)
+        assertTrue("$site", site.width >= 128f && site.height >= 48f)
+
+        choose(PEEK_SITE_TAG)
+        compose.onNodeWithTag(PEEK_MENU_URL_TAG, useUnmergedTree = true).assertTextEquals("link.example/page")
+        val menu = bounds(PEEK_MENU_TAG)
+        assertTrue("$menu", menu.left >= 0f && menu.right <= 360f && menu.bottom <= site.top)
+        choose(PEEK_MENU_SHARE_TAG)
+        assertEquals(LINK to "A page", shared())
+        assertFalse(exists(PEEK_MENU_TAG))
+        assertSame(session, controller.peek.value?.session)
+
+        choose(PEEK_SITE_TAG)
+        choose(PEEK_MENU_COPY_TAG)
+        val clip = compose.activity.getSystemService(ClipboardManager::class.java).primaryClip!!
+        assertEquals(LINK, clip.getItemAt(0).text)
+        assertTrue(clip.description.extras.getBoolean("android.content.extra.IS_SENSITIVE"))
+        assertSame(session, controller.peek.value?.session)
+    }
+
+    @Test
+    fun backAndATapOutsideCloseTheSitesMenuBeforeThePreview() {
+        window = PHONE
+        show()
+        openTabs("One")
+        peek()
+        val ways =
+            listOf<() -> Unit>(
+                { back() },
+                { compose.onNodeWithTag(PEEK_MENU_SCRIM_TAG).performTouchInput { click(Offset(10f, 10f)) } },
+            )
+        for (close in ways) {
+            choose(PEEK_SITE_TAG)
+            assertTrue(exists(PEEK_MENU_TAG))
+            close()
+            compose.waitForIdle()
+            assertFalse(exists(PEEK_MENU_TAG))
+            assertNotNull(controller.peek.value)
+        }
+        back()
+        compose.waitForIdle()
+        assertNull(controller.peek.value)
+    }
+
+    @Test
+    fun aPageThatIsNotOnTheWebCannotBeShared() {
+        show()
+        openTabs("One")
+        val session = peek()
+        compose.onNodeWithTag(PEEK_SHARE_TAG).assertIsEnabled()
+        compose.runOnIdle {
+            session.sendTo("data:text/plain,hello")
+            session.finishLoading()
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag(PEEK_SHARE_TAG).assertIsNotEnabled()
+        assertTrue(siteActions().isEmpty())
+        choose(PEEK_SITE_TAG)
+        for (tag in listOf(PEEK_MENU_SHARE_TAG, PEEK_MENU_COPY_TAG)) compose.onNodeWithTag(tag).assertIsNotEnabled()
+    }
+
+    private fun siteActions() =
+        compose
+            .onNodeWithTag(PEEK_SITE_TAG)
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsActions.CustomActions)
+            .orEmpty()
+
+    @Test
+    fun assistiveTechnologySharesWithoutTheMenu() {
+        window = PHONE
+        show()
+        openTabs("One")
+        val session = peek()
+        compose.runOnIdle { session.finishLoading(title = "A page") }
+        compose.waitForIdle()
+        val share = siteActions().single { it.label == "Share link" }
+        compose.runOnIdle { assertTrue(share.action()) }
+        assertEquals(LINK to "A page", shared())
+    }
+
+    @Test
+    fun aSwipeThatBeginsOnShareOrTheSiteIsTheWindows() {
+        show()
+        openTabs("One")
+        for (tag in listOf(PEEK_SHARE_TAG, PEEK_SITE_TAG)) {
+            for ((by, parks) in listOf(Offset(-300f, 0f) to false, Offset(0f, -300f) to true)) {
+                val session = peek()
+                compose.onNodeWithTag(tag).performTouchInput { swipe(center, center + by, durationMillis = 200) }
+                compose.waitForIdle()
+                assertNull("$tag $by", controller.peek.value)
+                // One parked before stays so when this one is closed.
+                assertEquals("$tag $by", parks, controller.parkedPeek.value?.session === session)
+                assertNull("no tap", shadowOf(compose.activity).nextStartedActivity)
+                assertFalse(exists(PEEK_MENU_TAG))
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w740dp-h360dp-land")
+    fun aPhoneOnItsSideHasRoomForShareInTheColumn() {
+        window = WindowGeometry(widthDp = 740f, heightDp = 360f)
+        show()
+        openTabs("One")
+        peek()
+        val tags = listOf(PEEK_CLOSE_TAG, PEEK_PARK_TAG, PEEK_SHARE_TAG, PEEK_SPLIT_TAG, PEEK_PROMOTE_TAG)
+        val buttons = tags.map(::bounds)
+        assertTrue("$buttons", buttons.all { it.width >= 48f && it.height >= 48f && it.bottom <= 360f })
+        for ((i, one) in buttons.withIndex()) assertFalse(buttons.drop(i + 1).any(one::overlaps))
+        assertEquals("two rows", 2, buttons.map { it.top }.distinct().size)
+        assertTrue(bounds(PEEK_SITE_TAG).height >= 48f)
     }
 
     private companion object {
