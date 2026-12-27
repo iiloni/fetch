@@ -222,6 +222,6 @@ private fun Bitmap.isClear(): Boolean {
     return pixels.all { it ushr 24 == 0 }
 }
 
-private const val MAX_ICON_BYTES = 1_024 * 1_024
+internal const val MAX_ICON_BYTES = 1_024 * 1_024
 private const val MIN_ICON_PX = 8
 private const val MAX_SOURCE_PX = 4_096

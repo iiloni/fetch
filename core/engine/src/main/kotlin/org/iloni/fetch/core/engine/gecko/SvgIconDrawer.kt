@@ -41,13 +41,13 @@ internal class GeckoSvgIconDrawer(
         isPrivate: Boolean,
     ): ByteArray? =
         turn.withLock {
-            val page = withContext(worker) { svgIconPage(svg) }
+            val page = withContext(worker) { svgIconPage(svg).toByteArray() }
             val answer = withTimeoutOrNull(TIMEOUT_MS) { answerOf(page, isPrivate) }
             if (answer == null) null else withContext(worker) { drawnIcon(answer) }
         }
 
     private suspend fun answerOf(
-        page: String,
+        page: ByteArray,
         isPrivate: Boolean,
     ): String? {
         val answer = CompletableDeferred<String?>()
@@ -74,6 +74,7 @@ internal class GeckoSvgIconDrawer(
             }
         try {
             session.open(runtime)
+            // As bytes, which go in base64: an address of plain text loses its line breaks.
             session.load(GeckoSession.Loader().data(page, "text/html"))
             return answer.await()
         } finally {

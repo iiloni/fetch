@@ -6,6 +6,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -26,6 +27,14 @@ class SvgIconDrawerTest {
                 "Content-Security-Policy\" content=\"([^\"]+)",
             ).find(svgIconPage(ByteArray(0)))!!.groupValues[1]
         assertEquals("default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'", policy)
+    }
+
+    @Test
+    fun theLargestFileFitsInTheAddressTheEngineTakes() {
+        val page = svgIconPage(ByteArray(MAX_ICON_BYTES)).toByteArray()
+        val address = "data:text/html;base64," + Base64.encodeToString(page, Base64.NO_WRAP)
+        // GeckoSession.DATA_URI_MAX_LENGTH, beyond which it throws.
+        assertTrue(address.length.toString(), address.length <= 2 * 1_024 * 1_024)
     }
 
     @Test

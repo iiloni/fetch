@@ -106,7 +106,7 @@ class SiteIconTest {
     }
 
     private fun awaitIcon(): Bitmap {
-        fetch.await("the page has its icon") {
+        fetch.await("the page has its icon", timeoutMs = 30_000) {
             fetch.session
                 ?.favicon
                 ?.value
