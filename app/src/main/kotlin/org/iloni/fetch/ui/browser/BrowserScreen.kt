@@ -821,6 +821,7 @@ fun BrowserScreen(
         key(tabs.isPrivate) {
             rememberFloatingTabWindow(
                 floating = tabs.floating,
+                split = split,
                 window = window,
                 barRoom = roomForBar,
                 overKeyboard = overFloating,

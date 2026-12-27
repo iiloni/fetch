@@ -103,12 +103,20 @@ internal class EdgeWindowState(
     /** Whether it is on the screen, by how far. */
     val presence = MutableTransitionState(false)
 
+    /**
+     * What is to be in it is on the screen already, about where it opens: it opens there, and only what goes with that
+     * fades in.
+     */
+    var opensInPlace by mutableStateOf(false)
+        internal set
+
     /** Whether any of it may be on the screen: it is there, or still on its way in or out. */
-    val isThere: Boolean get() = presence.currentState || presence.targetState || !presence.isIdle
+    val isThere: Boolean
+        get() = opensInPlace || presence.currentState || presence.targetState || !presence.isIdle
 
     /** How much of it is to be seen while it comes and goes, from 0 to 1, and how far from its place it is then. */
     val sight: Float get() = sightOf.value
-    val slide: Offset get() = edge.toward(slideOf.value * edge.outward)
+    val slide: Offset get() = if (opensInPlace) Offset.Zero else edge.toward(slideOf.value * edge.outward)
     internal var sightOf: State<Float> = mutableFloatStateOf(0f)
     internal var slideOf: State<Float> = mutableFloatStateOf(0f)
 
@@ -275,6 +283,7 @@ internal fun rememberEdgeWindowState(
     SideEffect {
         state.isAside = aside
         state.presence.targetState = open && !aside
+        if (!open || aside) state.opensInPlace = false
         park.lean = { if (still) 0f else back.progress * EdgeWindowState.BACK_LEAN }
     }
     val motion = FetchTheme.motion
@@ -283,6 +292,9 @@ internal fun rememberEdgeWindowState(
     state.sightOf = transition.animateFloat({ motion.quick() }, label = "sight") { if (it) 1f else 0f }
     state.slideOf = transition.animateFloat({ motion.sheet(1f) }, label = "slide") { if (it || still) 0f else travel }
     LaunchedEffect(state) { snapshotFlow { park.out == 1f }.collect { if (it) state.onParked() } }
+    LaunchedEffect(state) {
+        snapshotFlow { state.presence.isIdle && state.presence.currentState }.collect { if (it) state.opensInPlace = false }
+    }
     val isGone = !open && state.presence.isIdle && !state.presence.currentState
     LaunchedEffect(state, isGone) {
         if (!isGone) return@LaunchedEffect

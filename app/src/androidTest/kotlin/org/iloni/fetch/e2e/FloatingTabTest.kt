@@ -95,8 +95,10 @@ class FloatingTabTest {
             fetch.tap(fetch.described(R.string.floating_split))
             awaitBoth("it is in the upper pane") { red, blue -> red.bottom < blue.top }
         }) { it.find(RED) != null }
-        float()
-        awaitWindowAtTheTop()
+        fetch.alwaysShows("the page is in sight", {
+            float()
+            awaitWindowAtTheTop()
+        }) { it.find(RED) != null }
         fetch.alwaysShows("the page is in sight", {
             fetch.tap(fetch.described(R.string.floating_expand))
             fetch.await("it has the screen") { find(RED)?.let { isAt(whole, it) } == true }
@@ -161,7 +163,8 @@ class FloatingTabTest {
 
     private fun awaitWindowAtTheTop() =
         awaitBoth("it is in a window at the top") { red, blue ->
-            red.top < fetch.height * 0.1f && red.bottom < fetch.height * 0.6f && blue.bottom > fetch.height * 0.8f
+            // The other page fills the screen under it, up to the top: in split view it would not.
+            red.bottom < fetch.height * 0.6f && blue.top < red.top && blue.bottom > fetch.height * 0.8f
         }
 
     /** A page all in [color], whose title is its path and how often it was tapped. */

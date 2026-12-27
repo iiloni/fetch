@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.browser.FloatingTab
 import org.iloni.fetch.browser.ScreenSide
+import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.tier.LayoutTier
@@ -102,11 +103,13 @@ internal class FloatingTabWindow(
 /**
  * The window of [floating], the floating tab of the set showing, or of none while that is null. It gives way to
  * something else for a moment while [aside], and [ducks] as if parked, with its handle in sight, for the keyboard of
- * the page under it. [onPark] is told as the user parks it or brings it out.
+ * the page under it. A page that had a pane of the [split] view on screen stays in sight as it becomes the window's.
+ * [onPark] is told as the user parks it or brings it out.
  */
 @Composable
 internal fun rememberFloatingTabWindow(
     floating: FloatingTab?,
+    split: SplitPair?,
     window: WindowGeometry,
     barRoom: Dp,
     overKeyboard: Dp,
@@ -121,15 +124,24 @@ internal fun rememberFloatingTabWindow(
     var side by remember { mutableStateOf(ScreenSide.Left) }
     if (floating != null && floating.side != side) side = floating.side
     val back = rememberBackPreview()
+    val parked = floating != null && (floating.isParked || ducks || !hasRoom)
     val edge =
         rememberEdgeWindowState(
             edge = floatingEdge(window, side),
             open = floating != null,
-            parked = floating != null && (floating.isParked || ducks || !hasRoom),
+            parked = parked,
             aside = aside || maximized,
             onPark = onPark,
             back = back,
         )
+    val before = remember { ShownBefore() }
+    if (floating != null && floating.tabId != before.floating && before.split?.contains(floating.tabId) == true) {
+        edge.opensInPlace = !parked && !aside && !maximized
+    }
+    SideEffect {
+        before.floating = floating?.tabId
+        before.split = split
+    }
     val tier = LayoutTierPolicy.tier(window)
     val state = remember(edge) { FloatingTabWindow(edge, back) }
     state.plan = rememberEdgeWindowPlan(edge, floatingSizing(tier), barRoom, overKeyboard)
@@ -141,6 +153,12 @@ internal fun rememberFloatingTabWindow(
         edge.hasShelf = true
     }
     return state
+}
+
+/** What was on the screen until now. A plain holder, not state: it only follows. */
+private class ShownBefore {
+    var floating: String? = null
+    var split: SplitPair? = null
 }
 
 /** Where a floating tab's window stands: at the top of an upright phone, else at its [side]. */

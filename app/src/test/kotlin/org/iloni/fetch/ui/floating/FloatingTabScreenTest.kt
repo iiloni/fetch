@@ -269,6 +269,31 @@ class FloatingTabScreenTest {
         assertNothingReloaded()
     }
 
+    /** Its place is about the window's: it does not go away to come in from the edge. */
+    @Test
+    fun aPanesPageStaysInSightAsItBecomesTheWindows() {
+        val (one, two) = showFloating()
+        val inWindow = bounds(FLOATING_PAGE_TAG)
+        compose.runOnIdle { controller.openInSplit(two, SplitSlot.First) }
+        settle()
+        assertTrue(exists(SPLIT_FIRST_TAG))
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { controller.floatTab(two, ScreenSide.Left) }
+        compose.waitForIdle()
+        // The window hears of it in the first frame, and is there from the next one on.
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        val places = mutableListOf<Rect>()
+        repeat(12) {
+            places += bounds(FLOATING_PAGE_TAG)
+            compose.mainClock.advanceTimeByFrame()
+        }
+        assertEquals("in its place in every frame", listOf(inWindow), places.distinct())
+        compose.mainClock.autoAdvance = true
+        settle()
+        assertInFront()
+        assertEquals(one, tabs.stageTabId)
+    }
+
     @Test
     fun fillingTheScreenLeavesNoWindow() {
         val (_, two) = showFloating()

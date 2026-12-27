@@ -107,7 +107,8 @@ internal fun FloatingShadow(
 /** How far from its place the window is drawn, on its way in or out. */
 private val FloatingTabWindow.away: Offset get() = edge.park.offset + edge.slide
 
-private val FloatingTabWindow.alpha: Float get() = (edge.sight * edge.park.alpha).coerceIn(0f, 1f)
+private val FloatingTabWindow.alpha: Float
+    get() = ((if (edge.opensInPlace) 1f else edge.sight) * edge.park.alpha).coerceIn(0f, 1f)
 
 /** Where the window begins in a page [width] wide. At the right the page stays at the screen's edge as the window grows away from it. */
 private fun FloatingTabWindow.cutLeft(width: Int): Float =
