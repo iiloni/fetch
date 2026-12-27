@@ -4,10 +4,12 @@ import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.view.TextureView
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import androidx.core.view.OnApplyWindowInsetsListener
 import androidx.core.view.WindowInsetsCompat
 import org.iloni.fetch.core.engine.RenderBackend
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -35,6 +37,13 @@ class FetchGeckoViewKeyboardTest {
 
     private fun view() =
         FetchGeckoView(RuntimeEnvironment.getApplication()).apply { useBackend(RenderBackend.TextureView) }
+
+    @Test
+    fun withoutAConnectionToAFieldThereIsNone() {
+        val field = EditorInfo().apply { inputType = EditorInfo.TYPE_CLASS_TEXT }
+        assertNull(FetchGeckoView(RuntimeEnvironment.getApplication()).onCreateInputConnection(field))
+        assertEquals(EditorInfo.TYPE_NULL, field.inputType)
+    }
 
     @Test
     fun eachPageHearsOfItsOwnKeyboardAlone() {
