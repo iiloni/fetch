@@ -402,6 +402,9 @@ A **peek preview** shows where a link leads without leaving the page:
   previews*). Only the button expands it. The window follows the finger, a haptic tells once letting go will do something, and it springs
   back if it is let go early. Between up and sideways, a swipe parks, which loses nothing. A pull within half a second of the page scrolling
   is left to the page **(default)**.
+- **A page that closes itself** closes its preview, open or parked, if the link asked for a new tab: a tap on it would otherwise have
+  opened a window that may do so. A preview of any other link, a held one included, stays, as a tab of the user's own does. So does one that has been
+  expanded, unless its page was done before that: then no tab opens **(default)**.
 - Closing a preview while typing in it closes the keyboard, so the bar is back at once. Expanding it leaves the keyboard up.
 - A dismissed preview is in no tab and not in History. The site itself has been visited, though:
   its cookies are kept as any page's are, and links to it show as visited **(default)**.
@@ -471,7 +474,8 @@ searches for, and links other apps send, are the user's own.
   to the page that opened it.
 - **No page can close a tab of the user's own**: one with an address they typed, picked or searched for, a link they held or
   another app sent, a kept preview, or a tab that came back after a restart or being suspended. Typing an address in a
-  window a page opened makes it theirs too.
+  window a page opened makes it theirs too. Previews go by the same rule: only that of a link that asked for a new tab closes with its page
+  (see *Links and peek previews*).
 - **A window opened empty**, as sites do while they work out where to send it, is a tab once it has an address. One that has
   none after thirty seconds, or whose page has gone on, closes without ever having shown **(default)**. It can only be sent to
   the web or to an app, and what a page writes into it itself is not shown.
