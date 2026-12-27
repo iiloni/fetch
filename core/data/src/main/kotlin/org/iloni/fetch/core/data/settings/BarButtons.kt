@@ -20,6 +20,9 @@ enum class BarAction(
 
     /** The open page among the new tab page's shortcuts, or no longer. */
     PinPage("pin_page"),
+
+    /** The new tab page, in the same tab. */
+    Home("home"),
     NewTab("new_tab"),
     NewPrivateTab("new_private_tab"),
 

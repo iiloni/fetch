@@ -380,4 +380,41 @@ class PageLoadTest {
         const val PAGE = "https://example.com/"
         const val OTHER = "https://other.example/"
     }
+
+    @Test
+    fun aPageGivenUpForABlankOneLeavesNothingOfItself() {
+        ask("https://slow.example/")
+        start("https://slow.example/")
+        assertTrue(state.isAwaited)
+        state = load.abandoned(state)
+        assertTrue(state.isBlank)
+        assertFalse(state.isAwaited)
+        assertFalse(state.isLoading)
+        // The engine tells of its end only now, and then of the blank page.
+        stop(success = false)
+        ask(EngineSessionState.ABOUT_BLANK)
+        start(EngineSessionState.ABOUT_BLANK)
+        move(EngineSessionState.ABOUT_BLANK)
+        stop()
+        assertTrue(state.isBlank)
+        assertFalse(state.isAwaited)
+        assertNull(state.loadingUrl)
+    }
+
+    @Test
+    fun aPageLeftForABlankOneStaysUntilThatIsThere() {
+        ask("https://one.example/")
+        start("https://one.example/")
+        move("https://one.example/")
+        title("One")
+        stop()
+        ask(EngineSessionState.ABOUT_BLANK)
+        start(EngineSessionState.ABOUT_BLANK)
+        assertEquals("https://one.example/", state.url)
+        move(EngineSessionState.ABOUT_BLANK)
+        stop()
+        assertTrue(state.isBlank)
+        assertEquals("", state.title)
+        assertFalse(state.isSecure)
+    }
 }
