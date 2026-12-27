@@ -1319,6 +1319,8 @@ fun BrowserScreen(
                         onFocusLeft = { if (!editing && !finding) releaseKeyboard() },
                         expansion = browserSettings.previewExpansion,
                         canSplit = splitRoom.fits,
+                        onShare = { title, url -> shareLink(context, title, url) },
+                        onCopy = { url -> copyLink(context, url, isPrivate = tabs.isPrivate) },
                     ),
                 back = peekBack,
                 handover =
