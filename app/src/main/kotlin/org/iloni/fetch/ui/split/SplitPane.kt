@@ -117,7 +117,7 @@ internal fun Modifier.splitArea(view: SplitView): Modifier {
 /**
  * Lays the page out in its pane of [view] and draws it where [motion] has it: scaled, cut to round
  * corners, and veiled in Fetch's background while it is not at the width it was laid out for, unless
- * [paneBlur] blurs it. The focused pane is ringed in the accent. A page on [side] null fills the
+ * [paneBlur] blurs it. The focused pane is ringed in the accent, if [isPaired] with another. A page on [side] null fills the
  * screen, untouched unless a tab is dragged over it. Where a page ends before its pane does, [ground] goes on
  * below it until it is laid out anew.
  */
@@ -130,6 +130,7 @@ internal fun Modifier.splitPane(
     isClosing: Boolean,
     isPrivate: Boolean,
     ground: () -> Color? = { null },
+    isPaired: Boolean = true,
 ): Modifier {
     val colors = FetchTheme.colors
     val blurs = FetchTheme.glass.mode == FetchGlassMode.Blur
@@ -139,7 +140,7 @@ internal fun Modifier.splitPane(
     val ringColor = if (isPrivate) colors.privateAccent else colors.accent
     val ring =
         animateFloatAsState(
-            if (side != null && isActive && !view.isMaximized) 1f else 0f,
+            if (side != null && isPaired && isActive && !view.isMaximized) 1f else 0f,
             FetchTheme.motion.quick(),
             label = "paneRing",
         )

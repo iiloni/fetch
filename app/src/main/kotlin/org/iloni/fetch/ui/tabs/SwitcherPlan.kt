@@ -86,18 +86,18 @@ internal class SwitcherPlan(
     private val metrics: SwitcherMetrics,
 ) {
     /**
-     * How far down the grid opens: at the active tab's card, or its group's top when the card is in the
-     * group's first row, whose header would otherwise wait out of reach behind the controls above.
+     * How far down the grid opens: at [tabId]'s card, the active tab's without one, or its group's top when the card
+     * is in the group's first row, whose header would otherwise wait out of reach behind the controls above.
      */
-    val opening: Int
-        get() {
-            val active =
-                places.firstOrNull { it is SwitcherPlace.Card && it.card.isActive } as? SwitcherPlace.Card ?: return 0
-            val group =
-                places.firstOrNull { it is SwitcherPlace.Group && it.group.id == active.groupId }
-                    ?: return active.bounds.top
-            return if (active.bounds.top == group.bounds.top + metrics.header) group.bounds.top else active.bounds.top
-        }
+    fun openingOn(tabId: String? = null): Int {
+        val card =
+            places.firstOrNull {
+                it is SwitcherPlace.Card && if (tabId == null) it.card.isActive else it.card.id == tabId
+            } as? SwitcherPlace.Card ?: return 0
+        val group =
+            places.firstOrNull { it is SwitcherPlace.Group && it.group.id == card.groupId } ?: return card.bounds.top
+        return if (card.bounds.top == group.bounds.top + metrics.header) group.bounds.top else card.bounds.top
+    }
 
     /** The tabs at [x], [y]: a card's own, or all of a group's at its header. None between them. */
     fun tabsAt(
