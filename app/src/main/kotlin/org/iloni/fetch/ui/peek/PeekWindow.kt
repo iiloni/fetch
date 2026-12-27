@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -102,6 +103,7 @@ import org.iloni.fetch.core.design.fetchGlassSource
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.EngineSurface
+import org.iloni.fetch.core.engine.PageEdgeColors
 import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.ui.BackPreview
 import org.iloni.fetch.ui.BackPreviewSurface
@@ -178,6 +180,10 @@ internal class PeekHandover(
     val onLanded: () -> Unit = {},
     /** The split view's pane that has the page it is over, if there is one, and how round its corners are. */
     val pane: () -> Pair<Rect, Float>? = { null },
+    /** Told the colors along the page's edges, for the tab it is about to be in. */
+    val onColors: (PageEdgeColors) -> Unit = {},
+    /** Told what is behind the status bar's icons while the growing window has reached them, and null once it has not. */
+    val onBehindStatusBar: (Color?) -> Unit = {},
 )
 
 /**
@@ -190,8 +196,8 @@ internal class PeekHandover(
  * that cannot scroll any further that way has it shrink into the pill at the [dock] and wait there, and it comes back
  * out of that one. Expand has it grow to the page's own size
  * instead, a picture of it standing in until the tab's page, which is the same one, has drawn under it, while the site
- * turns into the [bar] ([PeekBar]). It does the same by itself when the page has [opened a window][LinkPeek.opened],
- * which is then what comes up under it.
+ * turns into the [bar] ([PeekBar]). On the way it takes in the status bar as well, in the page's color there. It does the
+ * same by itself when the page has [opened a window][LinkPeek.opened], which is then what comes up under it.
  *
  * It lies under the bar, which comes back over the growing page. Its Back step is the caller's to handle.
  */
@@ -290,12 +296,16 @@ private fun PeekContent(
     var replaces by remember { mutableStateOf(false) }
     // The pane it opens to, rather than the whole page's area, and that one's corners.
     var corner by remember { mutableStateOf<Float?>(null) }
+    // The whole page's area, if it opens to that: then the status bar above is the page's too.
+    var openedArea by remember { mutableStateOf<Rect?>(null) }
 
     /** Where a page kept in the place of the one under it goes, and any other. */
     fun placeOf(replaces: Boolean): Rect {
         val pane = if (replaces) latestHandover.pane() else null
         corner = pane?.second
-        return pane?.first ?: pageArea(screen.size, density)
+        val area = pageArea(screen.size, density)
+        openedArea = area.takeIf { pane == null }
+        return pane?.first ?: area
     }
 
     fun land() {
@@ -314,8 +324,17 @@ private fun PeekContent(
     DisposableEffect(Unit) {
         onDispose {
             latestHandover.onGrowing(false)
+            latestHandover.onBehindStatusBar(null)
             land()
         }
+    }
+    LaunchedEffect(window) {
+        snapshotFlow {
+            // From where it fades, what is under it is what counts.
+            val isOver =
+                window.isFilling && window.pose.alpha == 1f && openedArea?.let(window::reachesStatusBar) == true
+            picture?.top.takeIf { isOver }
+        }.collect { latestHandover.onBehindStatusBar(it) }
     }
     LaunchedEffect(isOpen) {
         if (isOpen) {
@@ -405,12 +424,19 @@ private fun PeekContent(
         val staysInPlace = place == PeekPlace.Beside
         if (!open || window.isLeaving) return
         scope.launch {
+            val isPageDrawn = latestDrawn
+            val reading =
+                async {
+                    if (!isPageDrawn) return@async null
+                    withTimeoutOrNull(CAPTURE_TIMEOUT_MS) { peek.session.samplePageEdgeColors() }
+                }
             val pixels =
-                if (latestDrawn) {
+                if (isPageDrawn) {
                     withTimeoutOrNull(CAPTURE_TIMEOUT_MS) { peek.session.captureFrame() }
                 } else {
                     null
                 }
+            val colors = reading.await()
             if (!open || window.isLeaving) return@launch
             replaces = place == PeekPlace.ThisTab
             val bounds = if (staysInPlace) null else placeOf(replaces)
@@ -418,6 +444,9 @@ private fun PeekContent(
                 PagePicture(
                     image = pixels?.asImageBitmap(),
                     below = pixels?.bottomColor(),
+                    // As the status bar has it: the page's very top, or its background once that is scrolled away.
+                    top =
+                        colors?.let { Color(if (peek.session.scroll.value.scrollY == 0) it.top else it.background) },
                     keepsSize = pixels != null && bounds != null && bounds.width <= pixels.width * NEAR_WIDTH,
                 )
             inPlace = staysInPlace
@@ -431,6 +460,7 @@ private fun PeekContent(
             latestHandover.onGrowing(!staysInPlace)
             // There is no way for the site to go along with a window that is there at once.
             if (!atOnce) morph.begin()
+            colors?.let(latestHandover.onColors)
             latestActions.onKeep(place)
             if (peek.end != PeekEnd.Kept) morph.end()
         }
@@ -523,6 +553,7 @@ private fun PeekContent(
                 picture,
                 ground,
                 corner ?: 0f,
+                openedArea,
                 Modifier.fetchGlassSource(FetchTheme.glass),
             )
         }
@@ -892,6 +923,8 @@ private class PagePicture(
     val image: ImageBitmap?,
     /** What goes on below the picture, which is not as tall for its width as the page's own place. */
     val below: Color?,
+    /** What the status bar above it is; null while that is not known. */
+    val top: Color?,
     /**
      * In a tab little wider than the window the page keeps its text size and margins and only wraps anew, so the
      * picture is not enlarged either: what does not wrap then stays where it is as the page takes over.
@@ -899,7 +932,33 @@ private class PagePicture(
     val keepsSize: Boolean,
 )
 
-/** The [picture] of a page growing from its window to the page's own size. */
+/**
+ * The window as it grows to a page's [area] on a screen [width] wide, with what it has taken in by now of what is around
+ * that: the status bar above and, on a phone on its side, what is kept clear of a navigation bar or a cutout. Nothing as it
+ * sets off and all of it as it lands, so its edges go on to the screen's.
+ */
+private fun FloatingWindow.boundsAround(
+    area: Rect,
+    width: Float,
+): Rect {
+    val share = fillFraction.coerceIn(0f, 1f)
+    val bounds = pose.bounds
+    return Rect(
+        left = bounds.left - area.left * share,
+        top = bounds.top - area.top * share,
+        right = bounds.right + (width - area.right) * share,
+        bottom = bounds.bottom,
+    )
+}
+
+/** Whether that is behind most of the clock and the icons by now. */
+private fun FloatingWindow.reachesStatusBar(area: Rect): Boolean =
+    area.top > 0f && boundsAround(area, area.right).top < area.top / 2
+
+/**
+ * The [picture] of a page growing from its window to the page's own size, and with it, if that is the whole page [area],
+ * the status bar.
+ */
 @Composable
 private fun KeptPage(
     window: FloatingWindow,
@@ -907,6 +966,7 @@ private fun KeptPage(
     ground: Color,
     /** How round the place it goes to is. */
     corner: Float,
+    area: Rect?,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -916,11 +976,19 @@ private fun KeptPage(
                 val radius = lerp(WINDOW_RADIUS.toPx(), corner, window.fillFraction)
                 alpha = window.pose.alpha
                 clip = true
-                shape = BoundsShape(window.pose.bounds, radius)
+                shape = BoundsShape(area?.let { window.boundsAround(it, size.width) } ?: window.pose.bounds, radius)
             }.testTag(PEEK_KEPT_TAG)
             .drawBehind {
                 val bounds = window.pose.bounds
+                if (area != null) {
+                    // Beside the page is Fetch's own ground, and above both the status bar.
+                    val around = window.boundsAround(area, size.width)
+                    drawRect(ground, around.topLeft, around.size)
+                    drawRect(picture?.top ?: ground, around.topLeft, Size(around.width, bounds.top - around.top))
+                }
                 drawRect(picture?.below ?: ground, bounds.topLeft, bounds.size)
+                // The picture starts at a whole pixel, which can leave a line of what goes on below it.
+                picture?.top?.let { drawRect(it, bounds.topLeft, Size(bounds.width, 1f)) }
                 val image = picture?.image ?: return@drawBehind
                 val width = if (picture.keepsSize) minOf(bounds.width, image.width.toFloat()) else bounds.width
                 val at = IntOffset(bounds.left.roundToInt(), bounds.top.roundToInt())
