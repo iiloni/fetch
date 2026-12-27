@@ -61,6 +61,21 @@ class TabStripModelTest {
         )
     }
 
+    /** The window has the focus over a page that is on screen all the same. */
+    @Test
+    fun aCollapsedGroupKeepsAFloatingTabAndTheOneUnderItInSight() {
+        val group = TabStripGroup("g", "Work", TabGroupColor.Teal, isCollapsed = true, count = 4)
+        val tabs =
+            listOf(
+                TabStripItem("hidden", "", isActive = false, group = group),
+                TabStripItem("floating", "", isActive = true, isFloating = true, group = group),
+                TabStripItem("stage", "", isActive = false, isOnStage = true, group = group),
+            )
+        assertEquals(listOf("group:g", "floating", "stage"), stripEntries(tabs).map { it.key })
+        val parked = tabs.map { it.copy(isActive = it.id == "stage") }
+        assertEquals(listOf("group:g", "floating", "stage"), stripEntries(parked).map { it.key })
+    }
+
     @Test
     fun entriesOfDifferentWidthsKeepTheirPlaces() {
         val layout = StripLayout(extents = listOf(110, 60, 110), gapPx = 10)

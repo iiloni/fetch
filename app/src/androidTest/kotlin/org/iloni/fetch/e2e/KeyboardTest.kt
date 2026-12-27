@@ -139,6 +139,37 @@ class KeyboardTest {
         assertEquals(size.map(untouched::get), size.map(layout("/upper")::get))
     }
 
+    /** On a short display, where as tall as it gets the window goes on behind the keyboard. */
+    @Test
+    fun aFloatingTabMakesRoomAndKeepsItsRowInSight() {
+        fetch.open(site.page("/other", "Other", "Another tab"))
+        fetch.open(page("/", foot = 60, staysAtItsFoot = true))
+        fetch.resizeDisplay(width = 1080, height = 1800, density = DENSITY)
+        val floating = activeTab()
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.floating_window_short))
+        val park = fetch.described(R.string.floating_park)
+        fetch.awaitShown(park)
+        // Its row is named after the site, with the line that resizes it in the middle.
+        fetch.dragDownFrom(fetch.described("localhost"), 0.3f)
+        val foot = fetch.atRest(park).bottom
+        val before = typeIn("/", isHidden = false)
+        assertTrue("the keyboard would have hidden the row: $foot", foot > keyboardTop())
+        assertEquals(
+            "it still floats",
+            floating,
+            browser.tabs.value.floating
+                ?.tabId,
+        )
+        fetch.await("the row stands on the keyboard") { fetch.atRest(park).bottom <= keyboardTop() }
+        closeKeyboard("/", before)
+        assertEquals(
+            false,
+            browser.tabs.value.floating
+                ?.isParked,
+        )
+    }
+
     @Test
     fun aPreviewMakesRoom() {
         // Nearer to its foot, which nothing covers there.
@@ -411,11 +442,15 @@ class KeyboardTest {
         return checkNotNull(field)
     }
 
-    /** Taps the field and waits until it is in sight again, all of it. Says how the page was laid out before. */
+    /**
+     * Taps the field and waits until it is in sight again, all of it. Says how the page was laid out before. A field that
+     * the keyboard by itself would not have hidden shows nothing, unless something else [is to stay above it][isHidden].
+     */
     private fun typeIn(
         path: String,
         side: SplitSlot? = null,
         top: Float = 0.1f,
+        isHidden: Boolean = true,
     ): Map<String, String> {
         var before = emptyMap<String, String>()
         val at =
@@ -423,7 +458,7 @@ class KeyboardTest {
                 // A pane may still have been on its way.
                 fieldAtRest(side).also { before = layout(path) }
             }
-        check(at.bottom > keyboardTop()) { "The keyboard would not have hidden the field: $at" }
+        check(!isHidden || at.bottom > keyboardTop()) { "The keyboard would not have hidden the field: $at" }
         fetch.await("the field has the focus") { layout(path)["focus"] == "true" }
         awaitRoom(path, side, top)
         return before

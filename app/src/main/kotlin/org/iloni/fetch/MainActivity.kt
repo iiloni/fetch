@@ -176,9 +176,11 @@ class MainActivity : ComponentActivity() {
                         isPrivate = tabs.isPrivate,
                     )
                     val session by container.browser.session.collectAsStateWithLifecycle()
+                    val stage by container.browser.stageSession.collectAsStateWithLifecycle()
                     val paired by container.browser.pairedSession.collectAsStateWithLifecycle()
+                    val floating by container.browser.floatingSession.collectAsStateWithLifecycle()
                     val peek by container.browser.peek.collectAsStateWithLifecycle()
-                    EnginePromptHost(session = rememberAskingSession(peek?.session, session, paired))
+                    EnginePromptHost(session = rememberAskingSession(peek?.session, session, stage, paired, floating))
                     DownloadPromptHost(
                         downloads = container.downloadManager,
                         notices = downloadNotices,

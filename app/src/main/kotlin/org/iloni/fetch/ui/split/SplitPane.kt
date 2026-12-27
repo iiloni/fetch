@@ -261,12 +261,13 @@ private fun PaneMotion.softness(frame: PaneFrame?): Float =
     if (frame == null) 0f else maxOf(frame.strain, haze).coerceIn(0f, 1f)
 
 /**
- * Gives the pane the focus as soon as it is touched, and before what the touch does in it, or when a
- * keyboard moves into it. Losing the focus, it lets go of the keys: they go where the bar acts.
+ * Gives the pane, or another page that shares the screen, the focus as soon as it is touched, and before what the
+ * touch does in it, or when a keyboard moves into it. Losing the focus, it lets go of the keys: they go where the
+ * bar acts. A page alone on the screen has no [tag].
  */
 @Composable
 internal fun Modifier.focusesPane(
-    side: SplitSlot?,
+    tag: String?,
     isActive: Boolean,
     title: String,
     onFocus: () -> Unit,
@@ -274,17 +275,16 @@ internal fun Modifier.focusesPane(
     val focus = LocalFocusManager.current
     val inputMode = LocalInputModeManager.current
     val latest by rememberUpdatedState(onFocus)
-    val waiting = side != null && !isActive
+    val waiting = tag != null && !isActive
     val isWaiting by rememberUpdatedState(waiting)
     var hasFocus by remember { mutableStateOf(false) }
     LaunchedEffect(waiting) { if (waiting && hasFocus) focus.clearFocus(force = true) }
-    val tag = if (side == SplitSlot.First) SPLIT_FIRST_TAG else SPLIT_SECOND_TAG
     return onFocusChanged {
         val gained = it.hasFocus && !hasFocus
         hasFocus = it.hasFocus
         if (gained && isWaiting && inputMode.inputMode == InputMode.Keyboard) latest()
     }.then(
-        if (side == null) {
+        if (tag == null) {
             Modifier
         } else {
             Modifier

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
+import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.core.data.tabs.TabGroupColor
 import org.iloni.fetch.core.design.FetchColors
 import org.iloni.fetch.core.design.FetchTheme
@@ -67,6 +68,8 @@ class TabStripTest {
 
     private val selected = mutableListOf<String>()
     private val closed = mutableListOf<String>()
+    private val floated = mutableListOf<Pair<String, ScreenSide>>()
+    private var canFloat by mutableStateOf(false)
     private val pins = mutableListOf<Pair<String, Boolean>>()
     private var newTabs = 0
     private var swipesUp = 0
@@ -96,6 +99,7 @@ class TabStripTest {
                                 onClose = { closed += it },
                                 onNewTab = { newTabs++ },
                                 onSwipeUp = { swipesUp++ },
+                                onFloat = { id: String, side: ScreenSide -> floated += id to side }.takeIf { canFloat },
                                 onPin = { id, pin -> pins += id to pin },
                             ),
                         list = list,
@@ -157,6 +161,35 @@ class TabStripTest {
         compose.onAllNodesWithTag(TAB_CHIP_CLOSE_TAG, useUnmergedTree = true)[1].performClick()
         assertEquals(listOf("t1"), closed)
         assertEquals(listOf("t1"), selected)
+    }
+
+    @Test
+    fun aFloatingTabSaysSoAndAnyOtherPageCanBeOpenedInAWindowAtEitherSide() {
+        fun actions(title: String) =
+            chip(title)
+                .fetchSemanticsNode()
+                .config[SemanticsActions.CustomActions]
+        canFloat = true
+        show(
+            listOf(
+                TabStripItem("page", "Page", isActive = true, url = "https://page.example/"),
+                TabStripItem("float", "Float", isActive = false, url = "https://float.example/", isFloating = true),
+                TabStripItem("new", "New", isActive = false),
+            ),
+        )
+        assertEquals(
+            "In a floating window",
+            chip("Float").fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
+        )
+        val left = "Open in floating window on the left"
+        val right = "Open in floating window on the right"
+        assertEquals("it is in one already", listOf("Close Float", "Pin tab"), actions("Float").map { it.label })
+        assertEquals("nothing to see in one", listOf("Close New", "Pin tab"), actions("New").map { it.label })
+        for (label in listOf(left, right)) compose.runOnIdle { actions("Page").single { it.label == label }.action() }
+        assertEquals(listOf("page" to ScreenSide.Left, "page" to ScreenSide.Right), floated)
+
+        canFloat = false
+        assertEquals("without room", listOf("Close Page", "Pin tab"), actions("Page").map { it.label })
     }
 
     // Pinned tabs

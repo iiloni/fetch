@@ -82,6 +82,8 @@ internal fun ParkHandle(
     modifier: Modifier = Modifier,
     swipeModifier: Modifier = Modifier,
     glass: Boolean = true,
+    pullLabel: String = stringResource(R.string.library_pull_out),
+    closeLabel: String = stringResource(R.string.library_close),
     content: @Composable () -> Unit,
 ) {
     val sight by animateFloatAsState(if (shown) 1f else 0f, FetchTheme.motion.quick(), label = "parkHandle")
@@ -89,8 +91,6 @@ internal fun ParkHandle(
     if (!isThere) return
     val edge = park.edge
     val label = stringResource(R.string.library_parked, title)
-    val pullOut = stringResource(R.string.library_pull_out)
-    val close = stringResource(R.string.library_close)
     val inset = edgeInset(edge)
     // What a finger finds of it, from the edge.
     val touchDepth = TOUCH_DEPTH + inset
@@ -114,14 +114,14 @@ internal fun ParkHandle(
                         .clickable(
                             interactionSource = null,
                             indication = null,
-                            onClickLabel = pullOut,
+                            onClickLabel = pullLabel,
                             role = Role.Button,
                             onClick = onPull,
                         ).semantics {
                             contentDescription = label
                             customActions =
                                 listOf(
-                                    CustomAccessibilityAction(close) {
+                                    CustomAccessibilityAction(closeLabel) {
                                         onClose()
                                         true
                                     },

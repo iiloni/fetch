@@ -1,8 +1,10 @@
 package org.iloni.fetch.browser
 
+import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.geometry.Rect
+import androidx.core.graphics.scale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -124,13 +126,26 @@ class BrowserController(
 
     private val mutableSession = MutableStateFlow<EngineSession?>(null)
 
-    /** The active tab's session; null while the active tab is a new tab that has loaded nothing. */
+    /**
+     * The active tab's session, of the page touched last; null while the active tab is a new tab that has loaded
+     * nothing. It is also one of the three below.
+     */
     val session: StateFlow<EngineSession?> = mutableSession.asStateFlow()
+
+    private val mutableStageSession = MutableStateFlow<EngineSession?>(null)
+
+    /** The session of the stage's tab, which has the focus unless a floating tab does; null for a new tab. */
+    val stageSession: StateFlow<EngineSession?> = mutableStageSession.asStateFlow()
 
     private val mutablePairedSession = MutableStateFlow<EngineSession?>(null)
 
-    /** The session of the other pane than the active tab's in split view; null without one, or for a new tab there. */
+    /** The session of the other pane than the stage's tab in split view; null without one, or for a new tab there. */
     val pairedSession: StateFlow<EngineSession?> = mutablePairedSession.asStateFlow()
+
+    private val mutableFloatingSession = MutableStateFlow<EngineSession?>(null)
+
+    /** The session of the floating tab while its window is out; null without one. */
+    val floatingSession: StateFlow<EngineSession?> = mutableFloatingSession.asStateFlow()
 
     private val links =
         LinkPeeks(
@@ -450,6 +465,7 @@ class BrowserController(
         mutableAppArrivals.trySend(Unit)
     }
 
+    /** Shows the tab with [id] and gives it the focus: on the stage, or in its window if it floats. */
     fun selectTab(id: String) {
         val state = mutableTabs.value
         val tab = state.find(id) ?: return
@@ -460,21 +476,18 @@ class BrowserController(
     }
 
     /**
-     * Shows the tab [delta] places away in the strip, such as the next (1) or previous (-1),
+     * Shows the tab [delta] places away from the stage's in the strip, such as the next (1) or previous (-1),
      * without wrapping. False when there is none.
      */
     fun selectAdjacentTab(delta: Int): Boolean {
-        val state = mutableTabs.value
-        val index = state.tabs.indexOfFirst { it.id == state.stageTabId }
-        if (index < 0 || delta == 0) return false
-        val target = state.tabs.getOrNull(index + delta) ?: return false
+        val target = mutableTabs.value.adjacentTab(delta) ?: return false
         selectTab(target.id)
         return true
     }
 
     /**
      * Closes a tab, as the user asked. If it was showing, its neighbor takes its place, or a new tab
-     * page if it was the last regular tab. Closing the last private tab ends private browsing: Gecko
+     * page if it was the last regular tab. With only a floating tab left, that one fills the screen. Closing the last private tab ends private browsing: Gecko
      * discards the private context with its last session, and the private pictures and icons go with it.
      *
      * A regular tab can come back with [reopenTab], and is offered for that ([reopenOffer]). It is closed all
@@ -486,7 +499,7 @@ class BrowserController(
         val state = mutableTabs.value
         val tab = state.find(id) ?: return
         // As it was left: what its page comes back behind.
-        if (canReturn(tab) && state.isOnScreen(id)) captureThumbnail(id)
+        if (canReturn(tab) && state.isOnScreen(id)) captureThumbnail(id, asShown = state.isFloating(id))
         close(listOf(tab), returning = Returning.Offered)
     }
 
@@ -516,7 +529,7 @@ class BrowserController(
                 if (returning != Returning.Never && canReturn(tab)) {
                     closed += ClosedTab(left.placeOf(left.find(tab.id) ?: tab), returning == Returning.Offered)
                 }
-                left.without(tab, selectInstead)
+                left.without(tab, selectInstead, shownOrder)
             }
         if (tabs.any { it.isPrivate }) holdPrivateContext()
         closed.forEach(::setAside)
@@ -622,6 +635,7 @@ class BrowserController(
                 mode = BrowsingMode.Normal,
                 privateSplit = null,
                 privateGroups = emptyList(),
+                privateFloating = null,
             )
         }
         keepATab()
@@ -716,9 +730,7 @@ class BrowserController(
         if (!state.hasRoomForTwo) return false
         val companion =
             if (tabId == state.stageTabId && state.split == null) {
-                shownOrder.lastOrNull { id -> id != tabId && state.tabs.any { it.id == id } }
-                    ?: state.tabs.lastOrNull { it.id != tabId }?.id
-                    ?: openTab(isPrivate = state.isPrivate, select = false)
+                tabBehind(tabId, state.isPrivate)
             } else {
                 null
             }
@@ -755,13 +767,26 @@ class BrowserController(
 
     /**
      * Shows [tabId] in the other pane, opening the second one if there is none. A tab it takes the
-     * place of stays in the strip. The stage's tab keeps the focus.
+     * place of stays in the strip. The focus stays where it is, on the stage or in a window over it.
      */
     private fun showBeside(tabId: String): Boolean {
         val state = mutableTabs.value
         val stage = state.stageTabId ?: return false
         val slot = state.split?.slotOf(stage)?.opposite ?: SplitSlot.Second
-        return show(state.splitWith(tabId, slot)?.focusing(stage) ?: return false)
+        val shown = state.splitWith(tabId, slot)?.focusing(stage) ?: return false
+        val focused = state.activeTabId?.let(shown::find)?.takeIf { shown.isFloating(it.id) }
+        return show(if (focused != null) shown.showing(focused) else shown)
+    }
+
+    /** The tab to come up in the place of [tabId], on the stage: the one shown last before it, or a new one. */
+    private fun tabBehind(
+        tabId: String,
+        isPrivate: Boolean,
+    ): String {
+        val state = mutableTabs.value
+        return state.lastShown(isPrivate, shownOrder, except = tabId)
+            ?: state.stageTabsOf(isPrivate).lastOrNull { it.id != tabId }?.id
+            ?: openTab(isPrivate = isPrivate, select = false)
     }
 
     /** The two panes trade places, each keeping its size. */
@@ -783,6 +808,66 @@ class BrowserController(
         val pair = state.split ?: return
         if (keep == null || keep !in pair) return
         show(state.withSplit(state.isPrivate, null).focusing(keep))
+    }
+
+    // Floating tabs (ADR 0008): one tab of a set in a window over the stage. Selecting it brings its window out.
+
+    /**
+     * Has the tab with [id] float over the stage, with the focus: its window comes out if it floats already. The
+     * window stands on [side] where it stands at a side, or on that of the one it takes the place of. If the tab was
+     * on the stage, the pane beside it or the tab shown last before it takes that over. False when it can't float.
+     */
+    fun floatTab(
+        id: String,
+        side: ScreenSide,
+    ): Boolean {
+        val state = mutableTabs.value
+        if (state.isFloating(id)) {
+            selectTab(id)
+            return true
+        }
+        val tab = state.find(id)?.takeIf { state.canFloat(id) } ?: return false
+        val isOnStage = id == state.stageOf(tab.isPrivate)
+        val behind = if (isOnStage) tabBehind(id, tab.isPrivate) else null
+        val from = state.floatingOf(tab.isPrivate)?.side ?: side
+        return show(mutableTabs.value.floatingWith(id, from, behind) ?: return false)
+    }
+
+    /** Puts the floating tab's window away at its edge. Its page is one in the background from now on. */
+    fun parkFloating() {
+        val state = mutableTabs.value
+        if (state.floating?.isParked == false) show(state.parkingFloating())
+    }
+
+    /** Brings the floating tab's window out, parked or not, with the focus. */
+    fun showFloating() {
+        mutableTabs.value.floating?.let { selectTab(it.tabId) }
+    }
+
+    /** Has the floating tab's window stand at the other side of the screen. */
+    fun flipFloating() {
+        mutableTabs.update { it.flippingFloating() }
+    }
+
+    /** The floating tab fills the screen, alone, over what it floated over. */
+    fun fillWithFloating() {
+        val state = mutableTabs.value
+        if (state.floating != null) show(state.fillingWithFloating(state.isPrivate))
+    }
+
+    /** The floating tab is an ordinary one again, in its place among the others. */
+    fun unfloat() {
+        val state = mutableTabs.value
+        if (state.floating != null) show(state.withFloating(state.isPrivate, null))
+    }
+
+    /**
+     * The window has room for a floating tab over the stage, or not. Without it one whose window is out waits in the
+     * background, and is back as soon as there is room again.
+     */
+    fun onRoomToFloat(hasRoom: Boolean) {
+        val state = mutableTabs.value
+        if (state.hasRoomToFloat != hasRoom) show(state.copy(hasRoomToFloat = hasRoom))
     }
 
     private fun show(state: BrowserTabsState): Boolean {
@@ -1095,7 +1180,9 @@ class BrowserController(
     fun openSession(): EngineSession {
         // The tab is looked up after it opens: a state read before `openTab` would not have it.
         val tab = mutableTabs.value.activeTab ?: openTab().let { id -> mutableTabs.value.find(id)!! }
-        return openSessionFor(tab).also { if (tab.id == mutableTabs.value.activeTabId) mutableSession.value = it }
+        val session = openSessionFor(tab)
+        publishSessions()
+        return session
     }
 
     // Navigation in the active tab
@@ -1257,8 +1344,10 @@ class BrowserController(
      * into it, take the picture up when it comes in.
      */
     fun refreshActiveThumbnail() {
-        captureThumbnail(mutableTabs.value.stageTabId)
-        captureThumbnail(mutableTabs.value.pairedTab?.id)
+        val state = mutableTabs.value
+        captureThumbnail(state.stageTabId)
+        captureThumbnail(state.pairedTab?.id)
+        captureThumbnail(state.floatingOut?.tabId, asShown = true)
     }
 
     /**
@@ -1267,8 +1356,9 @@ class BrowserController(
      * scroll position asked for.
      */
     fun onLeaving() {
-        mutableSession.value?.flushState()
+        mutableStageSession.value?.flushState()
         mutablePairedSession.value?.flushState()
+        mutableFloatingSession.value?.flushState()
         refreshActiveThumbnail()
     }
 
@@ -1653,18 +1743,29 @@ class BrowserController(
         historyWrites.trySend { history.recordVisit(url, title, visitedAt) }
     }
 
-    /** Publishes the sessions of the active tab and of the pane beside it, opening those with a page to show. */
+    /** Publishes the sessions of the pages on screen, opening those with a page to show. */
     private fun syncActiveSession() {
-        val tab = mutableTabs.value.activeTab
-        val paired = mutableTabs.value.pairedTab
-        for (shown in listOfNotNull(paired, tab)) {
-            shownOrder -= shown.id
-            shownOrder += shown.id
+        val state = mutableTabs.value
+        val active = state.activeTabId
+        // The one with the focus comes last.
+        val shown = listOfNotNull(state.pairedTab?.id, state.floatingOut?.tabId, state.stageTabId)
+        for (id in shown.sortedBy { it == active }) {
+            shownOrder -= id
+            shownOrder += id
         }
-        links.onShown(tab?.id, mutableTabs.value.isPrivate)
-        calls.onShown(tab?.id)
-        mutableSession.value = tab?.let(::sessionToShow)
-        mutablePairedSession.value = paired?.let(::sessionToShow)
+        links.onShown(active, state.isPrivate)
+        calls.onShown(active)
+        publishSessions()
+    }
+
+    private fun publishSessions() {
+        val state = mutableTabs.value
+        val stage = state.stageTab?.let(::sessionToShow)
+        val floating = state.floatingOut?.let { state.find(it.tabId) }?.let(::sessionToShow)
+        mutableSession.value = if (state.activeTabId == state.stageTabId) stage else floating
+        mutableStageSession.value = stage
+        mutablePairedSession.value = state.pairedTab?.let(::sessionToShow)
+        mutableFloatingSession.value = floating
     }
 
     private fun sessionToShow(tab: TabModel): EngineSession? =
@@ -1764,14 +1865,16 @@ class BrowserController(
 
     /**
      * Suspends every tab that may be, but for the [kept] shown last and the pages that opened those: a sign-in
-     * has to find the page it is for, also after a trip to a password manager.
+     * has to find the page it is for, also after a trip to a password manager. A floating tab that is parked counts
+     * as shown last, as its handle is there to bring it back at any moment.
      */
     private suspend fun suspendBackgroundTabs(kept: Int) {
+        val state = mutableTabs.value
+        val floating = listOf(state.isPrivate, !state.isPrivate).mapNotNull { state.floatingOf(it)?.tabId }
         val recent =
-            shownOrder
-                .toList()
-                .asReversed()
-                .filter { it in live && !mutableTabs.value.isOnScreen(it) }
+            (floating + shownOrder.toList().asReversed())
+                .distinct()
+                .filter { it in live && !state.isOnScreen(it) }
                 .take(kept)
         // Of the tabs that stay for other reasons, maySuspend knows.
         val openers = recent.flatMapTo(mutableSetOf(), ::openersOf)
@@ -2203,7 +2306,7 @@ class BrowserController(
 
     /**
      * Makes [change] to the tabs and takes a picture of every page that leaves the screen with it, from
-     * either pane: at once, while the page still has the surface the screen is about to take away.
+     * either pane or a floating tab's window: at once, while the page still has the surface the screen is about to take away.
      */
     private inline fun captureLeaving(change: () -> Unit) {
         val before = mutableTabs.value
@@ -2211,21 +2314,37 @@ class BrowserController(
         val after = mutableTabs.value
         listOfNotNull(before.stageTabId, before.pairedTab?.id)
             .filterNot(after::isOnScreen)
-            .forEach(::captureThumbnail)
+            .forEach { captureThumbnail(it) }
+        before.floatingOut
+            ?.tabId
+            ?.takeUnless(after::isOnScreen)
+            ?.let { captureThumbnail(it, asShown = true) }
     }
 
-    /** Takes a picture of [tabId]'s page, starting at once so it is still on screen. */
-    private fun captureThumbnail(tabId: String?) {
+    /** Takes a picture of [tabId]'s page, starting at once so it is still on screen. See [captureThumbnailNow]. */
+    private fun captureThumbnail(
+        tabId: String?,
+        asShown: Boolean = false,
+    ) {
         if (tabId == null || live[tabId] == null) return
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { captureThumbnailNow(tabId) }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { captureThumbnailNow(tabId, asShown) }
     }
 
-    /** True if a new picture was kept. */
-    private suspend fun captureThumbnailNow(tabId: String): Boolean {
+    /**
+     * True if a new picture was kept. [asShown], it is a copy of what is on screen instead of one the engine draws,
+     * for which the page can be blank for a moment: a window is still in sight on its way out (ADR 0001).
+     */
+    private suspend fun captureThumbnailNow(
+        tabId: String,
+        asShown: Boolean = false,
+    ): Boolean {
         val session = live[tabId]?.session ?: return false
         // Until the page paints, the picture kept from last time is the better one.
         if (session.state.value.isBlank || !session.state.value.hasPainted) return false
-        val picture = withTimeoutOrNull(THUMBNAIL_TIMEOUT_MS) { session.captureThumbnail() } ?: return false
+        val picture =
+            withTimeoutOrNull(THUMBNAIL_TIMEOUT_MS) {
+                if (asShown) session.captureFrame()?.asThumbnail() else session.captureThumbnail()
+            } ?: return false
         // A tab closed for good while its picture was taken keeps nothing, private ones above all.
         val tab = mutableTabs.value.find(tabId) ?: closedTab(tabId)?.tab ?: return false
         if ((live[tabId] ?: closedTab(tabId)?.live)?.session !== session) return false
@@ -2267,13 +2386,28 @@ private val EngineSessionState.isUnused: Boolean get() = isBlank && !canGoBack &
 
 // State transitions, pure.
 
-/** Shows [tab], switching to its set. */
-internal fun BrowserTabsState.showing(tab: TabModel): BrowserTabsState =
-    if (tab.isPrivate) {
-        copy(mode = BrowsingMode.Private, activePrivateTabId = tab.id)
-    } else {
-        copy(mode = BrowsingMode.Normal, activeNormalTabId = tab.id)
+/**
+ * Shows [tab] with the focus, switching to its set: on the stage, or in its window if it floats. Where that has no
+ * room, the tab fills the screen instead.
+ */
+internal fun BrowserTabsState.showing(tab: TabModel): BrowserTabsState {
+    val shown = copy(mode = if (tab.isPrivate) BrowsingMode.Private else BrowsingMode.Normal)
+    val floating = floatingOf(tab.isPrivate)
+    return when {
+        floating?.tabId != tab.id -> {
+            val left = shown.withFloating(tab.isPrivate, floating?.copy(hasFocus = false))
+            if (tab.isPrivate) left.copy(activePrivateTabId = tab.id) else left.copy(activeNormalTabId = tab.id)
+        }
+
+        hasRoomToFloat -> {
+            shown.withFloating(tab.isPrivate, floating.copy(isParked = false, hasFocus = true))
+        }
+
+        else -> {
+            shown.fillingWithFloating(tab.isPrivate)
+        }
     }
+}
 
 /**
  * The regular tab with the page at [url] open, whatever part of it (`#`) either names: of several, the one latest in
@@ -2303,14 +2437,20 @@ private fun BrowserTabsState.updating(
 
 /**
  * The state without [tab], which ends a split view it was in. If it was its set's active tab,
- * [preferred] (when still open), the tab beside it in split view or its [neighborOf] becomes active.
+ * [preferred] (when still open), the tab beside it in split view or its [neighborOf] becomes active. A floating
+ * [preferred] tab stays in its window, which comes out with the focus, and the tab of the set that was shown last
+ * by [shownOrder] takes the stage. No other way leads a floating tab there but being the only one left.
  * Tabs it opened forget it, and a group it was the last of is gone.
  * Without private tabs left, private browsing ends.
  */
 internal fun BrowserTabsState.without(
     tab: TabModel,
     preferred: String? = null,
+    shownOrder: Collection<String> = emptyList(),
 ): BrowserTabsState {
+    if (floatingOf(tab.isPrivate)?.tabId == tab.id) {
+        return withFloating(tab.isPrivate, null).without(tab)
+    }
     val list = tabsOf(tab.isPrivate)
     val index = list.indexOfFirst { it.id == tab.id }
     if (index < 0) return this
@@ -2324,26 +2464,55 @@ internal fun BrowserTabsState.without(
                 it
             }
         }
-    val active = if (tab.isPrivate) activePrivateTabId else activeNormalTabId
+    val isActive = tab.id == stageOf(tab.isPrivate)
     val pair = splitOf(tab.isPrivate)
     val split = pair?.takeUnless { tab.id in it }
+    val floating = floatingOf(tab.isPrivate)
+    val returnsToWindow = isActive && floating != null && preferred == floating.tabId
+    // Those that can take the stage, and where the closed one stood among them.
+    val others = remaining.filterNot { it.id == floating?.tabId }
+    val place = list.take(index).count { it.id != floating?.tabId }
     val nextActive =
-        if (active != tab.id) {
-            active
+        if (!isActive) {
+            stageOf(tab.isPrivate)
         } else {
-            (preferred ?: pair?.other(tab.id))?.takeIf { id -> remaining.any { it.id == id } }
-                ?: remaining.neighborOf(index, tab.groupId, groupsOf(tab.isPrivate))?.id
+            val beside = pair?.other(tab.id)
+            val behind =
+                if (returnsToWindow) {
+                    beside ?: lastShown(tab.isPrivate, shownOrder, tab.id)
+                } else {
+                    preferred
+                        ?: beside
+                }
+            behind?.takeIf { id -> others.any { it.id == id } }
+                ?: others.neighborOf(place, tab.groupId, groupsOf(tab.isPrivate))?.id
         }
-    val left = withTabs(tab.isPrivate, remaining)
-    return if (tab.isPrivate) {
-        left.copy(
-            activePrivateTabId = nextActive,
-            mode = if (remaining.isEmpty()) BrowsingMode.Normal else mode,
-            privateSplit = split,
-        )
-    } else {
-        left.copy(activeNormalTabId = nextActive, normalSplit = split)
+    val left = withTabs(tab.isPrivate, remaining).withSplit(tab.isPrivate, split)
+    val next =
+        if (tab.isPrivate) {
+            left.copy(
+                activePrivateTabId = nextActive,
+                mode = if (remaining.isEmpty()) BrowsingMode.Normal else mode,
+            )
+        } else {
+            left.copy(activeNormalTabId = nextActive)
+        }
+    return when {
+        floating == null -> next
+
+        // A window never floats over nothing.
+        others.isEmpty() -> next.fillingWithFloating(tab.isPrivate)
+
+        returnsToWindow -> next.withFloating(tab.isPrivate, floating.copy(isParked = false, hasFocus = true))
+
+        else -> next
     }
+}
+
+/** The picture kept of a page, of a [captureFrame][EngineSession.captureFrame] as large as the screen's. */
+private fun Bitmap.asThumbnail(): Bitmap {
+    val width = EngineSession.THUMBNAIL_MAX_WIDTH_PX
+    return if (this.width <= width) this else scale(width, (height * width / this.width).coerceAtLeast(1))
 }
 
 internal fun logBrowserError(

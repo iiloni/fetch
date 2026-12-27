@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -20,6 +21,8 @@ import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.rememberFetchPageEdge
 import org.iloni.fetch.core.engine.RenderBackend
+import org.iloni.fetch.core.engine.testing.FakeEngineSession
+import org.iloni.fetch.ui.split.PanePose
 import org.iloni.fetch.ui.split.SPLIT_FIRST_TAG
 import org.iloni.fetch.ui.split.SPLIT_SECOND_TAG
 import org.iloni.fetch.ui.split.SplitAxis
@@ -176,6 +179,50 @@ class PageStageTest {
             assertEquals("its share changed too, but it does not travel", target, layer.pane.poseIn(split, target))
             assertTrue(layer.pane.isAtRest && layer.pane.haze == 0f)
         }
+    }
+
+    /** The lower pane is over the upper one, for the keyboard, and still fills the screen as the two set off. */
+    @Test
+    fun aPageFromTheWindowIsOverTheOtherUntilItIsInItsPane() {
+        split.room = UPRIGHT
+        val moving = tapped("a").copy(session = FakeEngineSession())
+        var isOut by mutableStateOf(true)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            FetchTheme {
+                stack =
+                    rememberPageStack(
+                        tapped("b"),
+                        cut = false,
+                        beside = SplitBeside(moving, SplitSlot.Second, split.ratio).takeUnless { isOut },
+                        floating = FloatingContent(moving, isOut = true).takeIf { isOut },
+                        floatingInSight = true,
+                        landsFrom = { PanePose.pane(SplitSlot.First, 0.6f) },
+                    )
+                PageStage(
+                    stack = stack,
+                    pictures = NoPictures,
+                    backend = RenderBackend.Default,
+                    edge = rememberFetchPageEdge(),
+                    pictureInPicture = false,
+                    onPull = { false },
+                    onPullEnd = {},
+                    onCover = {},
+                    newTabPage = { page, _ -> Box(Modifier.fillMaxSize().clickable { taps += page.tabId }) },
+                    split = split,
+                )
+            }
+        }
+        frames(2)
+        compose.runOnUiThread { isOut = false }
+        compose.waitForIdle()
+        frames(2)
+        compose.onRoot().performTouchInput { click(Offset(centerX, height * 0.3f)) }
+        compose.waitForIdle()
+        assertEquals("the page that was in the window", listOf("a"), taps)
+        assertTrue(stack.layers.single { it.content.tabId == "a" }.isLanding)
+        compose.mainClock.advanceTimeBy(2_000)
+        assertTrue("both are in their place", stack.layers.none { it.isLanding })
     }
 
     private fun fadeHalfwayTo(page: PageContent) {

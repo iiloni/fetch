@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.ui.split.focusesPane
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -50,7 +49,7 @@ class PageKeysTest {
                         factory = { Page(it).also { page -> pages[index] = page } },
                         modifier =
                             Modifier
-                                .focusesPane(SplitSlot.entries[index], isActive, "Page", onFocus = { active = index })
+                                .focusesPane("page$index", isActive, "Page", onFocus = { active = index })
                                 .size(100.dp)
                                 .takesKeys(isActive, keyboard = { 0 }),
                     )
