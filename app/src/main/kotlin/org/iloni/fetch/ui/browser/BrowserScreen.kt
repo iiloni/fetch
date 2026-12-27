@@ -1189,7 +1189,7 @@ fun BrowserScreen(
                     isFinding = finding,
                     // Dialogs have a window of their own, which has the keys whatever has the focus in this one.
                     takesKeys =
-                        !editing && !finding && !menuOpen && !selectionMenuOpen && !switcherOpen && !sheetOpen &&
+                        !editing && !finding && !menuOpen && !selectionMenuOpen && !switcherShows && !sheetOpen &&
                             !covered && !devConsole.hasFocus && linkMenu == null && peek == null,
                     focusReleases = focusReleases,
                 )
