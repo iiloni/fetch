@@ -102,6 +102,16 @@
         </activity>
 
         <!--
+            Where the icons of pages on the home screen lead (homescreen/HomeScreenShortcuts). Not exported:
+            Android opens them as Fetch itself, and no other app can. Never rename it, as the icons on the
+            home screen hold its name.
+        -->
+        <activity-alias
+            android:name=".PageShortcut"
+            android:exported="false"
+            android:targetActivity=".MainActivity" />
+
+        <!--
             The launcher entries, one per app icon (appicon/AppIcons). A build starts with its
             own channel's enabled (res/values/app_icons.xml in its source set), and the switcher
             in Settings enables another in its place. Never rename these: Android remembers the

@@ -70,6 +70,49 @@ class IncomingLinksTest {
         activity.pause().stop().destroy()
     }
 
+    private fun shortcut(url: String) = view(url).setClassName(app, "org.iloni.fetch.PageShortcut")
+
+    @Test
+    fun aPagesIconOnTheHomeScreenShowsItsTabWhateverIsOpen() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java, shortcut("https://one.example/")).setup()
+        // Once the saved tabs are read, off the main thread, whose looper `waitUntil` does not run.
+        compose.waitUntil(timeoutMillis = 5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            tabs.activeTab != null
+        }
+        val page = tabs.activeTab!!
+        assertEquals("https://one.example/", page.url)
+        activity.newIntent(view("https://two.example/"))
+        shadowOf(Looper.getMainLooper()).idle()
+        val count = tabs.normalTabs.size
+
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_SETTINGS_TAG).performClick()
+        activity.newIntent(shortcut("https://one.example/"))
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.onNodeWithTag(SETTINGS_TAG).assertDoesNotExist()
+        assertEquals(page.id, tabs.activeTabId)
+
+        compose.onNodeWithTag(TAB_COUNT_TAG).performClick()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertIsDisplayed()
+        activity.newIntent(shortcut("https://one.example/"))
+        shadowOf(Looper.getMainLooper()).idle()
+        compose.onNodeWithTag(TAB_SWITCHER_TAG).assertDoesNotExist()
+        assertEquals(count, tabs.normalTabs.size)
+        activity.pause().stop().destroy()
+    }
+
+    /** It must not learn that the page is open. */
+    @Test
+    fun anotherAppsLinkToAnOpenPageStillOpensATab() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java, view("https://one.example/")).setup()
+        shadowOf(Looper.getMainLooper()).idle()
+        activity.newIntent(view("https://one.example/"))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(2, tabs.normalTabs.count { it.url == "https://one.example/" })
+        activity.pause().stop().destroy()
+    }
+
     @Test
     fun aDownloadsNotificationOpensTheListOverSettings() {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup()

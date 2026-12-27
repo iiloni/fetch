@@ -682,6 +682,17 @@ object FetchIcons {
         }
     }
 
+    /** A phone with a plus on it: an icon for the page on the home screen. */
+    val HomeScreen: ImageVector by lazy {
+        icon("HomeScreen") {
+            roundedRect(6f, 2.5f, 18f, 21.5f, radius = 2.5f)
+            moveTo(12f, 9f)
+            lineTo(12f, 15f)
+            moveTo(9f, 12f)
+            lineTo(15f, 12f)
+        }
+    }
+
     private fun PathBuilder.pin() {
         moveTo(8f, 4f)
         lineTo(16f, 4f)
