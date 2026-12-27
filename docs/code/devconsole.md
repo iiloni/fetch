@@ -21,7 +21,7 @@ In `ui/devconsole`, over the frame in `ui/window`:
   them go the library's `dissolvingEdges`, `LibraryPlaces`, `unfoldBelow` and `foldUp`. A press shows in the shape that is drawn, not in all that can be tapped.
   Fills start `DEV_CONSOLE_FILL_INSET` from the window's side, in line with a group's rows and clear of its round corners.
 - `ConsoleTab` is the filters, `ConsoleList` and the input line. Below the tabs the panel has an `EdgeWindowGrip` at the top, which alone resizes the window.
-- `EdgeWindow` and `EdgeWindowState` (`ui/window`) know nothing of the console: where a window stands, its resizing and parking, being aside, and its presence.
+- `EdgeWindow` and `EdgeWindowState` (`ui/window`) know nothing of the console, and are the frame of a [floating tab](floating-tabs.md) too: where a window stands, its resizing and parking, being aside, and its presence.
 - `parksWhenPushed` on the panel lets a swipe from anywhere in it push the window out, whichever tab is showing. A list needs nothing for that: what it cannot scroll reaches the
   window by nested scroll (`PushedOnNode`), if it could not from the finger's first move on. Text that is being selected and rows with `keepsSidewaysDrags` keep their drags.
 - `ParkHandle` rides on the window's inner edge, at the top as at the sides, and goes on under whatever the system has there.

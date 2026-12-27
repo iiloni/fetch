@@ -10,6 +10,7 @@ product should do is in [the spec](../spec.md) and the reasons are in [the decis
 | [bar.md](bar.md) | The bar in all its forms, the tab strip, buttons, gestures, what goes on beside the page, suggestions, find, collapse, the menu, Back and Forward, Reopen tab |
 | [tabs.md](tabs.md) | `BrowserController`: tabs, groups, saving, reopening, pictures, suspending; the tab switcher and the new tab page |
 | [split-view.md](split-view.md) | Two tabs side by side or one above the other, and dragging a tab out of the strip |
+| [floating-tabs.md](floating-tabs.md) | A tab in a window over the others, parked at the edge |
 | [links.md](links.md) | Held links and images, the link preview, where a page's link loads, links to apps |
 | [library.md](library.md) | The Bookmarks, History and Downloads sheets |
 | [downloads.md](downloads.md) | Saving files, their notifications, media controls and picture-in-picture |

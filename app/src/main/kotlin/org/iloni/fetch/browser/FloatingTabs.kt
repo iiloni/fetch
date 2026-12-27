@@ -35,7 +35,8 @@ internal fun BrowserTabsState.withFloating(
 ): BrowserTabsState = if (isPrivate) copy(privateFloating = floating) else copy(normalFloating = floating)
 
 /** Whether [id] floats over its set's stage, its window out or parked. */
-internal fun BrowserTabsState.isFloating(id: String): Boolean = id == normalFloating?.tabId || id == privateFloating?.tabId
+internal fun BrowserTabsState.isFloating(id: String): Boolean =
+    id == normalFloating?.tabId || id == privateFloating?.tabId
 
 /** The tabs of a set that can be on its stage: all but the floating one. */
 internal fun BrowserTabsState.stageTabsOf(isPrivate: Boolean): List<TabModel> =

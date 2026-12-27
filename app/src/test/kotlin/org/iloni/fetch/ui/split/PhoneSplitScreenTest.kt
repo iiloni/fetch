@@ -31,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.design.FetchTheme
@@ -253,6 +254,19 @@ class PhoneSplitScreenTest {
         assertNull(tabs.split)
         assertEquals(one, tabs.activeTabId)
         assertFalse(exists(SPLIT_DIVIDER_TAG))
+        assertNothingReloaded()
+    }
+
+    @Test
+    fun theHandleFloatsTheFocusedPaneOverTheOther() {
+        show()
+        val (one, two) = openSplit()
+        choose(SPLIT_DIVIDER_TAG)
+        choose(SPLIT_FLOAT_TAG)
+        assertNull(tabs.split)
+        assertEquals(one, tabs.floating?.tabId)
+        assertEquals("the upper pane is the left one unfolded", ScreenSide.Left, tabs.floating?.side)
+        assertEquals(two, tabs.stageTabId)
         assertNothingReloaded()
     }
 

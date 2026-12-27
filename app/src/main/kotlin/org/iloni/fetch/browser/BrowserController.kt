@@ -2399,7 +2399,13 @@ internal fun BrowserTabsState.without(
             stageOf(tab.isPrivate)
         } else {
             val beside = pair?.other(tab.id)
-            val behind = if (returnsToWindow) beside ?: lastShown(tab.isPrivate, shownOrder, tab.id) else preferred ?: beside
+            val behind =
+                if (returnsToWindow) {
+                    beside ?: lastShown(tab.isPrivate, shownOrder, tab.id)
+                } else {
+                    preferred
+                        ?: beside
+                }
             behind?.takeIf { id -> others.any { it.id == id } }
                 ?: others.neighborOf(place, tab.groupId, groupsOf(tab.isPrivate))?.id
         }
@@ -2415,9 +2421,12 @@ internal fun BrowserTabsState.without(
         }
     return when {
         floating == null -> next
+
         // A window never floats over nothing.
         others.isEmpty() -> next.fillingWithFloating(tab.isPrivate)
+
         returnsToWindow -> next.withFloating(tab.isPrivate, floating.copy(isParked = false, hasFocus = true))
+
         else -> next
     }
 }

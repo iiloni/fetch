@@ -48,6 +48,7 @@ the user's buttons).
   Group labels are of their own width.
 - `StripMove` (`StripMotion.kt`) is the one spring on which chips make room for one another. The active backing and the groups' tints
   follow it too.
+- A floating tab's chip has a badge (`isFloating`), and brings its window out. While the window has the focus the stage's chip stays in sight in a folded group (`isOnStage`).
 - A chip is one surface. Its circular close control is laid over its end while chips are wide enough, and always on the
   active one. In split view both chips have an "Exit split view" control in its place. Every chip has a "Close" accessibility
   action.

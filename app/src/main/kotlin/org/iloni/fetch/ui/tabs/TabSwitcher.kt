@@ -74,14 +74,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
@@ -111,6 +114,7 @@ import org.iloni.fetch.ui.HoldTooltipState
 import org.iloni.fetch.ui.SelectionMark
 import org.iloni.fetch.ui.bar.PillIconButton
 import org.iloni.fetch.ui.consumeTaps
+import org.iloni.fetch.ui.floating.floatingBadge
 import org.iloni.fetch.ui.holdToName
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.rememberSiteIcon
@@ -131,6 +135,8 @@ data class TabCard(
     val url: String = "",
     /** The group it is in, if any. */
     val groupId: String? = null,
+    /** Whether its page has a window of its own, which may be parked. */
+    val isFloating: Boolean = false,
 )
 
 /** Pictures of tabs, read as the switcher shows them. */
@@ -164,6 +170,8 @@ data class TabSwitcherActions(
     val onBookmarkSelected: (List<String>) -> Unit = {},
     /** Shows two tabs in split view; null where there is no room for it. */
     val onSplitSelected: ((first: String, second: String) -> Unit)? = null,
+    /** Has a tab's page stand in a floating window; null where there is no room for one. */
+    val onFloat: ((tabId: String) -> Unit)? = null,
     /** Folds a group away, or unfolds it. */
     val onToggleGroup: (groupId: String) -> Unit = {},
     val onEditGroup: (groupId: String) -> Unit = {},
@@ -556,6 +564,8 @@ internal fun TabCardView(
     onClose: ((String) -> Unit)?,
     transition: TabSwitcherTransition?,
     modifier: Modifier = Modifier,
+    /** Offered to assistive technology alone. */
+    onFloat: ((String) -> Unit)? = null,
 ) {
     val colors = FetchTheme.colors
     val spacing = FetchTheme.spacing
@@ -563,6 +573,8 @@ internal fun TabCardView(
     val haptics = FetchTheme.haptics
     val shape = FetchTheme.shapes.card
     val title = card.title.ifEmpty { stringResource(R.string.tab_untitled) }
+    val floatingLabel = stringResource(R.string.floating_tab_state)
+    val floatLabel = stringResource(R.string.floating_open)
     val ring =
         when {
             selected ?: card.isActive -> {
@@ -637,13 +649,26 @@ internal fun TabCardView(
                     } else if (onClose != null) {
                         this.selected = card.isActive
                     }
+                    if (card.isFloating) stateDescription = floatingLabel
+                    // A new tab page has nothing to float.
+                    if (onFloat != null && selected == null && !card.isFloating && card.url.isNotEmpty()) {
+                        customActions =
+                            listOf(
+                                CustomAccessibilityAction(floatLabel) {
+                                    onFloat(card.id)
+                                    true
+                                },
+                            )
+                    }
                 }.testTag(TAB_CARD_TAG),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(spacing.touchTarget),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SiteIcon(card, isPrivate, HEADER_ICON_SIZE, Modifier.padding(start = spacing.sm))
+            Box(Modifier.padding(start = spacing.sm).floatingBadge(card.isFloating)) {
+                SiteIcon(card, isPrivate, HEADER_ICON_SIZE)
+            }
             Text(
                 text = title,
                 style = FetchTheme.typography.tabTitle,

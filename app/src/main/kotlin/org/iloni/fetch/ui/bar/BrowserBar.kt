@@ -133,6 +133,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
 import org.iloni.fetch.R
+import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarForm
@@ -206,6 +207,8 @@ data class BarActions(
     val onCloseTab: (String) -> Unit = {},
     /** The strip's control on either tab of a split view: both stay open, each on its own again. */
     val onExitSplit: () -> Unit = {},
+    /** Has a tab's page stand in a window at that side; null where there is no room for one. */
+    val onFloatTab: ((tabId: String, side: ScreenSide) -> Unit)? = null,
     /** A tap on a tab group's label in the strip, and holding it. */
     val onToggleGroup: (groupId: String) -> Unit = {},
     val onEditGroup: (groupId: String) -> Unit = {},
@@ -507,6 +510,7 @@ fun BrowserBar(
                 onSelect = actions.onSelectTab,
                 onClose = actions.onCloseTab,
                 onExitSplit = actions.onExitSplit,
+                onFloat = actions.onFloatTab,
                 onToggleGroup = actions.onToggleGroup,
                 onEditGroup = actions.onEditGroup,
                 onNewTab = actions.onNewTab,

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="floating_window">Floating window</string>
+    <!-- The same in the menu, where there is room for one word or two short ones. -->
+    <string name="floating_window_short">Float</string>
     <string name="floating_pane">Floating window, %1$s</string>
     <string name="floating_tab">Floating tab, %1$s</string>
     <string name="floating_tab_state">In a floating window</string>

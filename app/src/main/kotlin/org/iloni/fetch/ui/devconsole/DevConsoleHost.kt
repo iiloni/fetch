@@ -93,7 +93,6 @@ import org.iloni.fetch.ui.window.EdgeWindowSizing
 import org.iloni.fetch.ui.window.EdgeWindowState
 import org.iloni.fetch.ui.window.ParkHandleIcon
 import org.iloni.fetch.ui.window.ScreenEdge
-import org.iloni.fetch.ui.window.edge
 import org.iloni.fetch.ui.window.isUpright
 import org.iloni.fetch.ui.window.keepsSidewaysDrags
 import org.iloni.fetch.ui.window.offersParking
@@ -113,7 +112,8 @@ internal data class DevConsolePage(
 /**
  * The dev console's window: at the top of a phone, and at a [side] of a wider screen ([devConsoleEdge]), with the [page]
  * in use around it. It makes way while something else has the screen ([aside]), and at the top for the page's own keyboard, but goes on
- * looking at the page meanwhile. [parkedSide] is where a library window is parked, whose handle it stands above.
+ * looking at the page meanwhile. Its handle stands [handleShift] from the middle of the edge for others there, such as that of
+ * the window [beside], and waits while an open window lies over it ([handleWaits]).
  */
 @Composable
 internal fun DevConsoleHost(
@@ -125,7 +125,9 @@ internal fun DevConsoleHost(
     aside: Boolean,
     handleShown: Boolean,
     modifier: Modifier = Modifier,
-    parkedSide: UrlPillSide? = null,
+    handleWaits: Boolean = false,
+    handleShift: Dp = 0.dp,
+    beside: EdgeWindowState? = null,
 ) {
     val focusManager = LocalFocusManager.current
     val haptics = FetchTheme.haptics
@@ -161,8 +163,9 @@ internal fun DevConsoleHost(
         onClose = state::close,
         modifier = modifier,
         // At the top it is out of the way of all that comes up at the bottom.
-        handleShown = handleShown || !edge.isSide,
-        handleShift = if (parkedSide != null && parkedSide.edge == edge) -HANDLE_APART else 0.dp,
+        handleShown = !handleWaits && (handleShown || !edge.isSide),
+        handleShift = handleShift,
+        beside = beside,
         handle = {
             ParkHandleIcon(FetchIcons.Terminal)
             if (errors > 0) ErrorCount(errors)
@@ -457,7 +460,6 @@ private fun Modifier.fadingEnds(scroll: ScrollState): Modifier =
         }
     }
 
-
 /** The header, the filters, the line for code and the foot take a good half of this, which leaves room for three messages. */
 private val TOP_LEAST = 320.dp
 private const val TOP_FIRST_SHARE = 0.42f
@@ -471,9 +473,6 @@ private val TAB_PADDING = 10.dp
 
 /** Well past the gap between two tabs: where the row ends in one, the name before it is what shows that there is more. */
 private val FADE = 40.dp
-
-/** From the middle of one parked window's handle to the next one's. */
-private val HANDLE_APART = 100.dp
 private const val MOST_COUNTED = 99
 
 const val DEV_CONSOLE_TAG = "dev_console"

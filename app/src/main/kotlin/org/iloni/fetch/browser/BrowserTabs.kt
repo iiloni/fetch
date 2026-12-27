@@ -100,8 +100,7 @@ data class BrowserTabsState(
     val pairedTab: TabModel? get() = split?.let { pair -> stageTabId?.let(pair::other) }?.let(::find)
 
     /** Whether [id]'s page is on screen, in either pane or in a window over them. */
-    fun isOnScreen(id: String): Boolean =
-        id == stageTabId || split?.contains(id) == true || id == floatingOut?.tabId
+    fun isOnScreen(id: String): Boolean = id == stageTabId || split?.contains(id) == true || id == floatingOut?.tabId
 
     /** The tab on the stage of the regular or private set, whichever is showing. */
     internal fun stageOf(isPrivate: Boolean): String? = if (isPrivate) activePrivateTabId else activeNormalTabId

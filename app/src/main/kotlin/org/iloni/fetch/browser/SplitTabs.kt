@@ -65,7 +65,14 @@ internal fun BrowserTabsState.withSplit(
     pair: SplitPair?,
 ): BrowserTabsState {
     // A tab goes from its window into a pane, never into both.
-    val left = if (floatingOf(isPrivate)?.let { pair?.contains(it.tabId) } == true) withFloating(isPrivate, null) else this
+    val left =
+        if (floatingOf(isPrivate)?.let { pair?.contains(it.tabId) } ==
+            true
+        ) {
+            withFloating(isPrivate, null)
+        } else {
+            this
+        }
     return if (isPrivate) left.copy(privateSplit = pair) else left.copy(normalSplit = pair)
 }
 

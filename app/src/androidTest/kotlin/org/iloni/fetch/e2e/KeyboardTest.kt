@@ -137,6 +137,33 @@ class KeyboardTest {
         assertEquals(size.map(untouched::get), size.map(layout("/upper")::get))
     }
 
+    /** As tall as it gets, its foot is where the keyboard comes up. */
+    @Test
+    fun aFloatingTabMakesRoomAndKeepsItsRowInSight() {
+        fetch.open(site.page("/other", "Other", "Another tab"))
+        fetch.open(page("/", foot = 60, staysAtItsFoot = true))
+        val floating = activeTab()
+        fetch.tap(fetch.described(R.string.bar_menu))
+        fetch.tap(fetch.labelled(R.string.floating_window_short))
+        val park = fetch.described(R.string.floating_park)
+        fetch.awaitShown(park)
+        fetch.dragDownFrom(park, 0.3f)
+        val before = typeIn("/")
+        assertEquals(
+            "it still floats",
+            floating,
+            browser.tabs.value.floating
+                ?.tabId,
+        )
+        assertTrue("the row stands on the keyboard", fetch.shows(park))
+        closeKeyboard("/", before)
+        assertEquals(
+            false,
+            browser.tabs.value.floating
+                ?.isParked,
+        )
+    }
+
     @Test
     fun aPreviewMakesRoom() {
         // Nearer to its foot, which nothing covers there.

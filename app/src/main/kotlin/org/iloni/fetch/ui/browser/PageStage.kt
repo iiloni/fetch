@@ -22,6 +22,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.IntSize
@@ -31,6 +32,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import org.iloni.fetch.R
 import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.design.FetchPageEdge
 import org.iloni.fetch.core.design.FetchTheme
@@ -41,6 +43,11 @@ import org.iloni.fetch.core.engine.EngineSurface
 import org.iloni.fetch.core.engine.PagePull
 import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.ui.BackPreview
+import org.iloni.fetch.ui.floating.FloatingShadow
+import org.iloni.fetch.ui.floating.FloatingTabWindow
+import org.iloni.fetch.ui.floating.floatingPage
+import org.iloni.fetch.ui.split.SPLIT_FIRST_TAG
+import org.iloni.fetch.ui.split.SPLIT_SECOND_TAG
 import org.iloni.fetch.ui.split.SplitAxis
 import org.iloni.fetch.ui.split.SplitView
 import org.iloni.fetch.ui.split.focusesPane
@@ -72,6 +79,9 @@ import kotlin.math.roundToInt
  *
  * Every page in sight ends above the keyboard while one of them has the focus, or while [finding][isFinding] in the page.
  * With one pane above the other that is the focused one alone: the lower rises over the upper ([SplitView.clear]).
+ *
+ * Over all of them is the floating tab's page, in its [window], which gives and takes the focus as a pane does
+ * ([windowHasFocus]). Only the page with the focus gives way to the keyboard then.
  */
 @Composable
 internal fun PageStage(
@@ -91,11 +101,14 @@ internal fun PageStage(
     back: BackPreview? = null,
     pull: SwitcherPull? = null,
     isFinding: Boolean = false,
+    window: FloatingTabWindow? = null,
+    windowHasFocus: Boolean = false,
 ) {
     // The bar's own keyboard, and a sheet's, only cover the page. Find in page needs what it finds in sight.
     var hasFocus by remember { mutableStateOf(false) }
     val keyboardHeight by rememberKeyboardHeight()
-    val keyboard = if (hasFocus || isFinding) keyboardHeight else 0
+    val risen = if (hasFocus || isFinding) keyboardHeight else 0
+    val keyboard = if (windowHasFocus) 0 else risen
     val layers = stack.layers
     val slide = stack.slide
     val gap = with(LocalDensity.current) { SLIDE_GAP.toPx() }
@@ -109,12 +122,17 @@ internal fun PageStage(
             }.splitArea(split)
             .onSizeChanged { slide.measure(it.width.toFloat(), gap) },
     ) {
-        for (layer in layers.sortedBy { it.order }) {
+        val floating = stack.floating.takeIf { window != null }
+        for (layer in (layers + listOfNotNull(floating)).sortedBy { it.order }) {
             // Its view stays as the page goes from active to leaving, or back, and a new tab page
             // stays as it is from one new tab to the next.
             key(layer.order) {
+                val isFloating = layer === floating
                 val isActive = layer === stack.current
-                val isLive = isActive || layer === stack.companion
+                val isLive =
+                    if (isFloating) window?.isLive == true else isActive || layer === stack.companion
+                // A lone page is one of two as well, while there is a window over it.
+                val hasBar = if (isFloating) windowHasFocus else isActive && !windowHasFocus
                 val content = layer.content
                 val session = content.session
                 val page by session.collectState()
@@ -122,7 +140,7 @@ internal fun PageStage(
                 val latest = rememberPageCover(content.tabId, page, content.opening, surfacePainted, pictures)
                 // A page on its way out stays as it was seen, though its tab may close under it.
                 val kept = remember { KeptCover(latest) }
-                if (isLive) kept.cover = latest
+                if (isLive || session == null) kept.cover = latest
                 val cover = kept.cover
                 var area by remember { mutableStateOf(Size.Zero) }
                 // One above the other, panes are as wide as the whole page area, and show the top of what it would.
@@ -154,12 +172,20 @@ internal fun PageStage(
                 val isBelow = side == SplitSlot.Second && split.room.axis == SplitAxis.Down
                 // The page's own color goes on where the page ends before its pane, as the divider is dragged.
                 var ground by remember { mutableStateOf<Color?>(null) }
-                val outgrows = isLive && split.room.axis == SplitAxis.Down && (split.isDividing || split.isRaised)
+                val outgrows =
+                    if (isFloating) {
+                        window?.edge?.isResizing == true
+                    } else {
+                        isLive && split.room.axis == SplitAxis.Down && (split.isDividing || split.isRaised)
+                    }
                 LaunchedEffect(session, outgrows) {
                     if (outgrows) ground = session?.samplePageEdgeColors()?.let { Color(it.bottom) }
                 }
                 val height =
                     when {
+                        // Over all the others, and what a swipe shows of them.
+                        isFloating -> layers.size + 2
+
                         // Over the pane beside it while it has the whole screen for a video.
                         isActive && split.isMaximized -> layers.size + 1
 
@@ -169,59 +195,90 @@ internal fun PageStage(
                         else -> layers.indexOf(layer)
                     }
                 val letsTouchesThrough = stack.isFadingOverActive(layer)
-                val blur = Modifier.fillMaxSize().paneBlur(split, pane, side, isActive, layer.isClosing)
+                val blur =
+                    if (isFloating) {
+                        Modifier.fillMaxSize()
+                    } else {
+                        Modifier.fillMaxSize().paneBlur(split, pane, side, isActive, layer.isClosing)
+                    }
+                // The page a step back brings in takes over where the last one is, and they
+                // settle together; one that Back is not for has no part in it.
+                val cue = back.takeIf { hasBar || !isLive }
+                val placed =
+                    if (window != null && isFloating) {
+                        val veil = with(FetchTheme.colors) { if (content.isPrivate) privateSurface else background }
+                        Modifier.floatingPage(window) { ground ?: veil }.pageBack(cue, inPane = true)
+                    } else {
+                        Modifier
+                            .pageBack(cue, inPane = side != null)
+                            .slidingPage(slide, layer.slot, fade = { layer.alpha.value })
+                            .splitPane(
+                                view = split,
+                                motion = pane,
+                                side = side,
+                                isActive = isActive,
+                                isClosing = layer.isClosing,
+                                isPrivate = content.isPrivate,
+                                ground = { ground },
+                                isPaired = stack.companion != null && !windowHasFocus,
+                            )
+                    }
+                val tag =
+                    when {
+                        isFloating -> FLOATING_PAGE_TAG
+                        side == SplitSlot.First -> SPLIT_FIRST_TAG
+                        side == SplitSlot.Second -> SPLIT_SECOND_TAG
+                        window?.isInFront == true -> STAGE_PAGE_TAG
+                        else -> null
+                    }
                 Box(
                     Modifier
                         .fillMaxSize()
                         .zIndex(height.toFloat())
-                        // The page a step back brings in takes over where the last one is, and they
-                        // settle together; the one in the other pane has no part in it.
-                        .pageBack(back.takeUnless { layer === stack.companion }, inPane = side != null)
-                        .slidingPage(slide, layer.slot, fade = { layer.alpha.value })
-                        .splitPane(
-                            view = split,
-                            motion = pane,
-                            side = side,
-                            isActive = isActive,
-                            isClosing = layer.isClosing,
-                            isPrivate = content.isPrivate,
-                            ground = { ground },
-                            isPaired = stack.companion != null,
-                        ).focusesPane(
+                        .then(placed)
+                        .focusesPane(
                             // Not before the pane is in sight: a touch then is for what is over it.
-                            side = side.takeIf { isLive && layer.isRevealed },
-                            isActive = isActive,
-                            title = page.title,
+                            tag = tag.takeIf { isLive && layer.isRevealed },
+                            isActive = hasBar,
+                            title = if (isFloating) stringResource(R.string.floating_pane, page.title) else page.title,
                             onFocus = { layer.content.tabId?.let(onFocusPane) },
                         ).leaving(!isLive, letsTouchesThrough = letsTouchesThrough),
                 ) {
-                    if (session != null && !(newTabArriving && content.showsNewTabPage)) {
+                    // The window's page is a picture for as long as it is one in the background.
+                    if ((session != null || isFloating) && !(newTabArriving && content.showsNewTabPage)) {
                         // The page stays clear of the status bar, which shows the page's top edge
                         // blurred under glass, until the page goes fullscreen.
                         FetchTopSafeArea(
-                            enabled = side == null && !page.isFullScreen && !pictureInPicture,
+                            enabled = side == null && !isFloating && !page.isFullScreen && !pictureInPicture,
                             modifier = Modifier.fillMaxSize(),
                             edge = edge.takeIf { side == null && layer === stack.shown },
                         ) {
                             // Under Fetch's own page this one is blank, and not what the finger takes.
-                            val isTaken = isLive && !content.showsNewTabPage
+                            val isTaken = isLive && !isFloating && !content.showsNewTabPage
                             val pageBottom = split.restOf(side, isActive)?.let { split.area.bounds(it).bottom }
                             val below = pageBottom?.let { (split.area.height - it).roundToInt() } ?: 0
                             // The upper pane stays as it is under the lower one, which the keyboard is for.
                             val gives = isActive || side == null || split.room.axis == SplitAxis.Across
-                            val covered = if (gives) keyboardOver(keyboard, below, area.height.roundToInt()) else 0
+                            val covered =
+                                when {
+                                    isFloating -> if (windowHasFocus) window?.coveredBy(risen) ?: 0 else 0
+                                    gives -> keyboardOver(keyboard, below, area.height.roundToInt())
+                                    else -> 0
+                                }
                             Box(if (isTaken && pull != null) blur.recordedFor(pull, content.tabId) else blur) {
-                                EngineSurface(
-                                    session = session,
-                                    modifier =
-                                        Modifier.fillMaxSize().onSizeChanged { area = it.toSize() }.shorterBy(
-                                            covered,
-                                        ),
-                                    backend = backend,
-                                    onPull = { isActive && onPull(it) },
-                                    onPullEnd = { if (isActive) onPullEnd(it) },
-                                    keyboard = covered,
-                                )
+                                val shown = Modifier.fillMaxSize().onSizeChanged { area = it.toSize() }
+                                if (session == null) {
+                                    Box(shown)
+                                } else {
+                                    EngineSurface(
+                                        session = session,
+                                        modifier = shown.shorterBy(covered),
+                                        backend = backend,
+                                        onPull = { isActive && onPull(it) },
+                                        onPullEnd = { if (isActive) onPullEnd(it) },
+                                        keyboard = covered,
+                                    )
+                                }
                                 // Out of sight there is nothing to cover, nor a fade to finish in sight.
                                 if (layer.isRevealed) {
                                     PageCover(cover, content.isPrivate, Modifier.fillMaxSize(), whole)
@@ -232,7 +289,8 @@ internal fun PageStage(
                     if (content.showsNewTabPage) {
                         // In a pane it is clear of the system's bars.
                         val beyond = if (side == null) pageInsets() else PageInsets()
-                        Box(if (isLive && pull != null) blur.recordedFor(pull, content.tabId, beyond) else blur) {
+                        val isTaken = isLive && !isFloating
+                        Box(if (isTaken && pull != null) blur.recordedFor(pull, content.tabId, beyond) else blur) {
                             newTabPage(content, isActive)
                         }
                     }
@@ -240,6 +298,9 @@ internal fun PageStage(
                     if (letsTouchesThrough) Box(Modifier.fillMaxSize().pointerInput(Unit) {})
                 }
             }
+        }
+        if (window != null && floating != null) {
+            FloatingShadow(window, Modifier.fillMaxSize().zIndex(layers.size + 1f))
         }
         for (face in stack.faces) {
             key(face) {
@@ -327,6 +388,12 @@ internal fun EngineSession?.collectSurfacePainted() =
 
 private val NoSession: StateFlow<EngineSessionState> = MutableStateFlow(EngineSessionState())
 private val NoSurface: StateFlow<Boolean> = MutableStateFlow(false)
+
+/** The page that a floating tab's window stands over, where it fills the screen. */
+const val STAGE_PAGE_TAG = "stage_page"
+
+/** The page of a floating tab, in its window. */
+const val FLOATING_PAGE_TAG = "floating_page"
 
 /** A page that is still on screen, though its tab is no longer the active one. */
 const val LEAVING_PAGE_TAG = "leaving_page"

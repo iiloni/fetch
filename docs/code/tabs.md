@@ -8,7 +8,7 @@ Behavior: `docs/spec.md`, "Reopening a closed tab", "Tab switcher" and "New tab 
 ## The controller
 
 `BrowserController` (`browser/`, held by `AppContainer`) owns the tabs. `BrowserTabsState` has ordered regular and private sets, each with its active tab, its groups
-and at most one `SplitPair`, and the mode showing. The controller:
+at most one `SplitPair` and one `FloatingTab` ([floating-tabs.md](floating-tabs.md)), and the mode showing. The controller:
 
 - opens, selects (including the adjacent tab), closes and switches between tabs, and opens each tab's `EngineSession` lazily:
   restored tabs only when shown;
@@ -62,7 +62,7 @@ the tabs; private ones are in memory only.
   hidden, all background tabs are suspended but the three shown last; in the background or low on memory, all of them.
 - Suspending takes an `EngineSession.snapshot`, closes the session and reopens it from that state when the tab is next shown. Regular tabs' state is
   also saved to Room, private tabs' stays in memory.
-- Skipped, and checked again after the snapshot: the active tab, and tabs loading, with media (paused too), capturing or waiting on
+- Skipped, and checked again after the snapshot: the tabs on screen, a floating one in its window too, and tabs loading, with media (paused too), capturing or waiting on
   a prompt or permission. One private session always stays open, since Gecko drops private cookies with the last.
 
 ## The tab switcher

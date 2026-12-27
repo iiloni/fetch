@@ -24,6 +24,7 @@ import org.iloni.fetch.ReleaseChannel
 import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
 import org.iloni.fetch.core.engine.PageHold
@@ -39,6 +40,7 @@ import org.iloni.fetch.tier.LayoutTierPolicy
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
+import org.iloni.fetch.ui.floating.FLOATING_ROW_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.peek.LINK_MENU_TAG
@@ -591,6 +593,41 @@ class PredictiveBackScreenTest {
     }
 
     // Settings over the browser
+
+    @Test
+    fun aFloatingTabsWindowLeansOutAndParks() {
+        show()
+        load()
+        compose.runOnIdle {
+            controller.openTab("https://three.example/")
+            engine.session.finishLoading(title = "Three")
+            controller.floatTab(controller.tabs.value.activeTabId!!, ScreenSide.Left)
+        }
+        compose.waitForIdle()
+        val rest = drawn(FLOATING_ROW_TAG)
+        back.swipe(0.5f)
+        assertTrue("toward its edge: ${drawn(FLOATING_ROW_TAG)}", drawn(FLOATING_ROW_TAG).bottom < rest.bottom - 10f)
+        assertEquals(
+            false,
+            controller.tabs.value.floating
+                ?.isParked,
+        )
+        back.cancel()
+        compose.waitForIdle()
+        assertSame(rest, drawn(FLOATING_ROW_TAG))
+
+        back.swipe(0.5f)
+        back.commit()
+        compose.waitForIdle()
+        assertEquals(
+            true,
+            controller.tabs.value.floating
+                ?.isParked,
+        )
+        assertFalse(exists(FLOATING_ROW_TAG))
+        assertTrue("then Back is the page's under it", back.isTaken)
+        assertEquals(TWO, url)
+    }
 
     @Test
     fun settingsHasBackWhileItCoversTheBrowser() {

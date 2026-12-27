@@ -34,6 +34,9 @@ enum class BarAction(
 
     /** Opens split view, or ends it. */
     SplitView("split_view"),
+
+    /** Has the page stand in a window over the others, and that window in and out. */
+    FloatingWindow("floating_window"),
     SiteSettings("site_settings"),
     Settings("settings"),
     ;

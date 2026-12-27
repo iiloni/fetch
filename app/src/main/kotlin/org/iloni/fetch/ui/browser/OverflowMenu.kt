@@ -40,6 +40,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
@@ -97,6 +98,8 @@ data class MenuItem(
     val detail: String? = null,
     /** A shorter name for a tile, whose place says the rest. */
     val shortLabel: String = label,
+    /** Its name as one of [MenuBlock.Icons] on a narrow screen, or beside the switches. */
+    val tightLabel: String = shortLabel,
     /** What one of [MenuBlock.Switches] has for a second line, in a few words. */
     val state: String? = null,
     /** The color of its own that one of [MenuBlock.Tiles] is washed in. */
@@ -222,6 +225,7 @@ fun OverflowMenu(
     val room = roomFor(if (flat) FLAT_WIDTH else GRID_WIDTH)
     val grid = wide && room >= GRID_ROOM
     val snug = room < SNUG_ROOM
+    val tight = flat || room < NAMES_ROOM
     val scroll = rememberScrollState(if (wide) Int.MAX_VALUE else 0)
     if (open) {
         last.groups = groups
@@ -320,7 +324,7 @@ fun OverflowMenu(
                             .verticalScroll(scroll),
                 ) {
                     if (grid) {
-                        MenuGrid(last.groups, flat, snug, live = open, Modifier.padding(horizontal = inset))
+                        MenuGrid(last.groups, flat, snug, tight, live = open, Modifier.padding(horizontal = inset))
                     } else {
                         MenuList(last.groups, live = open)
                     }
@@ -360,12 +364,16 @@ private fun MenuList(
     }
 }
 
-/** [isFlat] has all but the tiles on one line, and those no taller than it. [isSnug] is where everything spends less on the room around its words. */
+/**
+ * [isFlat] has all but the tiles on one line, and those no taller than it. [isSnug] is where everything spends less on the
+ * room around its words, and [isTight] where the icons have shorter ones.
+ */
 @Composable
 private fun MenuGrid(
     groups: List<MenuGroup>,
     isFlat: Boolean,
     isSnug: Boolean,
+    isTight: Boolean,
     live: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -381,11 +389,18 @@ private fun MenuGrid(
     val ends = if (isFlat) FetchTheme.spacing.sm else GRID_INSET
     Column(modifier.padding(vertical = ends), verticalArrangement = gap) {
         lines.forEach { line ->
+            // Five icons need some of what the switches beside them have.
+            val isFull = isFlat && line.any { it is MenuBlock.Icons && it.items.size > ICONS_BESIDE_SWITCHES }
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = gap) {
                 line.forEach {
                     // Beside icons over their names, switches have theirs next to them.
-                    val share = if (it is MenuBlock.Switches) SWITCHES_SHARE else 1f
-                    MenuBlockRow(it, isFlat, isSnug, live, Modifier.weight(share).fillMaxHeight())
+                    val share = if (isFull) FULL_SWITCHES_SHARE else SWITCHES_SHARE
+                    val width = Modifier.weight(if (it is MenuBlock.Switches) share else 1f).fillMaxHeight()
+                    if (it is MenuBlock.Icons) {
+                        MenuIconRow(it.items, isSnug, isTight, live, width)
+                    } else {
+                        MenuBlockRow(it, isFlat, isSnug || (isFull && it is MenuBlock.Switches), live, width)
+                    }
                 }
             }
         }
@@ -415,6 +430,59 @@ private fun MenuBlockRow(
             }
         }
     }
+}
+
+/**
+ * Icons over their names, each as wide as the others where every name fits that, and otherwise with what the shorter names
+ * leave over.
+ */
+@Composable
+private fun MenuIconRow(
+    items: List<MenuItem>,
+    isSnug: Boolean,
+    isTight: Boolean,
+    live: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val target = FetchTheme.spacing.touchTarget
+    Layout(
+        content = {
+            items.forEach { MenuIcon(if (isTight) it.copy(shortLabel = it.tightLabel) else it, isSnug, live) }
+        },
+        modifier = modifier,
+    ) { cells, constraints ->
+        val needs =
+            cells.map {
+                maxOf(it.maxIntrinsicWidth(Constraints.Infinity) + NAMES_APART.roundToPx(), target.roundToPx())
+            }
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else needs.sum()
+        val widths = shareWidth(width, needs)
+        val height =
+            maxOf(
+                constraints.minHeight,
+                cells.zip(widths) { cell, own -> cell.minIntrinsicHeight(own) }.maxOrNull() ?: 0,
+            )
+        val placed = cells.zip(widths) { cell, own -> cell.measure(Constraints.fixed(own, height)) }
+        layout(width, height) {
+            var x = 0
+            placed.forEach {
+                it.placeRelative(x, 0)
+                x += it.width
+            }
+        }
+    }
+}
+
+/** [width] for cells that need [needs]: evenly if that is enough for each, else with only what is left over shared evenly. */
+internal fun shareWidth(
+    width: Int,
+    needs: List<Int>,
+): List<Int> {
+    if (needs.isEmpty()) return emptyList()
+    val even = width / needs.size
+    if (needs.all { it <= even }) return needs.map { even }
+    val all = needs.sum()
+    return if (all <= width) needs.map { it + (width - all) / needs.size } else needs.map { it * width / all }
 }
 
 /** What the menu last showed while open. A plain holder, not state: it only follows the menu. */
@@ -752,6 +820,13 @@ private val FLAT_WINDOW = 480.dp
 private val GRID_INSET = 12.dp
 
 private const val SWITCHES_SHARE = 1.3f
+
+/** Beside more than so many icons the switches have less. */
+private const val ICONS_BESIDE_SWITCHES = 4
+private const val FULL_SWITCHES_SHARE = 1.05f
+
+/** The least between two names under icons. */
+private val NAMES_APART = 4.dp
 private val TILE_HEIGHT = 72.dp
 private val CAPTIONED_HEIGHT = 56.dp
 
@@ -760,6 +835,9 @@ private val GRID_ROOM = 284.dp
 
 /** Under this the words get more of the room. */
 private val SNUG_ROOM = 326.dp
+
+/** Under this five icons in a row have their shorter names. */
+private val NAMES_ROOM = 332.dp
 
 /** Disabled rows dim (WCAG exempts inactive controls from the contrast minimums). */
 private const val DISABLED_ALPHA = 0.55f
@@ -770,6 +848,7 @@ const val SELECTION_ALL_TAG = "selection_all"
 const val MENU_DESKTOP_TAG = "menu_desktop"
 const val MENU_DARK_PAGE_TAG = "menu_dark_page"
 const val MENU_SPLIT_TAG = "menu_split"
+const val MENU_FLOATING_TAG = "menu_floating"
 const val MENU_SITE_TAG = "menu_site"
 const val MENU_TABS_TAG = "menu_tabs"
 const val MENU_NEW_TAB_TAG = "menu_new_tab"

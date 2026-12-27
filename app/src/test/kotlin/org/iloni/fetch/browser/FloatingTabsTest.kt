@@ -564,7 +564,12 @@ class FloatingTabsTest {
             val (two, _) = open("two")
             float(one)
             settle()
-            assertEquals(listOf(two), savedTabs.state.value.filter { it.isActive }.map { it.id })
+            assertEquals(
+                listOf(two),
+                savedTabs.state.value
+                    .filter { it.isActive }
+                    .map { it.id },
+            )
             assertTrue(savedTabs.state.value.any { it.id == one })
         }
 }

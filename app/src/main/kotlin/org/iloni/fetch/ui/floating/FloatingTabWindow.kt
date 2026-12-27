@@ -155,7 +155,14 @@ internal fun floatingEdge(
     }
 
 /** The sizes of the window in [tier]. Only a phone on its side has it narrower than the library's. */
-internal fun floatingSizing(tier: LayoutTier): EdgeWindowSizing = if (tier == LayoutTier.Expanded) LargeSizing else PhoneSizing
+internal fun floatingSizing(tier: LayoutTier): EdgeWindowSizing =
+    if (tier ==
+        LayoutTier.Expanded
+    ) {
+        LargeSizing
+    } else {
+        PhoneSizing
+    }
 
 private val LargeSizing: EdgeWindowSizing = { edge, clear ->
     if (edge.isSide) resizableSideSizes(clear) else topSizes(clear.height)
