@@ -60,6 +60,9 @@ enum class FloatedPageChoice {
     LastTab,
 }
 
+/** A side of the screen that a floating tab's window stands at (spec: Floating tabs). */
+enum class FloatingSide { Left, Right }
+
 data class BrowserSettings(
     val collapseStrategy: CollapseStrategy = CollapseStrategy.Center,
     val urlPillSide: UrlPillSide = UrlPillSide.Right,
@@ -90,6 +93,8 @@ data class BrowserSettings(
     val previewExpansion: PreviewExpansion = PreviewExpansion.NewTab,
     /** Counts only on a phone's screen: a large one always shows the tab before. */
     val floatedPage: FloatedPageChoice = FloatedPageChoice.ChooseTab,
+    /** Where a floating tab's window last stood at a side, null until one has. Remembered, not a choice in Settings. */
+    val floatingSide: FloatingSide? = null,
     /** Whether Fetch's tools for developers can be used. Each has a switch of its own, which this leaves as it is. */
     val developerMode: Boolean = false,
     /** The dev console's own switch, which counts only in [developerMode]: ask [isDevConsoleOn]. */
@@ -141,6 +146,8 @@ interface SettingsRepository {
 
     suspend fun setFloatedPage(choice: FloatedPageChoice)
 
+    suspend fun setFloatingSide(side: FloatingSide)
+
     suspend fun setDeveloperMode(enabled: Boolean)
 
     suspend fun setDevConsoleEnabled(enabled: Boolean)
@@ -186,6 +193,7 @@ internal class DataStoreSettingsRepository(
                     linkPreviews = prefs[LINK_PREVIEWS].toEnum(defaults.linkPreviews),
                     previewExpansion = prefs[PREVIEW_EXPANSION].toEnum(defaults.previewExpansion),
                     floatedPage = prefs[FLOATED_PAGE].toEnum(defaults.floatedPage),
+                    floatingSide = FloatingSide.entries.firstOrNull { it.name == prefs[FLOATING_SIDE] },
                     developerMode = prefs[DEVELOPER_MODE] ?: defaults.developerMode,
                     devConsoleEnabled = prefs[DEV_CONSOLE] ?: defaults.devConsoleEnabled,
                     expandedBarStyle = prefs[EXPANDED_BAR_STYLE].toEnum(defaults.expandedBarStyle),
@@ -253,6 +261,10 @@ internal class DataStoreSettingsRepository(
 
     override suspend fun setFloatedPage(choice: FloatedPageChoice) {
         store.edit { it[FLOATED_PAGE] = choice.name }
+    }
+
+    override suspend fun setFloatingSide(side: FloatingSide) {
+        store.edit { it[FLOATING_SIDE] = side.name }
     }
 
     override suspend fun setDeveloperMode(enabled: Boolean) {
@@ -330,6 +342,7 @@ internal class DataStoreSettingsRepository(
         val LINK_PREVIEWS = stringPreferencesKey("link_previews")
         val PREVIEW_EXPANSION = stringPreferencesKey("preview_expansion")
         val FLOATED_PAGE = stringPreferencesKey("floated_page")
+        val FLOATING_SIDE = stringPreferencesKey("floating_side")
         val DEVELOPER_MODE = booleanPreferencesKey("developer_mode")
         val DEV_CONSOLE = booleanPreferencesKey("dev_console")
         val EXPANDED_BAR_STYLE = stringPreferencesKey("expanded_bar_style")
