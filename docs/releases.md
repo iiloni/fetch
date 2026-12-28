@@ -173,21 +173,24 @@ app doesn't contain. `scripts/commit-runs.py` decides (`may_release`):
 | --- | --- |
 | One passed for this app, and none on `main` has failed since | Goes on at once |
 | One is in progress for this app | Waits for it |
-| None has tested this app | Requests one on the tag, once, and waits: about 20 minutes, at most two hours with the queue and repeats |
+| None has tested this app | Requests one on the tag, once, and waits: about 15 minutes, at most two hours with the queue and repeats |
 | The last one on `main` failed and is being run again | Waits for it |
 | The last one on `main` failed, and this commit contains no later change to the app | Stops, also for an older commit that had passed |
 | The last one on `main` failed, and this commit has a later change | Requests one on the tag. If it passes, that also settles the failure |
 
 A flaky test, which passed all of its repeats, stops nothing. A run that was cancelled counts neither way.
 
+**The weekly run at full size** ([ci.md](ci.md#the-full-run-on-main)) is judged by itself. No release waits for it or asks for one, but the last three rows go for its failure too: only a pass
+at full size makes up for it, and the run that the release requests on the tag is then one at full size, beside the usual one.
+
 **Before tagging**, run `python3 scripts/e2e-main.py latest`: a release that stops here leaves its tag behind, and its version is used up unless the
 same commit passes later.
 
-**An urgent release** takes about 20 minutes longer if no full run has tested its commit yet. To save them, start
+**An urgent release** takes about 15 minutes longer if no full run has tested its commit yet. To save them, start
 `gh workflow run e2e.yml --ref main` as soon as the fix is merged. If `main` is red, there is no switch to release anyway:
 
 - `failed`: merge a fix, or revert the change that broke it, and tag that commit. If the test itself is wrong, a PR that corrects or
-  removes it does the same, in the open.
+  removes it does the same, in the open. After a failure at full size, start a second run with `-f full_size=true` beside the usual one.
 - `unclear`: `gh run rerun <run> --failed`, and rerun Release once it is green.
 
 A tag on a commit from before December 2026's change to this (FET-170) follows its own older workflow, without these tests.

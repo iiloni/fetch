@@ -1,12 +1,14 @@
 name: End-to-end
-# Tells a run that is not a full one from its start (CHOSEN_TITLE in scripts/commit-runs.py). Others keep GitHub's title.
+# Tells a run that is not a full one, and one at full size, from its start (CHOSEN_TITLE and FULL_SIZE_TITLE in
+# scripts/commit-runs.py). Others keep GitHub's title.
 run-name: >-
-  ${{ (inputs.filter || inputs.ublock_upgrade) && format('Chosen tests: {0}', inputs.filter || 'uBlock Origin upgrade') || '' }}
+  ${{ (inputs.filter || inputs.ublock_upgrade) && format('Chosen tests: {0}', inputs.filter || 'uBlock Origin upgrade') ||
+  (inputs.full_size || github.event.schedule == '17 3 * * 1') && 'Full size' || '' }}
 
 # Fetch with the real engine on an emulator. Never required for merging and not part of CI's
 # `check` or `validation`: it says that something broke, on main or on a branch it is run for.
-# The full set runs on main twice a day, if the app has changed, and before a release. That is
-# Fetch's only sure full run, so a failure there is repeated, judged and reported by the run itself
+# The full set runs on main twice a day, if the app has changed, and before a release, and once a week
+# at full size. That is Fetch's only sure full run, so a failure there is repeated, judged and reported by the run itself
 # (scripts/e2e-main.py), and stops releases (scripts/commit-runs.py). See docs/ci.md.
 # On a pull request the `run e2e` label asks for it, and for another run with every push while it
 # stays. Taking the label off leaves a run that has begun alone.
@@ -28,12 +30,21 @@ on:
         description: Instead of all others, the test of uBlock Origin's upgrade, with the network on
         type: boolean
         default: false
+      full_size:
+        description: On a display with all of a phone's pixels and with a slower Fetch, as once a week, not the usual quick setup
+        type: boolean
+        default: false
   # 4:17 and 16:17 in New York's winter, an hour later in its summer. Not on the hour, when GitHub is busiest.
   schedule:
     - cron: '17 9,21 * * *'
+    # Once a week at full size (run-name and FULL_SIZE go by this very text), for what the quick setup does not show.
+    - cron: '17 3 * * 1'
 
 permissions:
   contents: read
+
+env:
+  FULL_SIZE: ${{ (inputs.full_size || github.event.schedule == '17 3 * * 1') && 'yes' || '' }}
 
 concurrency:
   # Only a branch's latest commit is worth an emulator. What does not ask for a run gets its own group,
@@ -128,7 +139,7 @@ jobs:
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           REPEAT_FAILED: ${{ needs.plan.outputs.mode == 'full' && '10' || '' }}
         run: >-
-          ./scripts/dev.sh e2e ${UPGRADE:+--ublock-upgrade} ${REPEAT_FAILED:+--repeat-failed "$REPEAT_FAILED"} --shard "$SHARD" --repeat "$REPEAT" -- ${FILTER:+"$FILTER"}
+          ./scripts/dev.sh e2e ${UPGRADE:+--ublock-upgrade} ${FULL_SIZE:+--full-size} ${REPEAT_FAILED:+--repeat-failed "$REPEAT_FAILED"} --shard "$SHARD" --repeat "$REPEAT" -- ${FILTER:+"$FILTER"}
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         # Also when the job's time was up, which counts as cancelled, and for a flaky test, whose shard passes.
         if: ${{ failure() || cancelled() || (needs.plan.outputs.mode == 'full' && hashFiles('app/build/reports/e2e/*/logcat.txt') != '') }}

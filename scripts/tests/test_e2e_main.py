@@ -35,8 +35,9 @@ def shard(number, *failures, count=2, planned=3, ran=None, finished=True, repeat
     }
 
 
-def full_run(id, state, event="schedule", created="2026-12-26T09:17:00Z", is_running=False, sha=SHA):
-    return commit_runs.FullRun(id, sha, "main", event, created, f"https://run/{id}", state, is_running or state == "running")
+def full_run(id, state, event="schedule", created="2026-12-26T09:17:00Z", is_running=False, sha=SHA, is_full_size=False):
+    is_running = is_running or state == "running"
+    return commit_runs.FullRun(id, sha, "main", event, created, f"https://run/{id}", state, is_running, is_full_size)
 
 
 class PlanTest(unittest.TestCase):
@@ -61,6 +62,20 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(self.plan("workflow_dispatch", FILTER=" "), "chosen")
         self.assertEqual(self.plan("workflow_dispatch", UPGRADE="yes"), "chosen")
         self.assertEqual(self.plan("workflow_dispatch", "refs/heads/feat/x"), "chosen")
+
+    def test_a_scheduled_run_goes_by_those_of_its_own_size(self):
+        half, full = full_run(5, "passed"), full_run(4, "failed", is_full_size=True)
+        for full_size, expected in (("", "skip"), ("yes", "full")):
+            environment = {
+                "GITHUB_EVENT_NAME": "schedule", "GITHUB_REF": "refs/heads/main", "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "7",
+                "GITHUB_SHA": SHA, "FULL_SIZE": full_size, "GITHUB_OUTPUT": "", "GITHUB_STEP_SUMMARY": "",
+            }
+            full_runs, printed = mock.Mock(), io.StringIO()
+            full_runs.return_value.newest_first.return_value = [half, full]
+            with mock.patch.dict(os.environ, environment), mock.patch.object(commit_runs, "FullRuns", full_runs), \
+                    mock.patch.object(commit_runs.Commits, "changes", return_value=[]), contextlib.redirect_stdout(printed):
+                e2e_main.plan_command()
+            self.assertTrue(printed.getvalue().startswith(f"{expected}: "), printed.getvalue())
 
     def test_the_command_runs_when_github_cannot_be_read(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -134,9 +149,9 @@ class VerdictTest(unittest.TestCase):
             place.mkdir(parents=True)
             (place / "outcome.json").write_text(outcome if isinstance(outcome, str) else json.dumps(outcome))
 
-    def verdict(self, result="success", runs=()):
+    def verdict(self, result="success", runs=(), full_size=""):
         environment = {
-            "GITHUB_SHA": SHA, "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "7", "RESULT": result,
+            "GITHUB_SHA": SHA, "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "7", "RESULT": result, "FULL_SIZE": full_size,
             "GITHUB_STEP_SUMMARY": str(self.folder / "summary.md"),
         }
         full_runs = mock.Mock(side_effect=runs) if isinstance(runs, Exception) else mock.Mock()
@@ -146,6 +161,7 @@ class VerdictTest(unittest.TestCase):
         merges = [{"commit": "b" * 40, "subject": "feat: something (FET-1)"}]
         with mock.patch.dict(os.environ, environment), mock.patch.object(commit_runs, "FullRuns", full_runs), \
                 mock.patch.object(commit_runs.Commits, "contains", return_value=True), \
+                mock.patch.object(commit_runs.Commits, "changes", return_value=[]), \
                 mock.patch.object(e2e_main, "merges_between", return_value=merges), contextlib.redirect_stdout(printed):
             code = e2e_main.verdict_command(self.folder / "outcomes")
         return code, json.loads((self.folder / "verdict.json").read_text()), printed.getvalue()
@@ -159,6 +175,20 @@ class VerdictTest(unittest.TestCase):
         for text in (TEST, "failed again in 1 of 2 repeats", "black again", "feat: something (FET-1)", "https://run/3"):
             self.assertIn(text, summary)
         self.assertIn("::error title=Failed again::PageTest#two", printed)
+
+    def test_a_failure_only_at_full_size_is_told_apart(self):
+        self.write(shard(1), shard(2, failed("black again")))
+        half, full = full_run(6, "passed"), full_run(3, "passed", is_full_size=True)
+        code, verdict, printed = self.verdict("failure", [half, full], full_size="yes")
+        self.assertEqual((code, verdict["isFullSize"], verdict["passedAtOtherSize"]), (1, True, "https://run/6"))
+        # Since the last pass of its own size.
+        self.assertEqual(verdict["since"]["run"], 3)
+        self.assertIn("tests on main at full size: Failed again", printed)
+        self.assertIn("The same app passed at half size (https://run/6)", printed)
+        # Where that failed too, or nothing is known, it says nothing of the size.
+        _, verdict, printed = self.verdict("failure", [full_run(6, "failed"), full], full_size="yes")
+        self.assertIsNone(verdict["passedAtOtherSize"])
+        self.assertNotIn("The same app passed", printed)
 
     def test_a_flake_is_green_and_still_seen(self):
         self.write(shard(1), shard(2, failed(*[None] * 10)))
@@ -254,6 +284,22 @@ class LatestTest(unittest.TestCase):
         self.assertIn("OVERDUE", text)
         # Runs by hand do not show that the schedule works.
         self.assertTrue(self.latest(full_run(4, "passed", event="workflow_dispatch"))[0]["isOverdue"])
+
+    def test_the_runs_at_full_size_are_told_beside_the_others(self):
+        half, full = full_run(5, "passed"), full_run(4, "failed", is_full_size=True)
+        answer, text = self.latest(half, full, verdicts={5: self.told("passed", 5), 4: self.told("failed", 4) | {"isFullSize": True}})
+        self.assertEqual((answer["verdict"]["run"], answer["fullSize"]["verdict"]["run"]), (5, 4))
+        # The later pass at half size does not hide it.
+        self.assertEqual((answer["stopsReleases"], answer["fullSize"]["stopsReleases"]), ("https://run/4",) * 2)
+        self.assertEqual(text.count("Nothing can be released"), 1)
+        self.assertIn("until a full run at full size passes after this one: https://run/4", text)
+        self.assertIn("tests on main at full size: Failed again", text)
+
+    def test_the_weekly_schedule_is_overdue_after_a_week(self):
+        runs = [full_run(4, "passed", is_full_size=True), full_run(3, "passed")]
+        for day, is_overdue in ((31, False), (3, True)):
+            now = datetime(2026 if day == 31 else 2027, 12 if day == 31 else 1, day, 12, 0, tzinfo=timezone.utc)
+            self.assertEqual(self.latest(*runs, now=now)[0]["fullSize"]["isOverdue"], is_overdue)
 
     def test_before_the_first_run(self):
         answer, text = self.latest()

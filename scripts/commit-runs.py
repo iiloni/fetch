@@ -232,6 +232,10 @@ E2E_WORKFLOW = "e2e.yml"
 FULL_RUN_JOB = "full set"
 # How e2e.yml names a run by hand that is not a full one, which is known from its start.
 CHOSEN_TITLE = "Chosen tests: "
+# And how it names a full run at full size, the weekly one or one by hand. All others have a display of half the size
+# and a faster Fetch (scripts/e2e.py). Either can find what the other does not, so the two are kept apart: a failure
+# of one is only made up for by a pass of the same kind (of_size).
+FULL_SIZE_TITLE = "Full size"
 
 PASSED = "passed"
 FAILED = "failed"
@@ -253,6 +257,7 @@ class FullRun:
     state: str
     # Also of a failed one, while it is run again.
     is_running: bool = False
+    is_full_size: bool = False
 
 
 def state_of(run: dict, jobs: Callable[[], list[dict]]) -> str:
@@ -294,8 +299,10 @@ class FullRuns:
 
     def newest_first(self, sha: str | None = None) -> list[FullRun]:
         """The runs and what they came to, with those of [sha] however old they are."""
-        # Those of main go back ten days, as each costs a request. What is older counts as not tested.
-        listed = self.listed(f"branch={self.branch}", 20) + self.listed("event=workflow_dispatch")
+        # Those of main go back nine days, as each costs a request. What is older counts as not tested. Those at full
+        # size are a week apart, so they go back further.
+        of_main = self.listed(f"branch={self.branch}")
+        listed = of_main[:20] + [run for run in of_main[20:] if is_full_size(run)] + self.listed("event=workflow_dispatch")
         if sha:
             listed += self.listed(f"head_sha={sha}")
         # By number: an old run that was rerun still says what it said about its own commit.
@@ -317,8 +324,18 @@ class FullRuns:
             if not is_running:
                 self.states[key] = state
         return FullRun(
-            run["id"], run["head_sha"], run["head_branch"], run["event"], run["created_at"], run["html_url"], state, is_running
+            run["id"], run["head_sha"], run["head_branch"], run["event"], run["created_at"], run["html_url"], state, is_running,
+            is_full_size(run),
         )
+
+
+def is_full_size(run: dict) -> bool:
+    return run.get("display_title") == FULL_SIZE_TITLE
+
+
+def of_size(runs: Iterable[FullRun], full: bool) -> list[FullRun]:
+    """The runs at full size, or the others. Everything below is asked about the runs of one size."""
+    return [run for run in runs if run.is_full_size == full]
 
 
 def open_failure(runs: Iterable[FullRun], commits: Commits) -> FullRun | None:
@@ -335,6 +352,13 @@ def open_failure(runs: Iterable[FullRun], commits: Commits) -> FullRun | None:
 def last_pass_before(sha: str, runs: Iterable[FullRun], commits: Commits) -> FullRun | None:
     """The newest full run that passed on [sha] or a commit before it."""
     return next((run for run in runs if run.state == PASSED and commits.contains(sha, run.sha)), None)
+
+
+def last_pass_of_the_app(sha: str, runs: Iterable[FullRun], commits: Commits) -> FullRun | None:
+    """The newest full run that ended and tested the app that [sha] has, if it passed."""
+    tested = (run for run in runs if run.state in (PASSED, FAILED) and commits.have_the_same_app(run.sha, sha))
+    last = next(tested, None)
+    return last if last and last.state == PASSED else None
 
 
 @dataclass(frozen=True)
@@ -373,8 +397,9 @@ REFUSE = "refuse"
 
 
 def may_release(sha: str, runs: list[FullRun], commits: Commits, requested_after: int | None = None) -> Answer:
-    """Whether [sha] may be released, by the full runs: [requested_after] is the newest run there was when this
-    release asked for one of its own."""
+    """Whether [sha] may be released, by the full runs of one size: [requested_after] is the newest run there was when
+    this release asked for one of its own. No release waits for the weekly run at full size, only for one that makes up
+    for its failure, so at that size this is asked only while there is an [open_failure]."""
     failure = open_failure(runs, commits)
     if failure and failure.is_running:
         return Answer(WAIT, "The last full end-to-end run on main failed, and is being run again.", failure)

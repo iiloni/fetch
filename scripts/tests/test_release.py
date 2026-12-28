@@ -427,15 +427,20 @@ class WaitForCiTest(unittest.TestCase):
 class WaitForE2eTest(unittest.TestCase):
     """The waiting. What decides is tested with scripts/commit-runs.py."""
 
+    @staticmethod
+    def contains(commit, earlier):
+        return commit == earlier
+
     def wait(self, *polls, timeout=release.E2E_TIMEOUT, refused=0):
         clock, started, calls = Clock(), [], iter(polls)
+        self.clock, self.started = clock, started
         self.requests = 0
 
-        def start():
+        def start(full_size):
             self.requests += 1
             if self.requests <= refused:
                 raise subprocess.TimeoutExpired("gh", 60)
-            started.append(clock.time)
+            started.append(full_size)
 
         last = []
 
@@ -448,16 +453,17 @@ class WaitForE2eTest(unittest.TestCase):
 
         commits = mock.Mock()
         commits.have_the_same_app.side_effect = lambda one, other: one == other
-        commits.contains.side_effect = lambda commit, earlier: commit == earlier
+        commits.contains.side_effect = self.contains
         self.printed = io.StringIO()
         with contextlib.redirect_stdout(self.printed):
-            run = release.wait_for_e2e(
+            found = release.wait_for_e2e(
                 SHA, runs, commits, start, now=clock.now, sleep=clock.sleep, timeout=timeout
             )
-        return run.id, len(started)
+        self.found = [run.id for run in found]
+        return self.found[0], len(started)
 
-    def full(self, id, state, sha=SHA):
-        return release.commit_runs.FullRun(id, sha, "main", "schedule", "", f"https://run/{id}", state)
+    def full(self, id, state, sha=SHA, is_full_size=False):
+        return release.commit_runs.FullRun(id, sha, "main", "schedule", "", f"https://run/{id}", state, is_full_size=is_full_size)
 
     def test_a_pass_releases_at_once(self):
         self.assertEqual(self.wait([self.full(1, "passed")]), (1, 0))
@@ -494,6 +500,46 @@ class WaitForE2eTest(unittest.TestCase):
     def test_its_own_run_gets_the_whole_time(self):
         first = [[self.full(1, "running")]] * 100
         self.assertEqual(self.wait(*first, *[[self.full(1, "unfinished")]] * 90, [self.full(2, "passed")]), (2, 1))
+
+    def test_no_release_waits_for_the_weekly_run_at_full_size(self):
+        usual = self.full(1, "passed")
+        for state in ("running", "unfinished", "passed"):
+            self.assertEqual(self.wait([self.full(2, state, is_full_size=True), usual]), (1, 0))
+        # Nor does it stand in for the usual one.
+        with self.assertRaisesRegex(release.ReleaseError, "Timed out"):
+            self.wait([self.full(2, "passed", is_full_size=True)])
+        self.assertIn("No full end-to-end run has tested this commit.", self.printed.getvalue())
+
+    def test_a_failure_at_full_size_is_not_hidden_by_a_later_pass_at_half_size(self):
+        with self.assertRaisesRegex(release.ReleaseError, "At full size: .*https://run/1"):
+            self.wait([self.full(2, "passed"), self.full(1, "failed", is_full_size=True)])
+        # Nor the other way round.
+        with self.assertRaisesRegex(release.ReleaseError, "https://run/1"):
+            self.wait([self.full(2, "passed", is_full_size=True), self.full(1, "failed")])
+
+    def test_after_a_failure_at_full_size_a_later_commit_has_to_pass_there_too(self):
+        failed, usual = self.full(1, "failed", "b" * 40, is_full_size=True), self.full(2, "passed")
+        own = [self.full(3, state, is_full_size=True) for state in ("running", "passed", "failed")]
+        older = mock.Mock()
+        older.side_effect = lambda commit, earlier: commit == earlier or commit == SHA
+        with mock.patch.object(self, "contains", older):
+            self.assertEqual(self.wait([usual, failed], [usual, failed], [own[0], usual, failed], [own[1], usual, failed]), (2, 1))
+            self.assertEqual((self.started, self.found), ([True], [2, 3]))
+            with self.assertRaisesRegex(release.ReleaseError, "At full size: .*https://run/3"):
+                self.wait([usual, failed], [own[2], usual, failed])
+            # Both at once, where the commit has no run at all yet.
+            self.wait([failed], [own[0], self.full(4, "running"), failed], [own[1], self.full(4, "passed"), failed])
+            self.assertEqual((sorted(self.started), self.found), ([False, True], [4, 3]))
+
+    def test_two_runs_of_its_own_do_not_outlast_the_job(self):
+        broke_off, failed = self.full(1, "unfinished"), self.full(3, "failed", "b" * 40, is_full_size=True)
+        own = self.full(2, "running")
+        polls = [[self.full(1, "running")]] * 115 + [[broke_off]] + [[own, broke_off]] * 84
+        with mock.patch.object(self, "contains", lambda commit, earlier: commit == earlier or commit == SHA):
+            with self.assertRaisesRegex(release.ReleaseError, "Timed out .* rerun the release"):
+                self.wait(*polls, [failed, own, broke_off])
+        self.assertEqual(self.started, [False, True])
+        self.assertEqual(self.clock.now(), 2 * release.E2E_TIMEOUT)
 
     def test_rejects_short_shas(self):
         with self.assertRaises(release.ReleaseError):

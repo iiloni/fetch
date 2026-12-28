@@ -29,6 +29,7 @@ paths:
 
 ## Packaging
 
+- `-Pfetch.notDebuggable` takes `android:debuggable` off the manifest of `devDebug`, for the end-to-end tests (`docs/rules/e2e.md`). Nothing else passes it.
 - Debug APKs contain only 64-bit native libraries. `-Pfetch.abi=<abi>` packages a single ABI in any variant and turns release ABI
   splits off. `dev.sh android` passes the device's, so a 32-bit device works there, while a hand-run build for one needs
   `-Pfetch.abi=armeabi-v7a`.
