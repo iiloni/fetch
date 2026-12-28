@@ -506,6 +506,16 @@ searches for, and links other apps send, are the user's own.
   window a page opens can answer the page, as sign-ins use.
 - **A window that closes itself**, as a sign-in does when it is done, takes its tab with it, and the page that opened it is
   back, as with Back. If the user is in another tab by then, they stay there. It is not offered to be reopened **(default)**.
+- **A tab that only led to a file** closes by itself, however it was opened: by a page's link, held or tapped, by another app, or for
+  an address typed in a new tab. It goes as the download starts, or once the user has said no to it **(default)**: until then the question
+  stands over it.
+  - The tab it came from is back if it was showing, or else the one shown last. For another app's link that means that the user stays in Fetch, where
+    the bar tells of the download, and that no private tab comes up **(default)**. Without any other tab there is a new tab page.
+  - The download goes on. If it was the last private tab, a private new tab page takes its place, as private browsing would otherwise
+    end, and its downloads with it **(default)**.
+  - It is not offered to be reopened, and is not in History.
+  - A tab that has shown a page or has one to go back to stays, and so does a pinned one.
+  - One that is out of sight by the time the file answers asks when it is next shown **(default)**.
 - **A window that is used again** comes to the front, as when the user taps "Sign in" a second time and the site sends its open window to another address or
   asks for it to be shown. Only the page that opened it can do that, while the user is looking at that page with nothing over it, and right after their tap
   there. When in doubt nothing moves **(default)**, as when a page only asks for another
@@ -1044,7 +1054,8 @@ One tab of a set can stand in a window over the page, live, and be put away at t
   starts, finishes or fails (see *While something is going on*). While it cannot, as under a sheet or Settings or
   while editing, a toast says it instead, never both. One the user cancels ends without a word **(default)**.
   A page's download waits for a "Download file?" confirmation naming the file and its site,
-  unless the page already asked (the PDF viewer's save) **(default)**. Other apps see a file only
+  unless the page already asked (the PDF viewer's save) **(default)**. A tab that only led to the file then closes
+  (see *Links and peek previews*). Other apps see a file only
   once it is whole, and a cancelled or failed one is deleted. One that ends with fewer bytes than the site announced was cut off, and fails. Without a
   size to go by (none announced, or a compressed response, whose size is not the file's) only the engine's own
   error tells, and it has none for some connections; more bytes than announced are kept **(default)**.

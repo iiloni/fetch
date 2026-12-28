@@ -178,6 +178,35 @@ class FetchDownloadManagerTest {
         }
 
     @Test
+    fun whoeverAskedHearsOnceItIsSettled() =
+        runTest {
+            val manager = manager()
+            val settled = mutableListOf<String>()
+
+            fun ask(
+                name: String,
+                request: DownloadRequest = pdf.copy(url = "https://example.com/$name", body = TestBody(name)),
+            ) = manager.request(request) {
+                settled += if (manager.isSaving.value) "$name started" else name
+            }
+
+            ask("declined")
+            ask("confirmed")
+            assertEquals("the user is still to answer", emptyList<String>(), settled)
+            ask("declined")
+            assertEquals("asked about already", listOf("declined"), settled)
+            ask("nothing", pdf.copy(body = null))
+            settled.clear()
+
+            manager.decline(manager.pending.value!!)
+            assertEquals(listOf("declined"), settled)
+            manager.confirm(manager.pending.value!!)
+            assertEquals(listOf("declined", "confirmed started"), settled)
+            advanceUntilIdle()
+            assertEquals("once", 2, settled.size)
+        }
+
+    @Test
     fun aResponseWithoutABodyFailsWithoutAsking() =
         runTest {
             val manager = manager()
