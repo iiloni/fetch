@@ -1,6 +1,7 @@
 package org.iloni.fetch.e2e
 
 import android.app.Application
+import android.app.UiAutomation
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
@@ -11,7 +12,11 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.Choreographer
 import android.view.InputDevice
+import android.view.InputEvent
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -27,6 +32,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.core.net.toUri
 import androidx.core.view.children
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Configurator
@@ -45,6 +52,7 @@ import org.iloni.fetch.ui.browser.NEW_TAB_TAG
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import java.io.File
+import java.lang.reflect.Method
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -277,10 +285,20 @@ class FetchDriver(
             )
         }
 
-    /** Leaves Fetch for the home screen. */
+    /** Leaves Fetch for the home screen, and waits until Android has stopped it: it still has its surface until then. */
     fun leave() {
-        device.pressHome()
+        press(KeyEvent.KEYCODE_HOME)
         await("Fetch is out of sight") { !device.hasObject(By.pkg(context.packageName)) }
+        await("Fetch is stopped") { isStopped() }
+    }
+
+    private fun isStopped(): Boolean {
+        var isStopped = false
+        instrumentation.runOnMainSync {
+            val activities = ActivityLifecycleMonitorRegistry.getInstance()
+            isStopped = listOf(Stage.RESUMED, Stage.PAUSED).all { activities.getActivitiesInStage(it).isEmpty() }
+        }
+        return isStopped
     }
 
     /** Opens Fetch from its launcher icon. */
@@ -307,7 +325,7 @@ class FetchDriver(
         await("a Back that the keyboard does not take") {
             val before = System.currentTimeMillis()
             // Returns when the key has been dealt with.
-            device.pressBack()
+            press(KeyEvent.KEYCODE_BACK)
             !keyboardTookBack(before)
         }
 
@@ -315,6 +333,28 @@ class FetchDriver(
     private fun keyboardTookBack(since: Long): Boolean =
         "HIDE_SOFT_INPUT_REQUEST_HIDE_WITH_CONTROL fromUser true" in
             shell("logcat -t ${since / 1000}.${"%03d".format(since % 1000)} -s ImeTracker:I")
+
+    /** Presses a key and lets go of it. */
+    fun press(key: Int) {
+        val down = SystemClock.uptimeMillis()
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            val time = SystemClock.uptimeMillis()
+            inject(
+                KeyEvent(
+                    down,
+                    time,
+                    action,
+                    key,
+                    0,
+                    0,
+                    KeyCharacterMap.VIRTUAL_KEYBOARD,
+                    0,
+                    0,
+                    InputDevice.SOURCE_KEYBOARD,
+                ),
+            )
+        }
+    }
 
     /** Gives the display another size and density, as folding a phone does. */
     fun resizeDisplay(
@@ -329,6 +369,60 @@ class FetchDriver(
 
     // Touches
 
+    /**
+     * Sends [event], and with [sync] waits until it is dealt with.
+     *
+     * Unlike UI Automator and the instrumentation, it does not wait for Android's own window animations. Those would do so
+     * for up to 5 s before a finger or a key goes down and after it lifts, which makes 10 s a tap once Android misses the end
+     * of the splash screen's: it does when Fetch takes more than 2 s to take over from that, as on a busy runner. Every wait
+     * then leaves `Timed out waiting for animations to complete` and `starting_reveal` in the logcat. The method that can
+     * leave them out is not in the SDK.
+     */
+    private fun inject(
+        event: InputEvent,
+        sync: Boolean = true,
+    ) {
+        val waitsForAnimations = false
+        val isSent = injectInputEvent.invoke(instrumentation.uiAutomation, event, sync, waitsForAnimations) as Boolean
+        check(isSent) { "Android refused $event" }
+    }
+
+    /** Drags a finger straight up or down, as [UiDevice.swipe] does: one step a frame. */
+    private fun swipe(
+        x: Float,
+        from: Float,
+        to: Float,
+        steps: Int,
+    ) {
+        val down = SystemClock.uptimeMillis()
+
+        fun send(
+            action: Int,
+            y: Float,
+        ) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            inject(event)
+            event.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, from)
+        try {
+            for (step in 1 until steps) {
+                awaitFrame()
+                send(MotionEvent.ACTION_MOVE, from + (to - from) * step / steps)
+            }
+            awaitFrame()
+        } finally {
+            send(MotionEvent.ACTION_UP, to)
+        }
+    }
+
+    private fun awaitFrame() {
+        val frame = CountDownLatch(1)
+        Handler(Looper.getMainLooper()).post { Choreographer.getInstance().postFrameCallback { frame.countDown() } }
+        check(frame.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)) { "Fetch draws no frames" }
+    }
+
     fun tap(selector: BySelector) = atRest(selector).let { touch(it.centerX(), it.centerY()) }
 
     /** Pulls what [selector] finds straight down [to] a share of the screen's height. */
@@ -337,7 +431,7 @@ class FetchDriver(
         to: Float,
     ) {
         val from = atRest(selector)
-        device.swipe(from.centerX(), from.centerY(), from.centerX(), (height * to).toInt(), PULL_STEPS)
+        swipe(from.exactCenterX(), from.exactCenterY(), height * to, PULL_STEPS)
     }
 
     /** Where the control is on the display, once it stays there. */
@@ -379,7 +473,7 @@ class FetchDriver(
         for ((action, time) in listOf(MotionEvent.ACTION_DOWN to down, MotionEvent.ACTION_UP to up)) {
             val event = MotionEvent.obtain(down, time, action, x.toFloat(), y.toFloat(), 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
-            check(instrumentation.uiAutomation.injectInputEvent(event, false)) { "Android refused a touch" }
+            inject(event, sync = false)
             event.recycle()
         }
         await("Android has handed over the touch", HANDOVER_MS) { hasHandedOverInput() }
@@ -425,7 +519,7 @@ class FetchDriver(
         fun send(action: Int) {
             val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, width * x, height * y, 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
-            check(instrumentation.uiAutomation.injectInputEvent(event, false)) { "Android refused a touch" }
+            inject(event, sync = false)
             event.recycle()
         }
         send(MotionEvent.ACTION_DOWN)
@@ -454,7 +548,7 @@ class FetchDriver(
             val x = from.exactCenterX() + width * across * (share * 2 - 1f).coerceAtLeast(0f)
             val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
-            check(instrumentation.uiAutomation.injectInputEvent(event, true)) { "Android refused a touch" }
+            inject(event)
             event.recycle()
         }
         send(0f)
@@ -480,7 +574,7 @@ class FetchDriver(
         to: Float,
         steps: Int = 40,
     ) {
-        device.swipe(width / 2, (height * from).toInt(), width / 2, (height * to).toInt(), steps)
+        swipe(width / 2f, height * from, height * to, steps)
     }
 
     /**
@@ -497,7 +591,7 @@ class FetchDriver(
         fun send(action: Int) {
             val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, width / 2f, height * at, 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
-            check(instrumentation.uiAutomation.injectInputEvent(event, true)) { "Android refused a touch" }
+            inject(event)
             event.recycle()
         }
         send(MotionEvent.ACTION_DOWN)
@@ -556,7 +650,7 @@ class FetchDriver(
                 InputDevice.SOURCE_MOUSE,
                 0,
             )
-        check(instrumentation.uiAutomation.injectInputEvent(event, true)) { "Android refused the wheel" }
+        inject(event)
         event.recycle()
     }
 
@@ -628,7 +722,7 @@ class FetchDriver(
 
     /** Closes the keyboard with Back, and waits until it takes no touches meant for the page any more. */
     fun closeKeyboard() {
-        device.pressBack()
+        press(KeyEvent.KEYCODE_BACK)
         await("the keyboard is gone") { !shows(keyboard) }
     }
 
@@ -796,6 +890,14 @@ class FetchDriver(
         const val LOOKS_AT_REST = 5
         const val PULL_STEPS = 40
         const val COLOR_TOLERANCE = 12
+
+        val injectInputEvent: Method =
+            UiAutomation::class.java.getMethod(
+                "injectInputEvent",
+                InputEvent::class.java,
+                Boolean::class.javaPrimitiveType,
+                Boolean::class.javaPrimitiveType,
+            )
 
         /** Above the bar. */
         val PAGE_POINTS = listOf(0.1f to 0.2f, 0.9f to 0.2f, 0.5f to 0.35f, 0.1f to 0.5f, 0.9f to 0.5f)

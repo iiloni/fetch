@@ -315,7 +315,7 @@ class KeyboardTest {
         fetch.tap(fetch.described(R.string.menu_find))
         fetch.type(fetch.described(R.string.find_field), "Second")
         val found = fetch.scrollY
-        press(KeyEvent.KEYCODE_PAGE_DOWN)
+        fetch.press(KeyEvent.KEYCODE_PAGE_DOWN)
         fetch.staysTrue("Find in page keeps the keys", 1_000) { fetch.scrollY == found }
         fetch.tap(fetch.described(R.string.find_close))
         fetch.await("the keyboard is gone") { keyboardHeight() == 0 }
@@ -381,7 +381,7 @@ class KeyboardTest {
         fetch.awaitPage(url)
         fetch.staysTrue("no keyboard comes up", 3_000) { keyboardHeight() == 0 }
         assertEquals("the page stays where it was", scrolled, scrollAtRest())
-        press(KeyEvent.KEYCODE_A)
+        fetch.press(KeyEvent.KEYCODE_A)
         fetch.await("the field has what is typed", 10_000) { layout("/")["typed"] == "a" }
 
         // By keyboard now, when Android has a highlight of its own for what has the focus.
@@ -398,10 +398,10 @@ class KeyboardTest {
     private fun awaitKeysScroll(what: String) {
         val session = fetch.session
         val from = fetch.scrollY
-        press(KeyEvent.KEYCODE_PAGE_DOWN)
+        fetch.press(KeyEvent.KEYCODE_PAGE_DOWN)
         fetch.await("after $what the page takes Page Down", 10_000) { fetch.scrollY > from }
         assertSame(session, fetch.session)
-        press(KeyEvent.KEYCODE_MOVE_HOME)
+        fetch.press(KeyEvent.KEYCODE_MOVE_HOME)
         fetch.await("the page is at its top again, with its bar") {
             fetch.scrollY == 0 && fetch.shows(fetch.described(R.string.bar_menu))
         }
@@ -427,8 +427,6 @@ class KeyboardTest {
         onMain { focused = WindowInspector.getGlobalWindowViews().firstNotNullOfOrNull { it.findFocus() } }
         return focused
     }
-
-    private fun press(key: Int) = InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(key)
 
     private fun tall(
         path: String,

@@ -7,7 +7,6 @@ import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.UiDevice
 import org.iloni.fetch.MainActivity
 import org.iloni.fetch.R
 import org.iloni.fetch.appicon.AppIcon
@@ -31,7 +30,6 @@ class HomeScreenTest {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context: Context = instrumentation.targetContext
-    private val device = UiDevice.getInstance(instrumentation)
     private val launcher = context.getSystemService(ShortcutManager::class.java)
     private val tabs get() = fetch.container.browser.tabs.value
 
@@ -96,17 +94,14 @@ class HomeScreenTest {
                 .clickable(
                     true,
                 ).text(Pattern.compile("add( automatically| to home screen)?", Pattern.CASE_INSENSITIVE))
-        fetch.awaitShown(add)
-        device.findObject(add).click()
+        fetch.tap(add)
         fetch.await("the icon is on the home screen") { launcher.pinnedShortcuts.size == 1 }
         fetch.awaitShown(fetch.described(R.string.bar_menu))
     }
 
     private fun tapIcon() {
         // UI Automator may take another package for the launcher. Fetch is out of sight.
-        val icon = By.text(NAME)
-        fetch.awaitShown(icon)
-        device.findObject(icon).click()
+        fetch.tap(By.text(NAME))
     }
 
     private companion object {
