@@ -39,7 +39,12 @@ used about 190 MB either way; the stress test's used about 150 MB more.
 `darkreader.js` (npm, 4.9.135) and Dark Reader's site lists (4.9.138), unmodified, with its
 license; `scripts/tests/test_dark_pages.py` pins their hashes. The published engine leaves out
 Dark Reader's detector of dark sites and its site matching, so `detector.js` and `sites.js` are
-ports of them. The detector follows 4.9.137, which stopped Firefox from painting pages unstyled.
+ports of them. The detector follows 4.9.138. Since that version, dark text on an element without a
+solid background of its own no longer makes a page count as light if the page's background is dark.
+
+**Selectors that cannot be read are left out**, the one place where `sites.js` differs on purpose.
+The lists have a few with a typing error, and the engine stops halfway through a page at one of those
+under `IGNORE INLINE STYLE`. 4.9.138 has such a one for onet.pl.
 
 **Newer color formats are converted, not painted** (FET-141), the one place where the detector
 differs from Dark Reader's on purpose: keep it when taking in a newer one. Gecko computes `oklch()`,

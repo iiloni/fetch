@@ -26,4 +26,4 @@ Open Font License 1.1. The font itself is not bundled.
 Dark Reader's files are unmodified; `scripts/tests/test_dark_pages.py` pins their hashes, and the
 license ships beside them in the app. `detector.js` and `sites.js` next to them are Fetch's ports of
 Dark Reader's `src/inject/detector.ts`, `src/utils/url.ts` and `src/generators/utils/parse.ts`
-(4.9.137), under the same license.
+(4.9.138), under the same license.

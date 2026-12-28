@@ -17,7 +17,12 @@ const plain = value => JSON.parse(JSON.stringify(value));
 const settled = () => new Promise(resolve => setTimeout(resolve, 20));
 
 function sitesOf(given) {
-  const context = vm.createContext({ URL });
+  // As Gecko does, but knowing only one way to get a selector wrong.
+  const querySelector = selector => {
+    if (selector.includes("{")) throw new SyntaxError(selector);
+  };
+  const document = { createDocumentFragment: () => ({ querySelector }) };
+  const context = vm.createContext({ URL, document });
   vm.runInContext(`${read("sites.js")}; globalThis.create = DarkSites.create;`, context);
   return context.create(given);
 }
@@ -74,6 +79,17 @@ test("hints say how a site's own dark theme shows", () => {
   assert.equal(small.about("https://light.example/").hint.noDarkTheme, true);
   assert.equal(small.about("https://system.example/").hint.systemTheme, true);
   assert.equal(small.about("https://plain.example/").hint, null);
+});
+
+test("a selector that cannot be read is left out, as the engine would stop at it", () => {
+  const sites = sitesOf({
+    fixes: "typo.example\n\nIGNORE INLINE STYLE\nsvg {\n.a\n\nIGNORE IMAGE ANALYSIS\n.b\nimg {\n",
+    hints: "",
+    dark: "",
+  });
+  const { fix } = plain(sites.about("https://typo.example/"));
+  assert.deepEqual(fix.ignoreInlineStyle, [".a"]);
+  assert.deepEqual(fix.ignoreImageAnalysis, [".b"]);
 });
 
 test("the shipped lists are read whole", () => {
@@ -415,6 +431,17 @@ for (const [format, [dark, light]] of Object.entries(FORMATS)) {
     assert.equal(page(withAlpha(dark, 0.25), light), false, "mostly white behind it");
   });
 }
+
+test("dark text on nothing counts only where the page's background is not dark", () => {
+  const [dark, light] = FORMATS["rgb()"];
+  const over = (background, element) =>
+    looksDark({ root: { color: light }, body: { backgroundColor: background }, element: { color: dark, ...element } });
+  assert.equal(over(dark), true, "on a dark page");
+  assert.equal(over(light), false, "on a light page");
+  assert.equal(over("rgba(0, 0, 0, 0)"), true, "on a page dark by its own text");
+  assert.equal(looksDark({ element: { color: dark } }), false, "on a page that says nothing");
+  assert.equal(over(dark, { backgroundColor: light }), false, "a light box still counts");
+});
 
 test("a color's missing parts count as nothing, and tiny ones are read", () => {
   const page = backgroundColor => looksDark({ body: { backgroundColor }, element: { color: "rgb(255, 255, 255)" } });

@@ -160,6 +160,17 @@ const DarkSites = (() => {
     }
   }
 
+  // The lists have a few selectors with a typing error. The engine asks an element about each of
+  // those to ignore, and one that cannot be read ends its work halfway through the page.
+  function isSelector(text) {
+    try {
+      document.createDocumentFragment().querySelector(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function readFix(block) {
     const fix = { invert: [], css: "", ignoreInlineStyle: [], ignoreImageAnalysis: [], ignoreCSSUrl: [] };
     for (const [name, text] of readCommands(block.body)) {
@@ -168,6 +179,8 @@ const DarkSites = (() => {
         fix[property] = property === "css" ? text.trim() : nonEmptyLines(text);
       }
     }
+    fix.ignoreInlineStyle = fix.ignoreInlineStyle.filter(isSelector);
+    fix.ignoreImageAnalysis = fix.ignoreImageAnalysis.filter(isSelector);
     return fix;
   }
 
