@@ -17,8 +17,8 @@ PINNED = {
     "LICENSE": "f0a5f835174494f8981b2cbb1a34054d4f887a5c865318650d6a17afe1c7850e",
     "dark-sites.config": "805e53968724cd6accf223ac91f171cd1cb01d8845006953e4e874e772a89f41",
     "darkreader.js": "6bc5cb7bc3dd4014902a73898cfad95e07474755d64abbfe9e7bac02c2f59937",
-    "detector-hints.config": "b097f482d9669c1e0404f5997b9479a74d0df0211f7da1bbe05512e985d6655f",
-    "dynamic-theme-fixes.config": "f5a8576f59f30477673b6ec5f9f0635fba3da70ca0c5838097d5426645500b00",
+    "detector-hints.config": "5570d36c91c99edcffaaad5c42dadd884d2faf16ed8a2b9f5c9b9b651452990b",
+    "dynamic-theme-fixes.config": "58ad1421b89b6651ddcf4e6309cc58e71761917f3019c880d402d3dc46e37453",
 }
 
 

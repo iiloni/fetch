@@ -36,7 +36,7 @@ used about 190 MB either way; the stress test's used about 150 MB more.
 ## Decisions
 
 **Dark Reader's dynamic engine, bundled.** `assets/extensions/darkpages` holds the published
-`darkreader.js` (npm, 4.9.135) and Dark Reader's site lists (4.9.137), unmodified, with its
+`darkreader.js` (npm, 4.9.135) and Dark Reader's site lists (4.9.138), unmodified, with its
 license; `scripts/tests/test_dark_pages.py` pins their hashes. The published engine leaves out
 Dark Reader's detector of dark sites and its site matching, so `detector.js` and `sites.js` are
 ports of them. The detector follows 4.9.137, which stopped Firefox from painting pages unstyled.
