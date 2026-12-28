@@ -1,0 +1,90 @@
+package org.iloni.fetch.core.engine.gecko
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SelfScrollRepairTest {
+    private var realigned = 0
+
+    private fun TestScope.repair() = SelfScrollRepair(backgroundScope, { currentTime }) { realigned++ }
+
+    @Test
+    fun aPageThatScrolledItselfIsRealignedTwiceOnceItRests() =
+        runTest {
+            val repair = repair()
+            repair.onMoved(1_538)
+            advanceTimeBy(50)
+            repair.onMoved(1_373)
+            advanceTimeBy(50)
+            assertEquals("it may still be moving", 0, realigned)
+            advanceTimeBy(1_000)
+            assertEquals(2, realigned)
+        }
+
+    @Test
+    fun whatIsSaidAgainOfAPageThatIsThereIsNoMove() =
+        runTest {
+            val repair = repair()
+            repair.onMoved(1_373)
+            advanceTimeBy(1_000)
+            repair.onMoved(1_373)
+            advanceTimeBy(1_000)
+            assertEquals(2, realigned)
+        }
+
+    @Test
+    fun aPageTheUserScrollsIsLeftAlone() =
+        runTest {
+            val repair = repair()
+            repair.onTouch(down = true)
+            repair.onMoved(100)
+            repair.onUserMoved()
+            repair.onTouch(down = false)
+            repair.onMoved(140)
+            advanceTimeBy(1_000)
+            assertEquals(0, realigned)
+
+            repair.onMoved(900)
+            advanceTimeBy(1_000)
+            assertEquals("it went on by itself, long after", 2, realigned)
+        }
+
+    @Test
+    fun aFingerOrAnotherPageEndsIt() =
+        runTest {
+            val repair = repair()
+            repair.onMoved(900)
+            repair.onTouch(down = true)
+            advanceTimeBy(1_000)
+            repair.onTouch(down = false)
+            repair.onMoved(1_000)
+            repair.onNewPage()
+            advanceTimeBy(1_000)
+            assertEquals(0, realigned)
+        }
+
+    @Test
+    fun aPageCoveredBeforeThatIsRealignedOnceItIsBack() =
+        runTest {
+            val repair = repair()
+            repair.onMoved(1_373)
+            advanceTimeBy(100)
+            repair.onHidden()
+            advanceTimeBy(1_000)
+            assertEquals("nothing draws it", 0, realigned)
+            repair.onShown()
+            advanceTimeBy(1_000)
+            assertEquals(2, realigned)
+
+            repair.onHidden()
+            repair.onShown()
+            advanceTimeBy(1_000)
+            assertEquals("it has not moved since", 2, realigned)
+        }
+}

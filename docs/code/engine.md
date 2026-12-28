@@ -62,6 +62,8 @@ pages).
 - `EngineScroll.placements` tell a page put at a position, or moved by itself, from one the user scrolled there. They leave the bar as it is. `PagePlacement` takes every
   move for the page's own until the user first acts on it: a touch, the wheel or a key (`FetchGeckoView.onUserInput`), an action of TalkBack's (`PageAccessibility`) or
   find in page. From then on a page that scrolls itself passes for the user.
+- `SelfScrollRepair` puts a page right that has scrolled itself to its foot. With the bar in view, Gecko's compositor stops short of where the page went, by the
+  height of the bar, and the top of what is in sight stays blank. So a page that moved without the user is scrolled by nothing, twice, once it rests or is back in sight.
 - Pictures: a session captures thumbnails, and with `captureFrame` the frame on screen, without having the engine draw.
 - `samplePageEdgeColors` reads the colors behind the top and bottom of the page, from strips read back from the render view. `pageBackgroundColor` takes each one's most
   common shade, and `pageSideColor` the page's background from its sides, which buttons and pictures keep clear of.
