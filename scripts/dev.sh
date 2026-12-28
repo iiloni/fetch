@@ -147,7 +147,7 @@ lock_e2e() {
 }
 
 # Keep heavy runs in one checkout serial, then claim a slot in the host-wide pool shared
-# with Catch, Throw and Bounce. Fetch's own limit is a pool of its own, claimed first: the
+# with Catch, Throw, Bounce and Audio. Fetch's own limit is a pool of its own, claimed first: the
 # head of the shared queue holds up every repo behind it, so a run must not wait there for
 # another Fetch run while slots are free. Every run takes the locks in this order (end-to-end runs of
 # the checkout, checkout, Fetch, shared, build), so none can deadlock over them. An end-to-end run

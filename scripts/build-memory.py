@@ -12,7 +12,9 @@ A build needs what it grows to, and a margin (LIGHT, HEAVY). Counted towards tha
 available, and what an idle Gradle daemon and Kotlin daemon hold that the run will take over, since
 its build grows into that memory instead of asking for more. Runs that are already building have
 what they grow to set aside, less what their daemons hold by now, so nobody counts on memory that a
-build that has just begun is about to take, nor on a daemon that it will be given.
+build that has just begun is about to take, nor on a daemon that it will be given. That goes for the
+builds of Audio too, the owner's other native app: its runs take the same slots, and while its Gradle
+and Kotlin settings are the same, both apps' builds are given each other's daemons.
 
 An end-to-end run builds like any other, and later asks for the EMULATOR_NEED_MB of its emulator
 (wait_for_emulator, for e2e.py), which can take over nothing. The emulators of all checkouts have
@@ -142,21 +144,25 @@ def is_connected(pid: int) -> bool:
 # --- What this checkout's build runs with --------------------------------------------------
 
 
-def fetch_root(directory: str) -> Path | None:
-    """The Fetch checkout that [directory] is in."""
+def native_app(root: Path) -> str | None:
+    """Which of the apps whose builds share daemons [root] is a checkout of: `fetch` or `audio`."""
+    try:
+        settings = (root / "settings.gradle.kts").read_text()
+    except OSError:
+        return None
+    match = re.search(r'^rootProject\.name = "(fetch|audio)"', settings, re.MULTILINE)
+    return match[1] if match else None
+
+
+def native_root(directory: str) -> Path | None:
+    """The checkout of Fetch or Audio that [directory] is in."""
     path = Path(directory)
-    for candidate in (path, *path.parents):
-        try:
-            if 'rootProject.name = "fetch"' in (candidate / "settings.gradle.kts").read_text():
-                return candidate.resolve()
-        except OSError:
-            continue
-    return None
+    return next((candidate.resolve() for candidate in (path, *path.parents) if native_app(candidate)), None)
 
 
-def gradle_property(name: str) -> str | None:
-    """[name] as Gradle reads it: the user's own gradle.properties go before the project's."""
-    for file in (GRADLE_HOME / "gradle.properties", ROOT / "gradle.properties"):
+def gradle_property(name: str, root: Path) -> str | None:
+    """[name] as Gradle reads it in [root]: the user's own gradle.properties go before the project's."""
+    for file in (GRADLE_HOME / "gradle.properties", root / "gradle.properties"):
         try:
             found = re.findall(rf"^\s*{re.escape(name)}\s*[=:]\s*(.*?)\s*$", file.read_text(), re.MULTILINE)
         except OSError:
@@ -166,32 +172,37 @@ def gradle_property(name: str) -> str | None:
     return None
 
 
-def text_in(file: str, pattern: str) -> str | None:
+def text_in(file: Path, pattern: str) -> str | None:
     try:
-        match = re.search(pattern, (ROOT / file).read_text(), re.MULTILINE)
+        match = re.search(pattern, file.read_text(), re.MULTILINE)
     except OSError:
         return None
     return match[1] if match else None
 
 
 class Settings:
-    """What a daemon must have been started with for this run to be given it."""
+    """What a daemon must have been started with for this run, or one in [root], to be given it."""
 
-    def __init__(self, arguments: list[str]):
-        self.gradle = text_in("gradle/wrapper/gradle-wrapper.properties", r"^distributionUrl=.*/gradle-([\d.]+)-")
-        self.kotlin = text_in("gradle/libs.versions.toml", r'^kotlin = "(.+)"')
-        self.options = set(shlex.split(gradle_property("org.gradle.jvmargs") or ""))
+    def __init__(self, arguments: list[str], root: Path | None = None):
+        root = root or ROOT
+        self.gradle = text_in(root / "gradle/wrapper/gradle-wrapper.properties", r"^distributionUrl=.*/gradle-([\d.]+)-")
+        self.kotlin = text_in(root / "gradle/libs.versions.toml", r'^kotlin = "(.+)"')
+        self.options = set(shlex.split(gradle_property("org.gradle.jvmargs", root) or ""))
         # Kotlin's daemon is started with Gradle's options if it has none of its own.
-        kotlin = gradle_property("kotlin.daemon.jvmargs")
+        kotlin = gradle_property("kotlin.daemon.jvmargs", root)
         self.kotlin_options = {
             option for option in (self.options if kotlin is None else shlex.split(kotlin)) if option.startswith("-X")
         }
-        home = gradle_property("org.gradle.java.home") or os.environ.get("JAVA_HOME")
+        home = gradle_property("org.gradle.java.home", root) or os.environ.get("JAVA_HOME")
         self.java = os.path.realpath(f"{home}/bin/java" if home else shutil.which("java") or "")
         # Anything that picks a daemon some other way. Then none is counted on.
         given = arguments + shlex.split(os.environ.get("GRADLE_OPTS", ""))
         special = r"--(no-)?daemon$|-D(org\.gradle\.(jvmargs|java\.home|daemon))\b|-[DP]kotlin\.daemon\b"
         self.is_usual = not any(re.match(special, argument) for argument in given)
+
+    def share_daemons(self, other: "Settings") -> bool:
+        names = ("gradle", "kotlin", "options", "kotlin_options", "java")
+        return all(getattr(self, name) == getattr(other, name) for name in names)
 
     def fit_gradle(self, process: Process) -> bool:
         if not self.is_usual or process.args[-1] != self.gradle or os.path.realpath(process.args[0]) != self.java:
@@ -260,15 +271,15 @@ class Daemon:
 
     @property
     def root(self) -> Path | None:
-        """The Fetch checkout it builds, or built last."""
-        return fetch_root(self.log.directories[-1]) if self.log.directories else None
+        """The checkout of Fetch or Audio it builds, or built last."""
+        return native_root(self.log.directories[-1]) if self.log.directories else None
 
     def users(self) -> list[Path | None]:
-        """The Fetch checkouts that built with it, and None for another project's directory.
+        """The checkouts of Fetch and Audio that built with it, and None for another project's directory.
 
         Without those that are gone, as a worktree is after its merge: they have no use for it now.
         """
-        roots = [(name, fetch_root(name)) for name in self.log.directories]
+        roots = [(name, native_root(name)) for name in self.log.directories]
         return [root for name, root in roots if root or Path(name).exists()]
 
 
@@ -342,10 +353,13 @@ def held_slots() -> list[tuple[Path, str, str, str]]:
 
 
 def building() -> dict[Path, tuple[str, Size]]:
-    """The Fetch runs that hold a slot of the shared queue and will build, or do, by checkout: note and size."""
+    """The runs of Fetch and Audio that hold a slot of the shared queue and will build, or do.
+
+    By checkout: note and size. Audio marks its light runs as dev.sh does here.
+    """
     found = {}
     for lock, note, command, directory in held_slots():
-        root = fetch_root(directory) if directory else None
+        root = native_root(directory) if directory else None
         # Older versions of e2e.py keep their slot for the emulator, and say when their build is done.
         if root and lock.name != e2e.EMULATOR_SLOT and not command.endswith(e2e.BUILT):
             found[root] = (note, LIGHT if command.endswith(LIGHT_MARK) else HEAVY)
@@ -442,14 +456,16 @@ def count(machine: Machine, settings: Settings, need: int, for_emulator: bool = 
         key=lambda daemon: daemon.memory,
     )
     own = grows_to(own_size())
-    runs = [(grows_to(size), root) for root, (_, size) in ahead.items()]
+    # Audio moves to a new Gradle or Kotlin on its own. Its runs are then given none of these.
+    apart = {r for r in ahead if native_app(r) == "audio" and not settings.share_daemons(Settings([], r))}
+    runs = [(grows_to(size), root) for root, (_, size) in ahead.items() if root not in apart]
     if not for_emulator:
         runs.append((own, None))
     runs.sort(key=lambda run: run[0])
     daemons, compilers = (list(reversed(found[: len(runs)])) for found in (idle, kotlin))
     given = {root: pair for (_, root), *pair in zip_longest(runs, daemons, compilers)}
     for root, (note, size) in ahead.items():
-        still = grows_to(size) - held(grows_to(size), *given[root])
+        still = grows_to(size) - held(grows_to(size), *given.get(root, (None, None)))
         have -= still
         lines.append(f"  - {gb(still)} GB will go to {note}")
     for emulator, still in emulators().items():
@@ -483,6 +499,10 @@ class Watch:
     before. A build that would still connect in the instant between is given another daemon by
     Gradle's client.
 
+    Audio's script never stops a daemon and counts on those of Fetch, so one that a checkout of Audio
+    has used is left to its idle limit, and none is stopped while a run of Audio in a slot has yet to
+    be given one.
+
     An emulator can take over no daemon, so [for_emulator] one that fits is stopped too, once every
     run in a slot has the daemon it builds with. To a build that waits, what it held counts as much
     once it is free.
@@ -495,15 +515,19 @@ class Watch:
 
     def is_spare(self, daemon: Daemon, machine: Machine) -> bool:
         """Whether neither this run nor one that holds a slot may be given [daemon]."""
+        waiting = set(building()) - {other.root for other in machine.daemons if not other.is_idle}
         if self.for_emulator:
-            return set(building()) <= {other.root for other in machine.daemons if not other.is_idle}
+            return not waiting
+        # One that does not fit here may fit there.
+        if any(native_app(root) == "audio" for root in waiting):
+            return False
         return not set(daemon.users()) & set(building()) and not self.settings.fit_gradle(daemon.process)
 
     def is_quiet(self, daemon: Daemon, machine: Machine) -> bool:
         return (
             daemon.is_idle
             and daemon.users()
-            and all(daemon.users())
+            and all(root and native_app(root) == "fetch" for root in daemon.users())
             and self.is_spare(daemon, machine)
             and all(child in machine.kotlin for child in daemon.children)
             and not any(is_connected(process.pid) for process in (daemon.process, *daemon.children))
