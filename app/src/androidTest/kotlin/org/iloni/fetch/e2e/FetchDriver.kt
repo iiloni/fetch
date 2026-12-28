@@ -49,6 +49,7 @@ import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.ui.browser.LEAVING_PAGE_TAG
 import org.iloni.fetch.ui.browser.NEW_TAB_TAG
+import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 import java.io.File
@@ -166,24 +167,24 @@ class FetchDriver(
     }
 
     /**
-     * Waits until [url] has loaded in the active tab, has its title and its surface shows it, with no other
-     * page over it: the last tab's stays up a moment longer than that, and takes the touches meanwhile.
+     * Waits until [url] has loaded in the active tab, has its title and its surface shows it, with nothing
+     * over it: the last tab's page and the tab switcher stay up a moment longer than that, and take the touches meanwhile.
      */
     fun awaitPage(url: String) =
         await("$url is loaded and drawn") {
             val page = page
             page.url == url && !page.isLoading && page.title.isNotEmpty() &&
-                session?.surfacePainted?.value == true && !isLastPageUp()
+                session?.surfacePainted?.value == true && !isLeaving(LEAVING_PAGE_TAG) && !isLeaving(TAB_SWITCHER_TAG)
         }
 
-    /** Whether a page is still on its way off the screen, which assistive technology is not told. */
-    private fun isLastPageUp(): Boolean {
+    /** Whether what has [tag] is still on its way off the screen, which assistive technology is not told. */
+    private fun isLeaving(tag: String): Boolean {
         var isUp = false
         instrumentation.runOnMainSync {
             isUp =
                 WindowInspector.getGlobalWindowViews().flatMap { it.composeRoots() }.any { root ->
                     root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false).any {
-                        it.config.getOrNull(SemanticsProperties.TestTag) == LEAVING_PAGE_TAG
+                        it.config.getOrNull(SemanticsProperties.TestTag) == tag
                     }
                 }
         }
@@ -356,15 +357,28 @@ class FetchDriver(
         }
     }
 
-    /** Gives the display another size and density, as folding a phone does. */
+    /** Gives the display another size and density, as folding a phone does. They are a real phone's ([px]). */
     fun resizeDisplay(
         width: Int,
         height: Int,
         density: Int,
     ) {
-        device.executeShellCommand("wm size ${width}x$height")
-        device.executeShellCommand("wm density $density")
-        await("the display is ${width}x$height") { this.width == width && this.height == height }
+        val (w, h) = px(width) to px(height)
+        device.executeShellCommand("wm size ${w}x$h")
+        device.executeShellCommand("wm density ${px(density)}")
+        await("the display is ${w}x$h") { this.width == w && this.height == h }
+    }
+
+    /**
+     * What is [pixels] on a phone 1080 pixels wide. The emulator's display has half as many, at half the density
+     * (scripts/e2e.py): as many dp, and a quarter of the drawing.
+     */
+    fun px(pixels: Int): Int = pixels * displayWidth / PHONE_WIDTH
+
+    /** Of the emulator itself, whatever size a test has given the display. */
+    private val displayWidth: Int by lazy {
+        val told = device.executeShellCommand("wm size")
+        checkNotNull(Regex("Physical size: (\\d+)x").find(told)) { "Unknown display: $told" }.groupValues[1].toInt()
     }
 
     // Touches
@@ -889,6 +903,7 @@ class FetchDriver(
         const val PREVIEW_ATTEMPTS = 5
         const val LOOKS_AT_REST = 5
         const val PULL_STEPS = 40
+        const val PHONE_WIDTH = 1080
         const val COLOR_TOLERANCE = 12
 
         val injectInputEvent: Method =

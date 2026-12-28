@@ -168,7 +168,10 @@ class SplitViewTest {
         // No card shows all of its picture there.
         fetch.resizeDisplay(width = 2400, height = 1080, density = DENSITY)
         // As they were unfolded, too, so not before they fill the wider screen.
-        awaitOrder("on its side, they are side by side", RED, BLUE) { a, b -> a.right < b.left && b.right > 2300 }
+        awaitOrder("on its side, they are side by side", RED, BLUE) { a, b ->
+            a.right < b.left &&
+                b.right > fetch.px(2300)
+        }
         val (left, right) = atRest(RED) to atRest(BLUE)
         bothInSight {
             fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.3f) {
@@ -236,10 +239,10 @@ class SplitViewTest {
         // Only the two halves change places, and a page is laid out for its own.
         fetch.resizeDisplay(width = 2400, height = 1080, density = DENSITY)
         fetch.await("on its side it has the left half") {
-            find(RED)?.let { it.right < 1300 && it.height() > 700 } == true
+            find(RED)?.let { it.right < fetch.px(1300) && it.height() > fetch.px(700) } == true
         }
         fetch.tap(fetch.labelled("/blue 0"))
-        awaitOrder("the one chosen is beside it", RED, BLUE) { a, b -> a.right < b.left && b.right > 2300 }
+        awaitOrder("the one chosen is beside it", RED, BLUE) { a, b -> a.right < b.left && b.right > fetch.px(2300) }
         tapIn(RED)
         awaitTaps("/red", 1)
         tapIn(BLUE)
@@ -338,7 +341,7 @@ class SplitViewTest {
     ): Boolean {
         val now = find(color) ?: return false
         return listOf(now.left - place.left, now.top - place.top, now.right - place.right, now.bottom - place.bottom)
-            .all { abs(it) <= EDGE }
+            .all { abs(it) <= fetch.px(EDGE) }
     }
 
     private fun tapIn(color: Int) {
@@ -378,9 +381,9 @@ class SplitViewTest {
     private fun Bitmap.find(color: Int): Rect? {
         val row = IntArray(width)
         var found: Rect? = null
-        for (y in 0 until height step 4) {
+        for (y in 0 until height step fetch.px(4)) {
             getPixels(row, 0, width, 0, y, width, 1)
-            for (x in 0 until width step 8) {
+            for (x in 0 until width step fetch.px(8)) {
                 if (row[x].isCloseTo(color)) found = found?.apply { union(x, y) } ?: Rect(x, y, x, y)
             }
         }
@@ -388,13 +391,14 @@ class SplitViewTest {
     }
 
     private fun Int.isCloseTo(other: Int): Boolean =
-        abs(Color.red(this) - Color.red(other)) < 16 && abs(Color.green(this) - Color.green(other)) < 16 &&
-            abs(Color.blue(this) - Color.blue(other)) < 16
+        // A card under a finger is a shade darker for a moment, by 23.
+        abs(Color.red(this) - Color.red(other)) < 32 && abs(Color.green(this) - Color.green(other)) < 32 &&
+            abs(Color.blue(this) - Color.blue(other)) < 32
 
     private companion object {
         const val DENSITY = 420
 
-        /** In pixels, of which only every eighth is looked at. */
+        /** In a phone's pixels, of which only every eighth is looked at. */
         const val EDGE = 16
         const val RED = 0xFFFF0000.toInt()
         const val BLUE = 0xFF0000FF.toInt()

@@ -593,8 +593,9 @@ def wait_for_ci_command() -> None:
     append_summary(f"Release builds follow [successful CI]({url}) on `{sha}`.\n")
 
 
-# A full end-to-end run takes about 20 minutes. This leaves room for its jobs' own limits, 105 minutes
-# together (e2e.yml), and for the queue before them. It begins again with a run of the release's own.
+# A full end-to-end run takes about 15 minutes, and up to 35 at full size. This leaves room for its jobs' own
+# limits, 105 minutes together (e2e.yml), and for the queue before them. It begins again with a run of the
+# release's own, but two of those, of either size, have no more time than one: the job has a limit too (release.yml).
 E2E_TIMEOUT = 120 * 60
 
 
@@ -602,40 +603,50 @@ def wait_for_e2e(
     sha: str,
     runs: Callable[[], list],
     commits: object,
-    start: Callable[[], None],
+    start: Callable[[bool], None],
     now: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
     timeout: float = E2E_TIMEOUT,
-) -> object:
+) -> list:
     """Waits for a full end-to-end run that lets `sha` be released, and requests one, once, if there is none.
-    Returns that run, or fails if the last one on main did (commit_runs.may_release)."""
+    Fails if the last one on main did (commit_runs.may_release). The same goes for one at full size (`start(True)`),
+    but only while the last of those has failed. Returns the runs that let it be released."""
     if not SHA_PATTERN.fullmatch(sha):
         raise ReleaseError("Expected a full commit SHA.")
     deadline = now() + timeout
-    requested_after: int | None = None
-    is_requested = False
+    latest = deadline + timeout
+    # Each by whether it is about the runs at full size.
+    requested_after: dict[bool, int] = {}
+    is_requested: set[bool] = set()
+    told: dict[bool, str] = {}
     unanswered = 0
-    told = None
     while now() < deadline:
         # A wait this long is not to end over one bad answer from GitHub.
         try:
             found = runs()
-            answer = commit_runs.may_release(sha, found, commits, requested_after)
-            about = f"{answer.why} {answer.run.url if answer.run else ''}".strip()
-            if about != told:
-                print(about, flush=True)
-                told = about
-            if answer.what == commit_runs.RELEASE:
-                return answer.run
-            if answer.what == commit_runs.REFUSE:
-                raise ReleaseError(f"{about}\nNothing was released. docs/releases.md says what to do.")
-            if answer.what == commit_runs.REQUEST:
-                requested_after = max((run.id for run in found), default=0)
-                deadline = now() + timeout
-            # Asked again only if the run did not come of a request that got no answer.
-            if requested_after is not None and not is_requested and not (answer.what == commit_runs.WAIT and answer.run):
-                start()
-                is_requested = True
+            answers = {}
+            for full in (False, True):
+                of_size = commit_runs.of_size(found, full)
+                if full and full not in requested_after and not commit_runs.open_failure(of_size, commits):
+                    continue
+                answer = answers[full] = commit_runs.may_release(sha, of_size, commits, requested_after.get(full))
+                about = f"{'At full size: ' if full else ''}{answer.why} {answer.run.url if answer.run else ''}".strip()
+                if about != told.get(full):
+                    print(about, flush=True)
+                    told[full] = about
+                if answer.what == commit_runs.REFUSE:
+                    raise ReleaseError(f"{about}\nNothing was released. docs/releases.md says what to do.")
+            if all(answer.what == commit_runs.RELEASE for answer in answers.values()):
+                return [answer.run for answer in answers.values()]
+            for full, answer in answers.items():
+                if answer.what == commit_runs.REQUEST:
+                    requested_after[full] = max((run.id for run in found), default=0)
+                    deadline = min(now() + timeout, latest)
+                # Asked again only if the run did not come of a request that got no answer.
+                has_come = answer.what == commit_runs.RELEASE or (answer.what == commit_runs.WAIT and answer.run)
+                if full in requested_after and full not in is_requested and not has_come:
+                    start(full)
+                    is_requested.add(full)
             unanswered = 0
         except (subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
             unanswered += 1
@@ -652,13 +663,14 @@ def wait_for_e2e_command() -> None:
     branch = required_env("DEFAULT_BRANCH", BRANCH_PATTERN)
     full_runs = commit_runs.FullRuns(repository, branch=branch)
 
-    def start() -> None:
-        print(f"Requesting the full end-to-end run on {tag}.", flush=True)
+    def start(full_size: bool) -> None:
+        print(f"Requesting the full end-to-end run on {tag}{' at full size' if full_size else ''}.", flush=True)
         workflow = f"repos/{repository}/actions/workflows/{commit_runs.E2E_WORKFLOW}/dispatches"
-        gh_api("--method", "POST", workflow, "-f", f"ref={tag}")
+        gh_api("--method", "POST", workflow, "-f", f"ref={tag}", *(["-f", "inputs[full_size]=true"] if full_size else []))
 
-    run = wait_for_e2e(sha, lambda: full_runs.newest_first(sha), commit_runs.Commits(Path.cwd()), start)
-    append_summary(f"The release follows [a full end-to-end run that passed]({run.url}), of `{run.sha}`.\n")
+    for run in wait_for_e2e(sha, lambda: full_runs.newest_first(sha), commit_runs.Commits(Path.cwd()), start):
+        size = " at full size" if run.is_full_size else ""
+        append_summary(f"The release follows [a full end-to-end run{size} that passed]({run.url}), of `{run.sha}`.\n")
 
 
 def require_tag_command() -> None:

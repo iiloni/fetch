@@ -185,6 +185,16 @@ class ListTest(unittest.TestCase):
         self.assertEqual([run.id for run in runs.newest_first()], [5, 4, 3])
         self.assertTrue(any(f"head_sha={'a' * 40}" in asked for asked in self.asked))
 
+    def test_the_weekly_runs_at_full_size_are_found_further_back(self):
+        title = {"display_title": commit_runs.FULL_SIZE_TITLE}
+        usual = [self.run_(id) for id in range(100, 60, -1)]
+        self.answers = {"branch=main": [*usual[:5], self.run_(80) | title, *usual[5:], self.run_(9) | title]}
+        runs = commit_runs.FullRuns("o/r", self.api).newest_first()
+        self.assertEqual([run.id for run in commit_runs.of_size(runs, True)], [80, 9])
+        self.assertEqual(len(commit_runs.of_size(runs, False)), 19)
+        # The title of a run of chosen tests is another, whatever its size.
+        self.assertFalse(commit_runs.is_full_size({"display_title": "Chosen tests: Full size"}))
+
     def test_an_ended_run_is_read_once_until_it_is_run_again(self):
         self.answers = {"branch=main": [self.run_(3)]}
         runs = commit_runs.FullRuns("o/r", self.api)
@@ -314,6 +324,13 @@ class LastPassTest(Repository):
         runs = [self.run_of(three, "passed", 4), self.run_of(two, "failed", 3), self.run_of(one, "passed", 2), self.run_of(one, "passed", 1)]
         self.assertEqual(commit_runs.last_pass_before(two, runs, self.commits).id, 2)
         self.assertIsNone(commit_runs.last_pass_before(two, runs[:2], self.commits))
+
+    def test_an_app_that_failed_last_has_not_passed(self):
+        one, docs = self.commit(), self.commit("docs/a.md")
+        passed, failed = self.run_of(one, "passed", 1), self.run_of(docs, "failed", 2)
+        self.assertEqual(commit_runs.last_pass_of_the_app(docs, [passed], self.commits).id, 1)
+        self.assertIsNone(commit_runs.last_pass_of_the_app(one, [failed, passed], self.commits))
+        self.assertIsNone(commit_runs.last_pass_of_the_app(self.commit(), [passed], self.commits))
 
 
 if __name__ == "__main__":

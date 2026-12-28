@@ -67,13 +67,12 @@ class FloatingTabTest {
 
         fetch.resizeDisplay(width = 1840, height = 2208, density = DENSITY)
         awaitBoth("unfolded it is at a side") { red, blue ->
-            red.right < 1000 && red.height() > 1400 &&
-                blue.right > 1700
+            red.right < fetch.px(1000) && red.height() > fetch.px(1400) && blue.right > fetch.px(1700)
         }
         tapIn(RED)
         awaitTaps("/red", 5)
         fetch.tap(fetch.described(R.string.floating_other_side))
-        awaitBoth("and at the other") { red, blue -> red.left > 840 && blue.left < 100 }
+        awaitBoth("and at the other") { red, blue -> red.left > fetch.px(840) && blue.left < fetch.px(100) }
         tapIn(RED)
         awaitTaps("/red", 6)
         fetch.tapPage(0.2f, 0.5f)
@@ -131,7 +130,10 @@ class FloatingTabTest {
             choose("/blue 0")
             awaitWindowAtTheTop()
         }) { screen ->
-            screen.find(RED)?.let { abs(it.top - window.top) <= EDGE && it.width() > window.width() * 0.9f } ==
+            screen
+                .find(
+                    RED,
+                )?.let { abs(it.top - window.top) <= fetch.px(EDGE) && it.width() > window.width() * 0.9f } ==
                 true
         }
         assertEquals("the one chosen has the focus", "/blue 0", fetch.page.title)
@@ -171,7 +173,7 @@ class FloatingTabTest {
         // the finger has it over the edge.
         fun isWhole(screen: Bitmap) =
             screen.find(RED)?.let {
-                it.right >= width - EDGE || it.width() * whole.height() > it.height() * whole.width() * 0.4f
+                it.right >= width - fetch.px(EDGE) || it.width() * whole.height() > it.height() * whole.width() * 0.4f
             } == true
 
         fun carry(way: Offset) =
@@ -376,7 +378,7 @@ class FloatingTabTest {
         now: Rect,
     ): Boolean =
         listOf(now.left - place.left, now.top - place.top, now.right - place.right, now.bottom - place.bottom)
-            .all { abs(it) <= EDGE }
+            .all { abs(it) <= fetch.px(EDGE) }
 
     private fun tapIn(color: Int) {
         val at = atRest(color)
@@ -408,9 +410,9 @@ class FloatingTabTest {
     private fun Bitmap.find(color: Int): Rect? {
         val row = IntArray(width)
         var found: Rect? = null
-        for (y in 0 until height step 4) {
+        for (y in 0 until height step fetch.px(4)) {
             getPixels(row, 0, width, 0, y, width, 1)
-            for (x in 0 until width step 8) {
+            for (x in 0 until width step fetch.px(8)) {
                 if (row[x].isCloseTo(color)) found = found?.apply { union(x, y) } ?: Rect(x, y, x, y)
             }
         }
@@ -424,7 +426,7 @@ class FloatingTabTest {
     private companion object {
         const val DENSITY = 420
 
-        /** In pixels, of which only every eighth is looked at. */
+        /** In a phone's pixels, of which only every eighth is looked at. */
         const val EDGE = 16
         const val RED = 0xFFFF0000.toInt()
         const val BLUE = 0xFF0000FF.toInt()

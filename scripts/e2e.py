@@ -64,6 +64,10 @@ IMAGE = os.environ.get("FETCH_E2E_IMAGE") or f"system-images;android-36;google_a
 # swiftshader_indirect crashes on some hosts.
 GPU = os.environ.get("FETCH_E2E_GPU") or "swangle"
 
+# A phone, in the Compact tier. The tests resize it themselves. It usually has half of these pixels at half the
+# density, so as many dp: the emulator draws in software, and that is most of its work. FetchDriver.px converts.
+DISPLAY = {"hw.lcd.density": 420, "hw.lcd.height": 2400, "hw.lcd.width": 1080}
+
 # The one test that needs the network. It installs uBlock Origin from addons.mozilla.org, so it runs only
 # with --ublock-upgrade, never with the others, and all others stay offline. Its steps, in their order, and
 # whether each goes on with the data of the one before.
@@ -256,6 +260,8 @@ class Emulator:
         self.serial: str | None = None
         # Whether tests may reach the network. Such an emulator is for one run and never kept.
         self.is_online = False
+        # Whether it has all of DISPLAY's pixels, for `--full-size`.
+        self.is_full_size = False
         # Whether the device at [serial] said that it is this emulator.
         self.is_verified = False
         self.limit = limits.Limit("the emulator", limits.EMULATOR_MB)
@@ -271,6 +277,8 @@ class Emulator:
             return False
         self.pid, self.serial, self.started = pid, serial, started
         self.root, self.user, self.kept_at = record.get("root"), record.get("user"), record.get("kept")
+        # An older version of this script knew no other size.
+        self.is_full_size = record.get("fullSize", True)
         self.limit = limits.Limit.of_process("the emulator", pid)
         return True
 
@@ -297,10 +305,7 @@ class Emulator:
             "hw.cpu.ncore": "4",
             "hw.gpu.enabled": "yes",
             "hw.keyboard": "yes",
-            # A phone, in the Compact tier. The tests resize it themselves.
-            "hw.lcd.density": "420",
-            "hw.lcd.height": "2400",
-            "hw.lcd.width": "1080",
+            **{name: str(value if self.is_full_size else value // 2) for name, value in DISPLAY.items()},
             "hw.ramSize": "3072",
             "image.sysdir.1": f"{IMAGE.replace(';', '/')}/",
             "tag.id": IMAGE.split(";")[2],
@@ -351,7 +356,7 @@ class Emulator:
     def note(self, kept_at: float | None = None):
         """Leaves word of this emulator for later runs to find, in this checkout and others."""
         record = {"pid": self.pid, "serial": self.serial, "started": self.started}
-        record |= {"root": str(ROOT), "user": self.user, "kept": kept_at}
+        record |= {"root": str(ROOT), "user": self.user, "kept": kept_at, "fullSize": self.is_full_size}
         # At once: with half a record, after a run that was killed, nobody would know it for ours.
         new = self.record.with_suffix(".new")
         new.write_text(json.dumps(record))
@@ -512,11 +517,15 @@ class Build:
     the run, so that a later one can delete what a killed one left.
     """
 
-    def __init__(self):
+    def __init__(self, is_debuggable: bool = False):
         delete_leftovers()
         self.directory = cache_directory() / f"apks-{os.getpid()}-{started_at(os.getpid())}"
         self.apks: list[Path] = []
         command = [str(ROOT / "gradlew"), "-p", str(ROOT), *GRADLE_TASKS, f"-Pfetch.abi={ABI}"]
+        # Android ignores what it compiled of an app that is debuggable ([compile_fetch]).
+        self.is_debuggable = is_debuggable
+        if not is_debuggable:
+            command.append("-Pfetch.notDebuggable")
         self.limit = limits.BuildLimit()
         self.process = subprocess.Popen(
             self.limit.wrap(command),
@@ -975,8 +984,19 @@ def bring_up(emulator: Emulator, build: Build):
     say(f"Installing after {time.monotonic() - begun:.0f} s.")
     for apk in build.apks:
         emulator.adb("install", "-r", "-t", str(apk), timeout=INSTALL_TIMEOUT)
+    if not build.is_debuggable:
+        compile_fetch(emulator)
     close_error_dialogs(emulator)
     say(f"Installed after {time.monotonic() - begun:.0f} s.")
+
+
+def compile_fetch(emulator: Emulator):
+    """Has Android compile Fetch and the tests, once rather than bit by bit in every test, each of which starts them anew."""
+    for package in (APP, TESTS):
+        told = emulator.shell(f"cmd package compile -m speed -f {package}", timeout=INSTALL_TIMEOUT, check=False)
+        if told != "Success":
+            # The tests are as good without, and only take longer.
+            say(f"Android did not compile {package}: {told or 'no answer'}")
 
 
 def run_all(emulator: Emulator, build: Build, options: argparse.Namespace, expected: int, begun: float) -> bool:
@@ -1154,9 +1174,10 @@ def run(options: argparse.Namespace) -> int:
     begun = time.monotonic()
     emulator = Emulator()
     emulator.is_online = options.ublock_upgrade
-    if emulator.is_online and emulator.find():
+    if emulator.find() and (emulator.is_online or emulator.is_full_size != options.full_size):
         # Before queueing, so that it gives this run no place ahead of the line.
-        say("Stopping the emulator kept by an earlier run, which is offline.")
+        what = "is offline" if emulator.is_online else "has a display of another size"
+        say(f"Stopping the emulator kept by an earlier run, which {what}.")
         emulator.stop()
     queue = Path(os.environ["FETCH_TURN_DIR"]) if os.environ.get("FETCH_TURN_DIR") else None
     # Before anything else: the checkout may have other scripts by the time of its turn.
@@ -1166,6 +1187,8 @@ def run(options: argparse.Namespace) -> int:
         emulator.find()
         if others := {pid: avd for pid, avd in running_emulators().items() if pid != emulator.pid}:
             raise Failure(f"Another emulator is running ({describe(others)}); only one may at a time.")
+    # Set last, as looking for one that was kept says what that has.
+    emulator.is_full_size = options.full_size
     shutil.rmtree(REPORTS, ignore_errors=True)
     REPORTS.mkdir(parents=True)
     # Now, as the checkout may have changed since `check`, and may again once it is built.
@@ -1179,7 +1202,7 @@ def run(options: argparse.Namespace) -> int:
     finished = False
     try:
         if queue:
-            build = Build()
+            build = Build(is_debuggable=options.full_size)
             while not build.is_done():
                 time.sleep(POLL)
             give_up_build_slot()
@@ -1189,7 +1212,7 @@ def run(options: argparse.Namespace) -> int:
             slot = EmulatorSlot(queue)
             bring_emulator(emulator, options.keep, slot, memory)
         else:
-            build = Build()
+            build = Build(is_debuggable=options.full_size)
             if missing_packages():
                 say("Installing the emulator.")
                 # All of them, as that also brings one that is there up to date.
@@ -1520,6 +1543,12 @@ def parse(arguments: list[str]) -> argparse.Namespace:
         help="run each test that failed N times more, and pass if it then passes every time",
     )
     parser.add_argument("--shard", type=shard_of, metavar="I/N", help="run only the Ith of N equal parts of all that")
+    parser.add_argument(
+        "--full-size",
+        action="store_true",
+        help="on a display with all of a phone's pixels, and with a Fetch that is debuggable and not compiled, as "
+        "GitHub does once a week: twice as slow",
+    )
     parser.add_argument(
         "--ublock-upgrade",
         action="store_true",

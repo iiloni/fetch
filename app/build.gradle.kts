@@ -1,3 +1,5 @@
+import com.android.build.api.artifact.SingleArtifact
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -278,4 +280,36 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.uiautomator)
+}
+
+/**
+ * Takes the mark of a debug build off the manifest. Android ignores what it compiled of an app that has it, so with it the
+ * end-to-end tests take a third longer (scripts/e2e.py). All else stays the debug build, from the same caches:
+ * `isDebuggable = false` would build another Fetch, and optimize its code.
+ */
+abstract class NotDebuggable : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val manifest: RegularFileProperty
+
+    @get:OutputFile
+    abstract val changed: RegularFileProperty
+
+    @TaskAction
+    fun change() {
+        val mark = "android:debuggable=\"true\""
+        val text = manifest.get().asFile.readText()
+        check(mark in text) { "The debug build's manifest does not say that it is debuggable" }
+        changed.get().asFile.writeText(text.replace(mark, "android:debuggable=\"false\""))
+    }
+}
+
+if (providers.gradleProperty("fetch.notDebuggable").isPresent) {
+    androidComponents.onVariants(androidComponents.selector().withName("devDebug")) { variant ->
+        val task = tasks.register<NotDebuggable>("notDebuggableDevDebug")
+        variant.artifacts
+            .use(task)
+            .wiredWithFiles(NotDebuggable::manifest, NotDebuggable::changed)
+            .toTransform(SingleArtifact.MERGED_MANIFEST)
+    }
 }
