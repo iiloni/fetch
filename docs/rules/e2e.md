@@ -12,6 +12,17 @@ paths:
 `./scripts/dev.sh e2e <filter>` (`scripts/e2e.py`) runs each in a new process of a cleared Fetch Dev, on an offline, headless emulator that the run
 creates, starts and removes, whatever way it ends. It needs KVM and the `android-36` `google_apis` `x86_64` system image.
 
+**The usual setup is a quick one** (FET-202), twice as fast as a phone's display and a plain debug build on the same machine:
+
+- **Half size:** 540 × 1200 pixels at 210 dpi, so as many dp as a phone of 1080 × 2400 at 420. Tests give sizes in that phone's pixels:
+  `resizeDisplay` converts its own, and `fetch.px(…)` any other that is compared with the screen's.
+- **Compiled:** Android compiles Fetch once it is installed, which it only does for an app that is not debuggable. So the manifest of this build lacks
+  that mark (`-Pfetch.notDebuggable`), and `run-as` and a debugger do not work. All else is the debug build, `BuildConfig.DEBUG` included.
+
+**`--full-size` has neither**: all of the pixels, and the debug build as it is. The full set runs like that once a week, for what only shows there: a line
+one pixel wide, or a bug that needs slow drawing. Take it to look into a failure of that run, to write a test about either, and for `run-as` or a
+debugger: `./scripts/dev.sh e2e --full-size <filter>` here, or `-f full_size=true` beside the `filter` on GitHub.
+
 - **Where.** Targeted runs go to GitHub, of the branch as pushed:
   `gh workflow run e2e.yml --ref <branch> -f filter=LinkPreviewTest,SignInWindowTest`. Name everything in one run, as a second one on
   the same branch cancels the first. The emulator here is for writing or debugging a test, and for recordings
@@ -19,7 +30,7 @@ creates, starts and removes, whatever way it ends. It needs KVM and the `android
 - **Which to run.** Run the tests for what changed before a PR that touches the engine adapter, a page's surface or cover,
   tabs and sessions, downloads, folding or `MainActivity`, or that moves GeckoView. `check` compiles these tests but does not run
   them. Do not run the full set locally as a routine finishing check: it runs on GitHub (`run e2e`, see `docs/ci.md`).
-- **On `main`** the full set runs twice a day and before a release, and repeats what failed 10 times (`docs/ci.md`, "The full run on `main`").
+- **On `main`** the full set runs twice a day and before a release, once a week at full size, and repeats what failed 10 times (`docs/ci.md`, "The full run on `main`").
   `python3 scripts/e2e-main.py latest` prints the last result.
 - **Options.** `filter` picks tests by part of their `Class#name`, or by any of several such names separated by commas. A name that matches no
   test fails the run before it builds. `--repeat <n>` runs them n times. `--shard 2/4` runs the second of four parts
@@ -37,8 +48,8 @@ it, and an offline one that names it fails at once. Run it for every update of t
 
 `gh workflow run e2e.yml --ref <branch> -f ublock_upgrade=true`
 
-- **It takes about 10 minutes**, and `-f repeat=3` about 15. It upgrades from the release `main` had before to the branch's, both read from
-  the history of `UBlockOrigin.kt`, so there is nothing to edit. More rounds than eight may not fit in the job's 45 minutes. It and
+- **It takes about 6 minutes**, and `-f repeat=3` about 10. It upgrades from the release `main` had before to the branch's, both read from
+  the history of `UBlockOrigin.kt`, so there is nothing to edit. More rounds than twelve may not fit in the job's 45 minutes. It and
   a run with a `filter` on the same branch cancel each other, so start one after the other.
 - **Its steps**, each a new start of Fetch that looks at a page in a regular and a private tab: a file with another hash is refused and ads
   show; the previous release blocks; it still does while the upgrade waits; the upgrade blocks after a restart, and after another; a

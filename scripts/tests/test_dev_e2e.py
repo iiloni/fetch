@@ -29,6 +29,8 @@ FAKE_EMULATOR = r"""#!/usr/bin/env python3
 import os, shutil, signal, sys, time
 from pathlib import Path
 Path(os.environ["FAKE_LOG"]).joinpath("emulator.log").open("a").write(" ".join(sys.argv[1:]) + "\n")
+name = sys.argv[sys.argv.index("-avd") + 1]
+shutil.copy(Path(os.environ["ANDROID_AVD_HOME"], f"{name}.avd", "config.ini"), os.environ["FAKE_LOG"])
 if os.environ.get("FAKE_EMULATOR_DIES"):
     sys.exit("PANIC: Broken AVD system path")
 proc = Path(os.environ["FETCH_PROC"])
@@ -73,6 +75,7 @@ case "$*" in
     "shell getprop sys.boot_completed") echo 1 ;;
     # What was installed, by what the build wrote.
     "install "*) cat "${!#}" >>"$FAKE_LOG/installed.log" ;;
+    "shell cmd package compile "*) echo "${FAKE_COMPILED:-Success}" ;;
     "shell pm path "*) echo "package:/data/app/${FAKE_REPLACED:+$RANDOM$RANDOM}/base.apk" ;;
     "shell cmd connectivity airplane-mode "*) mode=${!#}; echo "${mode##* }" >"$FAKE_LOG/airplane-mode" ;;
     "shell dumpsys connectivity")
@@ -831,6 +834,42 @@ class EndToEndTest(unittest.TestCase):
         self.assert_only_the_emulator_was_touched()
         self.assert_nothing_is_left()
 
+    def display(self) -> list[str]:
+        return [line.rpartition("=")[2] for line in self.log("config.ini") if line.startswith("hw.lcd.")]
+
+    def test_tests_run_at_half_size_with_a_compiled_fetch(self):
+        result = self.e2e()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.display(), ["210", "1200", "540"])
+        self.assertIn("-Pfetch.notDebuggable", self.log("gradle.log")[-1])
+        done = [line.partition(" shell ")[2] for line in self.log("adb.log")]
+        compiled = [line for line in done if "package compile" in line]
+        self.assertEqual(compiled, [f"cmd package compile -m speed -f org.iloni.fetch.dev{part}" for part in ("", ".test")])
+        self.assertLess(done.index(compiled[-1]), next(i for i, line in enumerate(done) if "am instrument" in line))
+        self.assertNotIn("did not compile", result.stdout)
+
+    def test_a_fetch_that_is_not_compiled_is_tested_all_the_same(self):
+        result = self.e2e(FAKE_COMPILED="Failure: package not found")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Android did not compile org.iloni.fetch.dev: Failure: package not found", result.stdout)
+
+    def test_at_full_size_the_debug_build_runs_as_it_is(self):
+        result = self.e2e("--full-size", "two")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.display(), ["420", "2400", "1080"])
+        self.assertNotIn("notDebuggable", self.log("gradle.log")[-1])
+        self.assertFalse(any("package compile" in line for line in self.log("adb.log")))
+
+    def test_a_kept_emulator_of_another_size_is_replaced(self):
+        for options, emulators in ((["--keep"], 1), (["--keep", "--full-size"], 2), (["--keep", "--full-size"], 2), ([], 3)):
+            result = self.e2e(*options)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(len(self.log("emulator.log")), emulators, options)
+        self.assertIn("kept by an earlier run, which has a display of another size", result.stdout)
+        self.assertEqual(self.display(), ["210", "1200", "540"])
+        self.assert_only_the_emulator_was_touched()
+        self.assert_nothing_is_left()
+
     def test_an_emulator_that_has_grown_too_large_is_replaced(self):
         self.assertEqual(self.e2e("--keep", "--repeat", "2").returncode, 0)
         self.assertEqual(len(self.log("emulator.log")), 1)
@@ -873,7 +912,7 @@ class EndToEndTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("is not a shard such as 2/4", result.stderr)
         self.assertIn("--keep", self.e2e("--help").stdout)
-        self.assertIn("e2e [--keep] [--repeat <n>] [--repeat-failed <n>] [--shard <i>/<n>] [filter]", subprocess.run(
+        self.assertIn("e2e [--full-size] [--keep] [--repeat <n>] [--repeat-failed <n>] [--shard <i>/<n>] [filter]", subprocess.run(
             [str(self.repo / "scripts/dev.sh"), "help"], env=self.env, capture_output=True, text=True).stdout)
         self.assertEqual(self.log("adb.log"), [])
 
