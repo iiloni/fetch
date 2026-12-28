@@ -40,6 +40,14 @@ debugger: `./scripts/dev.sh e2e --full-size <filter>` here, or `-f full_size=tru
   checkout meanwhile.
 - **A failure** leaves its screenshot, accessibility tree, browser state and logcat in `app/build/reports/e2e`. Those of a repeat are in a folder
   that ends in `.again.<n>`.
+- **A lost emulator** does not end the run. Android can restart by itself, which was seen once in 130 emulators (FET-215) and whose cause is not known. The
+  run then starts a new emulator and goes on, beginning with the test that was interrupted. It says `LOST the emulator during …` there and `Lost 1 emulator in this run`
+  at the end, also if every test passes, with the kernel's last lines. Look at those first: they should name the cause.
+  - **All that is left of it** is in `app/build/reports/e2e/lost-emulator.<n>`, on GitHub in the artifact `e2e-reports-<n>`, also of a run that passed: the kernel's last
+    messages (`console-ramoops-0.txt`, and after a panic `dmesg-ramoops-0.txt`), Android's log from before (`logcat-before.txt`) and what the test had said (`instrumentation.txt`).
+  - **A second loss during the same test fails that test.** Then something in it probably brings the phone down, so look into it as a bug.
+  - **The fourth loss ends the run** with an error, and so does the second of an emulator that froze, as each takes 10 minutes to be noticed. An emulator ended for its memory (below) ends it at once, and so does a loss in uBlock Origin's upgrade, whose steps need
+    the emulator that they began on.
 - **Where the time goes:** `steps.jsonl` there, and in the artifacts `e2e-steps-<n>` on GitHub, has a line for each test, also for those that passed. Each
   step of `FetchDriver` is `[when it began, how long it took, what it was]`, in ms. A step within another is listed before it, and a test that crashed
   or hung has those until then. This prints the 20 longest:
