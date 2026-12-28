@@ -123,7 +123,7 @@ internal fun barGestureActions(
             buildMap {
                 for (button in buttons.all) {
                     val hold = gestures.buttonHold(button)
-                    if (hold != ButtonHold.Off) put(button, buttonHold(hold, tabs, actions, controller, hooks))
+                    if (hold != ButtonHold.Off) put(button, buttonHold(button, hold, tabs, actions, controller, hooks))
                 }
             },
     )
@@ -197,9 +197,10 @@ private fun switchMode(
     )
 }
 
-/** What holding a button does now, or null while it has nothing to act on. */
+/** What holding [button] does now, or null while it has nothing to act on. */
 @Composable
 private fun buttonHold(
+    button: BarAction,
     hold: ButtonHold,
     tabs: BrowserTabsState,
     actions: Map<BarAction, BrowserAction>,
@@ -252,7 +253,9 @@ private fun buttonHold(
         }
 
         ButtonHold.NewTab -> {
-            GestureAction(label, { hooks.onNewTab(false) })
+            // Home stays in the mode showing, as a tap on it does. Beside New private tab it is the other kind.
+            val isPrivate = button == BarAction.Home && tabs.isPrivate
+            GestureAction(newTabLabel(isPrivate), { hooks.onNewTab(isPrivate) })
         }
 
         ButtonHold.NewPrivateTab -> {

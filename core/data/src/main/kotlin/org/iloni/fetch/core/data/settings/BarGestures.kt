@@ -86,6 +86,8 @@ enum class ButtonHold(
     SearchBookmarks("search_bookmarks"),
     History("history"),
     SearchHistory("search_history"),
+
+    /** In the mode showing for Home, and a regular one for New private tab, whose tap is the other kind. */
     NewTab("new_tab"),
     NewPrivateTab("new_private_tab"),
 
@@ -107,14 +109,14 @@ enum class ButtonHold(
 
 /**
  * What holding this button can do, the default first and Off last. Empty for one with nothing to choose
- * here: the tab count and the menu, and Pin page, Add to Home screen, Reopen closed tab, Find in page, Split view,
- * Floating window and Home, which have nothing more to do.
+ * here: the tab count and the menu, and Pin page, Add to Home screen, Reopen closed tab, Find in page, Split view
+ * and Floating window, which have nothing more to do.
  */
 val BarAction.holds: List<ButtonHold>
     get() =
         when (this) {
             BarAction.Tabs, BarAction.Menu, BarAction.PinPage, BarAction.HomeScreen, BarAction.ReopenTab,
-            BarAction.FindInPage, BarAction.SplitView, BarAction.FloatingWindow, BarAction.Home,
+            BarAction.FindInPage, BarAction.SplitView, BarAction.FloatingWindow,
             -> {
                 emptyList()
             }
@@ -133,6 +135,10 @@ val BarAction.holds: List<ButtonHold>
 
             BarAction.Bookmark -> {
                 listOf(ButtonHold.Bookmarks, ButtonHold.SearchBookmarks, ButtonHold.Off)
+            }
+
+            BarAction.Home -> {
+                listOf(ButtonHold.NewTab, ButtonHold.Off)
             }
 
             BarAction.NewTab -> {

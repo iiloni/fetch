@@ -422,6 +422,7 @@ class DataStoreSettingsRepositoryTest {
                 BarAction.Reload to ButtonHold.HardReload,
                 BarAction.Share to ButtonHold.CopyAddress,
                 BarAction.Bookmark to ButtonHold.Bookmarks,
+                BarAction.Home to ButtonHold.NewTab,
                 BarAction.NewTab to ButtonHold.NewPrivateTab,
                 BarAction.NewPrivateTab to ButtonHold.SwitchMode,
                 BarAction.Bookmarks to ButtonHold.BookmarkPage,

@@ -134,6 +134,7 @@ Each button does one more thing when held, the first of these unless the user ch
 | Reload | `Hard reload`, past the cache |
 | Share | `Copy address` |
 | Bookmark | `Bookmarks`, `Search bookmarks` |
+| Home | `New tab` in the mode showing, with the address field and the keyboard ready |
 | New tab | `New private tab`, `Show all tabs` |
 | New private tab | `Switch private mode`, `New tab` |
 | Bookmarks | `Bookmark this page`, `Search bookmarks` |
@@ -143,7 +144,7 @@ Each button does one more thing when held, the first of these unless the user ch
 | Dark page | `Site settings`, `Dark web pages`, the setting for all sites |
 | Site settings | `All sites`, the page of Settings |
 | Settings | `Customize toolbar` |
-| Pin page, Add to Home screen, Find in page, Home | Nothing more: holding it shows its name |
+| Pin page, Add to Home screen, Find in page | Nothing more: holding it shows its name |
 
 The tab count and the menu button have the choices they have under *Gestures*, the same settings in both places.
 

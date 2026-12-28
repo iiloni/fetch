@@ -39,7 +39,7 @@ the user's buttons).
 - The user's buttons are `pinned`, a `BarButtons` for each `BarForm`: as many as `buttonsThatFit` and, below the address, `lowerButtonsThatFit`.
 - `NavigationPill` leaves out the buttons that `BarAnchor.buttons` has.
 - Holding one of the user's own buttons does its `ButtonHold`, one of the button's `holds` with the default first (`BarGestures.buttonHold`).
-  `holdButtons` has that as a `GestureAction` for each button on the bar: null with nothing to act on, and absent when Off.
+  `holdButtons` has that as a `GestureAction` for each button on the bar: null with nothing to act on, and absent when Off. `ButtonHold.NewTab` is in the mode showing for Home, and regular for New private tab.
   `Modifier.holdToName` (`ui/HoldTooltip.kt`) does it, says what it did (`GestureAction.done`) or only names the button.
 
 ## The tab strip

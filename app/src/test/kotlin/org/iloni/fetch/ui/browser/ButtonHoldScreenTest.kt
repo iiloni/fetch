@@ -334,6 +334,73 @@ class ButtonHoldScreenTest {
     }
 
     @Test
+    fun holdingHomeOpensANewTabInTheModeShowing() {
+        show(BarAction.Home)
+        for (isPrivate in listOf(false, true)) {
+            load(isPrivate)
+            assertEquals(if (isPrivate) "New private tab" else "New tab", holdLabel(BarAction.Home))
+            hold(BarAction.Home)
+            node(ADDRESS_FIELD_TAG).assertIsFocused()
+            assertOneHaptic()
+            compose.runOnIdle {
+                assertEquals(isPrivate, tabs.isPrivate)
+                // The page keeps its own tab.
+                assertEquals(2, (if (isPrivate) tabs.privateTabs else tabs.normalTabs).size)
+            }
+            back()
+        }
+    }
+
+    @Test
+    fun aTapOnHomeStaysInItsTab() {
+        show(BarAction.Home)
+        load()
+        button(BarAction.Home).performClick()
+        compose.waitForIdle()
+        node(ADDRESS_FIELD_TAG).assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(1, tabs.normalTabs.size)
+            assertTrue(tabs.activeTab!!.isBlank)
+        }
+    }
+
+    @Test
+    fun onANewTabPageHoldingTheDimmedHomeOpensTheAddressField() {
+        show(BarAction.Home)
+        val byTouch = { hold(BarAction.Home) }
+        val byTalkBack = {
+            button(BarAction.Home).performSemanticsAction(SemanticsActions.OnLongClick)
+            compose.waitForIdle()
+        }
+        for (holdIt in listOf(byTouch, byTalkBack)) {
+            val config = button(BarAction.Home).fetchSemanticsNode().config
+            assertNull(config.getOrNull(SemanticsActions.OnClick))
+            node(ADDRESS_FIELD_TAG).assertDoesNotExist()
+            holdIt()
+            node(ADDRESS_FIELD_TAG).assertIsFocused()
+            // The page that is open already, rather than another.
+            compose.runOnIdle { assertEquals(1, tabs.normalTabs.size) }
+            back()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp")
+    fun holdingHomeOpensANewTabOnEveryBar() {
+        window = TABLET
+        show(BarAction.Home)
+        for (style in ExpandedBarStyle.entries) {
+            compose.runOnIdle { use(BarAction.Home, style = style) }
+            load()
+            val before = tabs.normalTabs.size
+            hold(BarAction.Home)
+            node(ADDRESS_FIELD_TAG).assertIsFocused()
+            compose.runOnIdle { assertEquals(before + 1, tabs.normalTabs.size) }
+            back()
+        }
+    }
+
+    @Test
     fun theTabCountsHoldCanBeOff() {
         show(gestures = BarGestures(holdTabCount = TabCountHold.Off))
         load()
