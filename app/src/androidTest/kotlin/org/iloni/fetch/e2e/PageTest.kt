@@ -1,6 +1,7 @@
 package org.iloni.fetch.e2e
 
 import android.graphics.Color
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.BySelector
@@ -112,6 +113,32 @@ class PageTest {
         fetch.await("the page has scrolled itself") { fetch.scrollY >= 899 }
         fetch.staysTrue("the bar is as it was", durationMs = 1_500) { fetch.shows(menu) }
         return menu
+    }
+
+    /** The engine would have it as far down as the bar takes of the page, with white above it, until somebody touches it. */
+    @Test
+    fun aPageThatGoesToItsFootByItselfIsDrawnFromItsTop() {
+        fetch.open(
+            site.page(
+                "/foot",
+                "Foot",
+                "<div>Top</div><script>onload = () => setTimeout(() => scrollTo(0, 1e6), 500)</script>",
+                // Not the page's own background, which the engine also draws where the page is not.
+                style = "div { height: 3000px; background: #1E8C50 }",
+            ),
+        )
+        fetch.await("the page has scrolled itself") { fetch.scrollY > 0 }
+        var since = SystemClock.uptimeMillis()
+        fetch.await("it is drawn from its top, and stays so", 10_000) {
+            val screen = fetch.screenshot()
+            // Right under the status bar.
+            if (screen.getPixel(screen.width / 2, fetch.px(200)) !=
+                0xFF1E8C50.toInt()
+            ) {
+                since = SystemClock.uptimeMillis()
+            }
+            SystemClock.uptimeMillis() - since > 1_000
+        }
     }
 
     @Test

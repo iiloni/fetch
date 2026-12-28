@@ -66,6 +66,8 @@ import org.mozilla.geckoview.GeckoSession.NavigationDelegate.LoadRequest
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.MediaSession
+import org.mozilla.geckoview.PanZoomController
+import org.mozilla.geckoview.ScreenLength
 import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
 import kotlin.math.roundToInt
@@ -232,6 +234,17 @@ internal class GeckoEngineSession(
     /** Whether what moves the page is the user, for [scroll]. */
     private val placement = PagePlacement()
 
+    private val selfScroll =
+        SelfScrollRepair(scope, SystemClock::uptimeMillis) {
+            if (!closed) {
+                session.panZoomController.scrollBy(
+                    ScreenLength.zero(),
+                    ScreenLength.zero(),
+                    PanZoomController.SCROLL_BEHAVIOR_AUTO,
+                )
+            }
+        }
+
     private val keyboard = KeyboardRequests(session.textInput.delegate)
 
     /** The page's active media session, which the media commands control. */
@@ -245,6 +258,7 @@ internal class GeckoEngineSession(
         session.progressDelegate = Progress()
         session.contentDelegate = Content()
         session.scrollDelegate = Scroll()
+        session.compositorScrollDelegate = WhoScrolls()
         session.mediaSessionDelegate = Media()
         session.mediaDelegate = Recording()
         // Private sessions record no history at all, so they get no history delegate.
@@ -283,6 +297,7 @@ internal class GeckoEngineSession(
         view = target
         target.setDynamicToolbarMaxHeight(toolbarMaxHeight)
         target.setVerticalClipping(verticalClipping(visibleToolbarHeight, toolbarMaxHeight))
+        selfScroll.onShown()
     }
 
     /** Releases the session from [target]; a no-op if another view has taken it since. */
@@ -294,6 +309,7 @@ internal class GeckoEngineSession(
         selections.toolbar = null
         target.releaseSession()
         view = null
+        selfScroll.onHidden()
         onSurfaceReplaced()
     }
 
@@ -320,7 +336,10 @@ internal class GeckoEngineSession(
     override fun holdKeyboard() = keyboard.hold()
 
     /** A finger went [down] on the page, or left it. */
-    fun onTouch(down: Boolean) = selections.onTouch(down)
+    fun onTouch(down: Boolean) {
+        selections.onTouch(down)
+        selfScroll.onTouch(down)
+    }
 
     fun onTap() {
         mutableEvents.tryEmit(EngineEvent.PageTapped)
@@ -1038,6 +1057,7 @@ internal class GeckoEngineSession(
             mutableState.update { pageLoad.started(it, url, desktopMode) }
             selections.forget()
             placement.onNewPage()
+            selfScroll.onNewPage()
             mutableScroll.update { it.placedAt(0) }
         }
 
@@ -1275,6 +1295,16 @@ internal class GeckoEngineSession(
         ) {
             mutableScroll.update { placement.moved(it, scrollY) }
             selections.onScrolled()
+            selfScroll.onMoved(scrollY)
+        }
+    }
+
+    private inner class WhoScrolls : GeckoSession.CompositorScrollDelegate {
+        override fun onScrollChanged(
+            session: GeckoSession,
+            update: GeckoSession.ScrollPositionUpdate,
+        ) {
+            if (update.source == GeckoSession.ScrollPositionUpdate.SOURCE_USER_INTERACTION) selfScroll.onUserMoved()
         }
     }
 
