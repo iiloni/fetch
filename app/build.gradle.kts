@@ -196,6 +196,8 @@ android {
         val isOnGitHub = providers.environmentVariable("GITHUB_ACTIONS").orNull == "true"
         unitTests.all { it.maxParallelForks = if (isOnGitHub) 2 else 1 }
         unitTests.all {
+            it.outputs.upToDateWhen { false }
+            it.outputs.cacheIf { false }
             it.testLogging {
                 events("passed", "failed", "skipped")
                 displayGranularity = 0
