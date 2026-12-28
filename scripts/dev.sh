@@ -253,7 +253,7 @@ android_build() {
 }
 
 # What the device has confirmed so far on its connections with adb's server, in bytes. 0 if that can't
-# be told: over USB, on an emulator adb found by itself, without ss, or on macOS.
+# be told: over USB, on an emulator or a device that adb found by itself, without ss, or on macOS.
 android_arrived() {
     if [[ ${ANDROID_SERIAL:-} != *:* ]] || ! command -v ss >/dev/null; then
         echo 0
@@ -263,16 +263,17 @@ android_arrived() {
         awk 'match($0, /bytes_acked:[0-9]+/) { sum += substr($0, RSTART + 12, RLENGTH - 12) } END { printf "%.0f\n", sum }' || true
 }
 
-# android_show_sent <shell to stop with> <bytes confirmed before> <size of the APK> <file with adb's messages>
+# android_show_sent <shell to stop with> <bytes confirmed before> <size of the APK> [file with adb's messages]
 # Says how much of the APK has arrived, until it is ended. adb's own position in the file won't do: adb
 # takes in several MB, or most of the APK, before they leave.
 android_show_sent() {
     local shell=$1 begun=$2 size=$3 said=$4 same total percent shown=0 step=${INSTALL_STEP:-5}
+    [[ $step =~ ^[1-9][0-9]*$ ]] || step=5
     # A terminal shows one line that changes; anything else gets one for every INSTALL_STEP percent.
     [[ ! -t 1 ]] || step=1
     while sleep 0.5 >/dev/null 3>&- && kill -0 "$shell"; do
         # Fast deploy says this before it sends the rest.
-        same=$(sed -n 's/^\([0-9]*\) bytes are equal out of .*/\1/p' "$said")
+        same=$(sed -n 's/^\([0-9]*\) bytes are equal out of .*/\1/p' "${said:-/dev/null}")
         total=$((size - ${same:-0}))
         # Too little to be worth it: it would read "of 0 MB".
         ((total >= 500000)) || continue
@@ -285,27 +286,49 @@ android_show_sent() {
     done
 }
 
+# Passes lines on, each in place of the progress that a terminal shows on descriptor 3.
+android_over_progress() {
+    local line
+    while IFS= read -r line || [[ -n $line ]]; do
+        printf '\r\e[K' >&3
+        printf '%s\n' "$line"
+    done
+}
+
 # `adb install … <apk>`, saying on descriptor 3 how much of the APK has reached the device, where that
-# can be told.
+# can be told. adb itself gets none of the descriptors opened here: a server that it starts would keep
+# them, and whoever reads this script's output would wait for that server to end.
 android_adb_install() {
     # Read here: in what follows an & it would be the watcher's own.
-    local shell=$BASHPID begun said said_fd watcher status=0
+    local shell=$BASHPID begun size said said_fd='' watcher status=0
     begun=$(android_arrived)
-    if ((begun == 0)) || ! said=$(mktemp); then
-        adb install "$@"
+    if ((begun == 0)); then
+        adb install "$@" 3>&-
         return
     fi
-    # Without a name from here on, so nothing is left behind however this ends.
-    exec {said_fd}<>"$said"
-    rm -f "$said"
-    android_show_sent "$shell" "$begun" "$(stat -Lc %s "${!#}")" "/dev/fd/$said_fd" >&3 2>/dev/null &
+    size=$(stat -Lc %s "${!#}") || size=0
+    if [[ $2 == --*fastdeploy ]] && said=$(mktemp); then
+        # Without a name from here on, so nothing is left behind however this ends.
+        exec {said_fd}<>"$said"
+        rm -f "$said"
+    fi
+    android_show_sent "$shell" "$begun" "$size" "${said_fd:+/dev/fd/$said_fd}" >&3 2>/dev/null &
     watcher=$!
-    adb install "$@" 2>&"$said_fd" || status=$?
+    if [[ -n $said_fd ]]; then
+        adb install "$@" 2>&"$said_fd" 3>&- {said_fd}>&- || status=$?
+    elif [[ -t 3 ]]; then
+        # Both of adb's outputs on their own way, and its exit status through pipefail.
+        { adb install "$@" 2>&1 >&4 3>&- 4>&- | android_over_progress >&2 4>&-; } 4>&1 | android_over_progress || status=$?
+    else
+        adb install "$@" 3>&- || status=$?
+    fi
     kill "$watcher" 2>/dev/null || true
     wait "$watcher" 2>/dev/null || true
     [[ ! -t 3 ]] || printf '\r\e[K' >&3
-    cat "/dev/fd/$said_fd" >&2
-    exec {said_fd}>&-
+    if [[ -n $said_fd ]]; then
+        cat "/dev/fd/$said_fd" >&2
+        exec {said_fd}>&-
+    fi
     return "$status"
 }
 
@@ -832,9 +855,9 @@ Usage: ./scripts/dev.sh <command>
                        APKs are signed with the debug key
   android [--static | --watch] [--target <serial>] [gradle args]
                        Build Fetch Dev for the connected device's ABI only, install it (sending
-                       only what changed, if adb can) and open it, once. For a device on the network
-                       it says how much of the app has arrived, for every 5% or INSTALL_STEP percent
-                       (Linux, with ss). Builds devDebug by default;
+                       only what changed, if adb can) and open it, once. For a device connected as
+                       <address>:<port> it says how much of the app has arrived, for every 5% or
+                       INSTALL_STEP percent (Linux, with ss). Builds devDebug by default;
                        --static builds an R8-optimized devRelease, signed with the debug key so
                        it replaces devDebug and keeps its data. --watch keeps running as a
                        live-reload loop: devDebug is rebuilt, reinstalled and reopened on every

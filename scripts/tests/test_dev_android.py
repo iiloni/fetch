@@ -86,18 +86,23 @@ case "$1 ${2:-}" in
         ;;
     "shell getprop") printf 'arm64-v8a\r\n' ;;
     "install -r")
-        if [[ -n ${FAKE_INSTALL_REFUSED:-} ]]; then
-            echo "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]" >&2
-            exit 1
-        fi
         if [[ -n ${FAKE_SENDING:-} ]]; then
             echo "$$" >"$FAKE_SENDING.pid"
+            # What a server started here would keep open, besides what it closes itself.
+            for descriptor in /proc/$$/fd/*; do
+                [[ ${descriptor##*/} -lt 3 ]] || readlink "$descriptor"
+            done | grep -E '^pipe:|^/dev/pts|deleted' >>"$FAKE_SENDING.kept"
+            [[ -z ${FAKE_WARNING:-} ]] || echo "$FAKE_WARNING" >&2
             [[ ${3:-} != --*fastdeploy || -z ${FAKE_EQUAL:-} ]] || echo "$FAKE_EQUAL bytes are equal out of 9" >&2
             # What the device has confirmed, in steps slow enough for each to be seen.
             for bytes in $FAKE_SENT; do
                 echo "$bytes" >"$FAKE_SENDING"
                 sleep 1.2
             done
+        fi
+        if [[ -n ${FAKE_INSTALL_REFUSED:-} ]]; then
+            echo "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]" >&2
+            exit 1
         fi
         if [[ ${3:-} == --*fastdeploy && -n ${FAKE_FASTDEPLOY_FAILS:-} ]]; then
             echo "Fast deploy is not supported" >&2
@@ -669,12 +674,12 @@ class AndroidProgressTest(unittest.TestCase):
                 self.assertIn("Success", result.stdout.splitlines())
                 self.assertEqual(len([line for line in self.h.log("adb.log") if " install " in line]), 1)
 
-    def test_one_changing_line_in_a_terminal(self):
+    def run_in_terminal(self, **env: str) -> str:
         master, slave = pty.openpty()
         self.addCleanup(os.close, master)
         process = subprocess.Popen(
             [str(self.h.repo / "scripts/dev.sh"), "android"],
-            env={**self.h.env, **self.env},
+            env={**self.h.env, **self.env, **env},
             stdin=subprocess.DEVNULL,
             stdout=slave,
             stderr=slave,
@@ -689,9 +694,48 @@ class AndroidProgressTest(unittest.TestCase):
             if not data:
                 break
             output += data
-        self.assertEqual(process.wait(timeout=10), 0, output)
+        self.last_status = process.wait(timeout=10)
+        return output.decode()
+
+    def test_one_changing_line_in_a_terminal(self):
         shown = "\r\x1b[KSending the app: 46% of 10 MB\r\x1b[KSending the app: 90% of 10 MB\r\x1b[K"
-        self.assertIn(shown + "Success\r\n", output.decode())
+        # With fast deploy and without.
+        for version in ("37.0.3", "later"):
+            with self.subTest(version=version):
+                self.sending.unlink(missing_ok=True)
+                output = self.run_in_terminal(FAKE_ADB_HELP=ADB_HELP[version])
+                self.assertEqual(self.last_status, 0, output)
+                self.assertIn(shown + "Success\r\n", output)
+                self.assert_adb_kept_nothing()
+
+    def test_a_full_install_in_a_terminal_keeps_its_status_and_messages(self):
+        output = self.run_in_terminal(
+            FAKE_ADB_HELP=ADB_HELP["later"], FAKE_INSTALL_REFUSED="1", FAKE_WARNING="Careful", FAKE_SENT="4600000 4600000"
+        )
+        self.assertEqual(self.last_status, 1, output)
+        # The warning as it comes, not at the end.
+        self.assertLess(output.index("Careful\r\n"), output.index("Sending the app: 46%"))
+        self.assertIn("\r\x1b[KFailure [INSTALL_FAILED_UPDATE_INCOMPATIBLE", output)
+
+    def assert_adb_kept_nothing(self):
+        self.assertEqual((self.h.tmp / "sent.kept").read_text(), "")
+
+    def test_adb_gets_no_descriptor_that_its_server_would_keep(self):
+        for name, env in {
+            "fast deploy": {},
+            "full": {"FAKE_ADB_HELP": ADB_HELP["later"]},
+            "USB": {"FAKE_ADB_DEVICES": "R52X1", "FAKE_ADB_HELP": ADB_HELP["later"]},
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(self.run_android(FAKE_SENT="0", **env).returncode, 0)
+                self.assert_adb_kept_nothing()
+
+    def test_a_step_that_is_no_number_is_the_usual_one(self):
+        for step in ("0", "08", "often"):
+            with self.subTest(step=step):
+                self.sending.unlink(missing_ok=True)
+                result = self.run_android(INSTALL_STEP=step, FAKE_SENT="0 4600000")
+                self.assertEqual(self.progress(result.stdout), ["Sending the app: 45% of 10 MB"])
 
     def test_cancelling_ends_adb_and_the_progress(self):
         for number in (signal.SIGINT, signal.SIGTERM):
