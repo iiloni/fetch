@@ -149,8 +149,10 @@ jobs:
         run: >-
           ./scripts/dev.sh e2e ${UPGRADE:+--ublock-upgrade} ${FULL_SIZE:+--full-size} ${REPEAT_FAILED:+--repeat-failed "$REPEAT_FAILED"} --shard "$SHARD" --repeat "$REPEAT" -- ${FILTER:+"$FILTER"}
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        # Also when the job's time was up, which counts as cancelled, and for a flaky test, whose shard passes.
-        if: ${{ failure() || cancelled() || (needs.plan.outputs.mode == 'full' && hashFiles('app/build/reports/e2e/*/logcat.txt') != '') }}
+        # Also when the job's time was up, which counts as cancelled, and for a flaky test or a lost emulator, whose shard passes.
+        if: >-
+          ${{ failure() || cancelled() || hashFiles('app/build/reports/e2e/lost-emulator.*/**') != '' ||
+          (needs.plan.outputs.mode == 'full' && hashFiles('app/build/reports/e2e/*/logcat.txt') != '') }}
         with:
           name: e2e-reports-${{ matrix.shard }}
           path: app/build/reports/e2e/

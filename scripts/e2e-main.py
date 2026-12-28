@@ -159,6 +159,9 @@ FLAKE = "flake"
 FAILED = "failed"
 UNCLEAR = "unclear"
 
+# What scripts/e2e.py says of each emulator that it lost.
+LOSS = ("when", "test", "what", "cause")
+
 
 def judge(outcomes: list[dict], shards_result: str) -> dict:
     """The verdict of the shards' [outcomes], with [shards_result] being what GitHub says of their jobs."""
@@ -170,12 +173,16 @@ def judge(outcomes: list[dict], shards_result: str) -> dict:
         there = {outcome["shard"][0] for outcome in outcomes}
         problems += [f"Shard {number} left no result." for number in range(1, counts.pop() + 1) if number not in there]
     tests: dict[str, dict] = {}
+    lost = []
     for outcome in sorted(outcomes, key=lambda outcome: outcome["shard"]):
         name = f"Shard {outcome['shard'][0]}"
-        if not outcome["planned"]:
+        if not outcome["planned"] and outcome.get("lost"):
+            problems.append(f"{name} broke off before its first test.")
+        elif not outcome["planned"]:
             problems.append(f"{name} had no test to run.")
         elif outcome["ran"] != outcome["planned"] or not outcome["finished"]:
             problems.append(f"{name} broke off after {outcome['ran']} of its {outcome['planned']} tests.")
+        lost += [{"shard": outcome["shard"][0], **{key: loss[key] for key in LOSS}} for loss in outcome.get("lost", [])]
         for failed in outcome["failed"]:
             errors = [error for error in failed["repeats"] if error is not None]
             known = tests.setdefault(
@@ -198,7 +205,10 @@ def judge(outcomes: list[dict], shards_result: str) -> dict:
         problems.append(f"The shards' jobs ended as '{shards_result or 'unknown'}', though their tests passed.")
     else:
         result = FLAKE if tests else PASSED
-    return {"result": result, "tests": sorted(tests.values(), key=lambda test: test["test"]), "problems": problems}
+    # Whatever the result: the tests went on without them, and nobody else would hear of it.
+    return {
+        "result": result, "tests": sorted(tests.values(), key=lambda test: test["test"]), "problems": problems, "lostEmulators": lost,
+    }
 
 
 def merges_between(commits, earlier: str, commit: str) -> list[dict] | None:
@@ -247,12 +257,22 @@ def told(test: dict) -> str:
     return f"flaky: passed all {test['repeats']} repeats"
 
 
+def lost_emulators(verdict: dict) -> str:
+    """How many there were, or nothing. Older verdicts do not know."""
+    many = len(verdict.get("lostEmulators", []))
+    return f"lost {many} emulator{'s' if many > 1 else ''}" if many else ""
+
+
 def as_text(verdict: dict) -> str:
     """The verdict for people, as Markdown."""
     is_full_size = verdict.get("isFullSize", False)
-    lines = [f"### End-to-end tests on main{' at full size' if is_full_size else ''}: {HEADLINES[verdict['result']]}", ""]
+    headline = "; ".join(filter(None, [HEADLINES[verdict["result"]], lost_emulators(verdict)]))
+    lines = [f"### End-to-end tests on main{' at full size' if is_full_size else ''}: {headline}", ""]
     lines += [f"Commit {verdict['commit']}, {verdict['finished']}, {verdict['url']}", ""]
     lines += [f"- {problem}" for problem in verdict["problems"]] + ([""] if verdict["problems"] else [])
+    if lost := verdict.get("lostEmulators"):
+        lines += [f"- Shard {loss['shard']} lost its emulator {loss['when']}: {loss['what']} {loss['cause']}" for loss in lost]
+        lines += ["", "The kernel's last messages are in the artifact `e2e-reports-<shard>`, for 7 days.", ""]
     for test in verdict["tests"]:
         lines += [f"**{test['test']}** {told(test)}", "", code(test.get("errorAgain") or test["error"]), ""]
     if verdict["result"] == FAILED and (other := verdict.get("passedAtOtherSize")):
@@ -303,6 +323,7 @@ def verdict_command(folder: Path) -> int:
         "finished": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "tests": verdict["tests"],
         "problems": verdict["problems"],
+        "lostEmulators": verdict["lostEmulators"],
         "since": since and {"commit": since.sha, "run": since.id, "url": since.url},
         "merges": merges,
         "times": times_of(outcomes),
@@ -316,6 +337,8 @@ def verdict_command(folder: Path) -> int:
         level = "warning" if verdict["result"] == FLAKE else "error"
         names = ", ".join(test["test"].rpartition(".")[2] for test in verdict["tests"]) or "see the summary"
         print(f"::{level} title={HEADLINES[verdict['result']].split(':')[0]}::{names}")
+    if lost := lost_emulators(verdict):
+        print(f"::warning title=The run {lost}::" + "; ".join(loss["when"] for loss in verdict["lostEmulators"]))
     return 0 if verdict["result"] in (PASSED, FLAKE) else 1
 
 
