@@ -252,6 +252,63 @@ android_build() {
     )
 }
 
+# What the device has confirmed so far on its connections with adb's server, in bytes. 0 if that can't
+# be told: over USB, on an emulator adb found by itself, without ss, or on macOS.
+android_arrived() {
+    if [[ ${ANDROID_SERIAL:-} != *:* ]] || ! command -v ss >/dev/null; then
+        echo 0
+        return
+    fi
+    ss -tniH dst "$ANDROID_SERIAL" 2>/dev/null |
+        awk 'match($0, /bytes_acked:[0-9]+/) { sum += substr($0, RSTART + 12, RLENGTH - 12) } END { printf "%.0f\n", sum }' || true
+}
+
+# android_show_sent <shell to stop with> <bytes confirmed before> <size of the APK> <file with adb's messages>
+# Says how much of the APK has arrived, until it is ended. adb's own position in the file won't do: adb
+# takes in several MB, or most of the APK, before they leave.
+android_show_sent() {
+    local shell=$1 begun=$2 size=$3 said=$4 same total percent shown=0 step=${INSTALL_STEP:-5}
+    # A terminal shows one line that changes; anything else gets one for every INSTALL_STEP percent.
+    [[ ! -t 1 ]] || step=1
+    while sleep 0.5 >/dev/null 3>&- && kill -0 "$shell"; do
+        # Fast deploy says this before it sends the rest.
+        same=$(sed -n 's/^\([0-9]*\) bytes are equal out of .*/\1/p' "$said")
+        total=$((size - ${same:-0}))
+        # Too little to be worth it: it would read "of 0 MB".
+        ((total >= 500000)) || continue
+        percent=$((($(android_arrived) - begun) * 100 / total))
+        ((percent >= shown + step && percent <= 100)) || continue
+        shown=$((percent - percent % step))
+        [[ ! -t 1 ]] || printf '\r\e[K'
+        printf 'Sending the app: %d%% of %d MB' "$shown" "$(((total + 500000) / 1000000))"
+        [[ -t 1 ]] || echo
+    done
+}
+
+# `adb install … <apk>`, saying on descriptor 3 how much of the APK has reached the device, where that
+# can be told.
+android_adb_install() {
+    # Read here: in what follows an & it would be the watcher's own.
+    local shell=$BASHPID begun said said_fd watcher status=0
+    begun=$(android_arrived)
+    if ((begun == 0)) || ! said=$(mktemp); then
+        adb install "$@"
+        return
+    fi
+    # Without a name from here on, so nothing is left behind however this ends.
+    exec {said_fd}<>"$said"
+    rm -f "$said"
+    android_show_sent "$shell" "$begun" "$(stat -Lc %s "${!#}")" "/dev/fd/$said_fd" >&3 2>/dev/null &
+    watcher=$!
+    adb install "$@" 2>&"$said_fd" || status=$?
+    kill "$watcher" 2>/dev/null || true
+    wait "$watcher" 2>/dev/null || true
+    [[ ! -t 3 ]] || printf '\r\e[K' >&3
+    cat "/dev/fd/$said_fd" >&2
+    exec {said_fd}>&-
+    return "$status"
+}
+
 android_install() {
     local apk=$1 help fast='' output status=0
     # Fast deploy pushes only what changed in the APK. platform-tools 37.0.3 refuses --fastdeploy,
@@ -263,7 +320,7 @@ android_install() {
         fast=--fastdeploy
     fi
     if [[ -n $fast ]]; then
-        output=$(adb install -r "$fast" "$apk" 2>&1) || status=$?
+        output=$(android_adb_install -r "$fast" "$apk" 2>&1) || status=$?
         printf '%s\n' "$output"
         if ((status == 0)); then
             # platform-tools 37.0.1 cannot read the API level of Android 16 and 17, so it streams the
@@ -280,8 +337,8 @@ android_install() {
         fi
         echo "adb install $fast failed; retrying with a full install." >&2
     fi
-    adb install -r "$apk"
-}
+    android_adb_install -r "$apk"
+} 3>&1
 
 android_launch() {
     adb shell am start -n "$dev_activity" >/dev/null
@@ -775,7 +832,9 @@ Usage: ./scripts/dev.sh <command>
                        APKs are signed with the debug key
   android [--static | --watch] [--target <serial>] [gradle args]
                        Build Fetch Dev for the connected device's ABI only, install it (sending
-                       only what changed, if adb can) and open it, once. Builds devDebug by default;
+                       only what changed, if adb can) and open it, once. For a device on the network
+                       it says how much of the app has arrived, for every 5% or INSTALL_STEP percent
+                       (Linux, with ss). Builds devDebug by default;
                        --static builds an R8-optimized devRelease, signed with the debug key so
                        it replaces devDebug and keeps its data. --watch keeps running as a
                        live-reload loop: devDebug is rebuilt, reinstalled and reopened on every

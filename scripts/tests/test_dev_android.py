@@ -11,6 +11,7 @@ import select
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -89,6 +90,15 @@ case "$1 ${2:-}" in
             echo "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]" >&2
             exit 1
         fi
+        if [[ -n ${FAKE_SENDING:-} ]]; then
+            echo "$$" >"$FAKE_SENDING.pid"
+            [[ ${3:-} != --*fastdeploy || -z ${FAKE_EQUAL:-} ]] || echo "$FAKE_EQUAL bytes are equal out of 9" >&2
+            # What the device has confirmed, in steps slow enough for each to be seen.
+            for bytes in $FAKE_SENT; do
+                echo "$bytes" >"$FAKE_SENDING"
+                sleep 1.2
+            done
+        fi
         if [[ ${3:-} == --*fastdeploy && -n ${FAKE_FASTDEPLOY_FAILS:-} ]]; then
             echo "Fast deploy is not supported" >&2
             exit 1
@@ -105,6 +115,16 @@ case "$1 ${2:-}" in
         fi
         ;;
 esac
+"""
+
+
+# Two connections to the device, of which the second has not moved.
+FAKE_SS = r"""#!/usr/bin/env bash
+echo "$*" >>"$FAKE_SENDING.ss"
+[[ -z ${FAKE_SS_FAILS:-} ]] || exit 1
+sent=$(cat "$FAKE_SENDING" 2>/dev/null || echo 0)
+echo "ESTAB 0 0 10.0.0.1:50000 10.0.0.2:5555 cubic rto:204 bytes_sent:99999999 bytes_acked:$((1000 + sent)) segs_out:9"
+echo "ESTAB 0 0 10.0.0.1:50001 10.0.0.2:5555 cubic rto:204 bytes_sent:500 bytes_acked:500 segs_out:9"
 """
 
 
@@ -526,6 +546,177 @@ class AndroidStaticTest(OneShotTests, unittest.TestCase):
     task = "assembleDevRelease"
     apk = "release/app-dev-release.apk"
     label = "optimized Fetch Dev"
+
+
+@unittest.skipUnless(sys.platform == "linux", "the progress needs ss and /dev/fd")
+@unittest.skipUnless(HAS_JAVA, "dev.sh needs a JDK on PATH or JAVA_HOME")
+class AndroidProgressTest(unittest.TestCase):
+    """How much of the app has reached the device, by a fake `ss`."""
+
+    serial = "10.0.0.2:5555"
+    size = 10_000_000
+
+    def setUp(self):
+        self.h = Harness(self)
+        self.h._executable(self.h.tmp / "bin/ss", FAKE_SS)
+        self.apk = self.h.repo / "app/build/outputs/apk/dev/debug/app-dev-debug.apk"
+        self.apk.parent.mkdir(parents=True)
+        with self.apk.open("wb") as apk:
+            apk.truncate(self.size)
+        self.sending = self.h.tmp / "sent"
+        self.env = {
+            "FAKE_ADB_DEVICES": self.serial,
+            "FAKE_ADB_HELP": ADB_HELP["37.0.3"],
+            "FAKE_SENDING": str(self.sending),
+            "FAKE_SENT": "0 4600000 9000000",
+        }
+
+    def run_android(self, **env: str) -> subprocess.CompletedProcess:
+        result = self.h.run("android", **{**self.env, **env})
+        # The file with adb's messages.
+        self.assertEqual(list(self.h.tmp.glob("tmp.*")), [])
+        return result
+
+    @staticmethod
+    def progress(output: str) -> list[str]:
+        return [line for line in output.splitlines() if "Sending" in line]
+
+    def assert_ends(self, pid: int):
+        """Soon, as a process that was killed is there until init has collected it. By itself the fake takes a minute."""
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+            time.sleep(0.05)
+        self.fail(f"adb ({pid}) is still running")
+
+    def test_a_line_for_every_step_without_a_terminal(self):
+        for step, percent in (({}, 45), ({"INSTALL_STEP": "1"}, 46)):
+            with self.subTest(step=step):
+                self.sending.unlink(missing_ok=True)
+                result = self.run_android(**step)
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(
+                    self.progress(result.stdout),
+                    [f"Sending the app: {percent}% of 10 MB", "Sending the app: 90% of 10 MB"],
+                )
+                self.assertIn("Success", result.stdout.splitlines())
+                self.assertNotIn("\x1b", result.stdout)
+        self.assertIn(f"-tniH dst {self.serial}", (self.h.tmp / "sent.ss").read_text().splitlines())
+
+    def test_fast_deploy_counts_only_what_it_sends(self):
+        result = self.run_android(FAKE_EQUAL="8000000", FAKE_SENT="0 500000 1000000")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.progress(result.stdout),
+            ["Sending the app: 25% of 2 MB", "Sending the app: 50% of 2 MB"],
+        )
+        self.assertIn("8000000 bytes are equal out of 9", result.stdout.splitlines())
+
+    def test_the_full_install_after_fast_deploy_starts_over(self):
+        # The fake's count goes on from the first install's, as a connection's does.
+        result = self.run_android(FAKE_FASTDEPLOY_FAILS="1", FAKE_SENT="4000000 8000000")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("retrying with a full install", result.stderr)
+        self.assertIn("Fast deploy is not supported", result.stdout)
+        installs = [line for line in self.h.log("adb.log") if " install " in line]
+        self.assertEqual(
+            installs,
+            [
+                f"{self.serial} install -r --deprecated-fastdeploy {self.apk}",
+                f"{self.serial} install -r {self.apk}",
+            ],
+        )
+        # The second begins at 8,000,000 confirmed, so it has nothing to say until past that.
+        self.assertEqual(
+            self.progress(result.stdout),
+            ["Sending the app: 40% of 10 MB", "Sending the app: 80% of 10 MB"],
+        )
+
+    def test_a_refused_install_keeps_its_status_and_message(self):
+        for version, text in ADB_HELP.items():
+            with self.subTest(version=version):
+                (self.h.tmp / "adb.log").unlink(missing_ok=True)
+                result = self.run_android(FAKE_INSTALL_REFUSED="1", FAKE_ADB_HELP=text, FAKE_SENT="0")
+
+                self.assertEqual(result.returncode, 1)
+                output = result.stderr if version == "later" else result.stdout
+                self.assertIn("INSTALL_FAILED_UPDATE_INCOMPATIBLE", output)
+                calls = self.h.log("adb.log")
+                self.assertEqual(len([line for line in calls if " install " in line]), 1)
+                self.assertFalse(any("am start" in line for line in calls))
+
+    def test_installs_without_progress_where_it_cannot_be_told(self):
+        cases = {
+            "USB": {"FAKE_ADB_DEVICES": "R52X1"},
+            "emulator": {"FAKE_ADB_DEVICES": "emulator-5554"},
+            "ss fails": {"FAKE_SS_FAILS": "1"},
+        }
+        for name, env in cases.items():
+            with self.subTest(name):
+                (self.h.tmp / "adb.log").unlink(missing_ok=True)
+                self.sending.unlink(missing_ok=True)
+                result = self.run_android(FAKE_SENT="4600000", **env)
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stderr, "")
+                self.assertEqual(self.progress(result.stdout), [])
+                self.assertIn("Success", result.stdout.splitlines())
+                self.assertEqual(len([line for line in self.h.log("adb.log") if " install " in line]), 1)
+
+    def test_one_changing_line_in_a_terminal(self):
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        process = subprocess.Popen(
+            [str(self.h.repo / "scripts/dev.sh"), "android"],
+            env={**self.h.env, **self.env},
+            stdin=subprocess.DEVNULL,
+            stdout=slave,
+            stderr=slave,
+        )
+        os.close(slave)
+        output = b""
+        while True:
+            try:
+                data = os.read(master, 4096)
+            except OSError:  # The last process has closed the terminal.
+                break
+            if not data:
+                break
+            output += data
+        self.assertEqual(process.wait(timeout=10), 0, output)
+        shown = "\r\x1b[KSending the app: 46% of 10 MB\r\x1b[KSending the app: 90% of 10 MB\r\x1b[K"
+        self.assertIn(shown + "Success\r\n", output.decode())
+
+    def test_cancelling_ends_adb_and_the_progress(self):
+        for number in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(number=number):
+                pid_file = self.h.tmp / "sent.pid"
+                pid_file.unlink(missing_ok=True)
+                self.sending.unlink(missing_ok=True)
+                process = subprocess.Popen(
+                    [str(self.h.repo / "scripts/dev.sh"), "android"],
+                    env={**self.h.env, **self.env, "FAKE_SENT": "0 4600000 " + "9000000 " * 50},
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    start_new_session=True,
+                )
+                for line in process.stdout:
+                    if "Sending" in line:
+                        break
+                os.killpg(process.pid, number)
+                # Reads until the last process that could still print has ended.
+                rest, _ = process.communicate(timeout=10)
+                self.assertNotEqual(process.returncode, 0)
+                self.assertNotIn("Success", rest)
+                self.assert_ends(int(pid_file.read_text()))
+                self.assertEqual(list(self.h.tmp.glob("tmp.*")), [])
 
 
 class LiveSession:
