@@ -27,6 +27,11 @@ What it does with sites' choices is in [sites.md](sites.md), and with links in [
 (`LiveTab.isPagesWindow`), until the user types an address in it, and goes back to its opener. An opener is not suspended while its
 window is kept open.
 
+**Tabs that only led to a file.** `requestTabsDownload` hands a tab's `EngineEvent.DownloadRequested` on, and hears once the download has started or will not
+(`onSettled`). `closeEmptied` then closes the tab if it is still at that address and `LiveTab.isEmpty`: it never drew a page, was not restored to one and has none before or after it.
+The last private tab leaves a new one with a session open, so that neither Gecko's private context nor the download ends. The file of an empty tab out of sight waits as `LiveTab.heldDownload`
+until the tab is shown.
+
 **Windows that are used again.** `EngineEvent.WindowCalled` is a request for a window to be shown, from its opener or from itself. The controller passes it on (`windowCalls`)
 only from a window of the active tab's page. `WindowCalls` tells who asked, by the address the window was just sent to or by the last `EngineEvent.PageTapped` and the sites of both.
 `BrowserScreen` answers with `showCalledWindow` while nothing is over the page, and otherwise drops it.

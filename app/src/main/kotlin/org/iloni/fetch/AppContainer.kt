@@ -115,7 +115,7 @@ class AppContainer(
                 scope = appScope,
                 darkPages = settings.settings.map { it.darkPages },
                 isAppDark = isAppDark,
-                onDownload = { downloadManager.request(it) },
+                onDownload = { request, onSettled -> downloadManager.request(request, onSettled) },
             ).also { controller ->
                 appScope.launch {
                     controller.tabs

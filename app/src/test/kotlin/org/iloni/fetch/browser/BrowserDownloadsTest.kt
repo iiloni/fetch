@@ -42,7 +42,7 @@ class BrowserDownloadsTest {
                 testBrowserController(
                     engine = engine,
                     scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
-                    onDownload = downloads::add,
+                    onDownload = { request, _ -> downloads += request },
                 )
             runCurrent()
             controller.openTab("https://example.com/")
@@ -62,7 +62,7 @@ class BrowserDownloadsTest {
                 testBrowserController(
                     engine = engine,
                     scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
-                    onDownload = downloads::add,
+                    onDownload = { request, _ -> downloads += request },
                 )
             controller.onTierChanged(LayoutTier.Expanded)
             runCurrent()
@@ -90,7 +90,7 @@ class BrowserDownloadsTest {
                 testBrowserController(
                     engine = engine,
                     scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
-                    onDownload = downloads::add,
+                    onDownload = { request, _ -> downloads += request },
                 )
             runCurrent()
             controller.openTab("https://example.com/", isPrivate = true)
@@ -115,12 +115,12 @@ class BrowserDownloadsTest {
                 testBrowserController(
                     engine = engine,
                     scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
-                    onDownload = downloads::add,
+                    onDownload = { request, _ -> downloads += request },
                 )
             runCurrent()
             controller.openTab("https://first.example/")
             runCurrent()
-            val background = engine.session
+            val background = engine.session.also { it.finishLoading(title = "First") }
             controller.openTab("https://second.example/")
             runCurrent()
 
@@ -138,7 +138,7 @@ class BrowserDownloadsTest {
                 testBrowserController(
                     engine = engine,
                     scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
-                    onDownload = downloads::add,
+                    onDownload = { request, _ -> downloads += request },
                 )
             runCurrent()
             controller.openTab("https://example.com/", isPrivate = true)

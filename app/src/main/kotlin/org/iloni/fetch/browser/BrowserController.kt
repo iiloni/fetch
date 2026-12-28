@@ -113,8 +113,11 @@ class BrowserController(
     private val clock: () -> Long = System::currentTimeMillis,
     private val newTabId: () -> String = { UUID.randomUUID().toString() },
     private val onError: (String, Throwable) -> Unit = ::logBrowserError,
-    /** A tab's page asked to download a file, now the callee's to close; private tabs' requests say so. */
-    private val onDownload: (DownloadRequest) -> Unit = DownloadRequest::close,
+    /**
+     * A tab's page asked to download a file, now the callee's to close; private tabs' requests say so. The callee
+     * tells once the download has started, or will not.
+     */
+    private val onDownload: (DownloadRequest, onSettled: () -> Unit) -> Unit = { request, _ -> request.close() },
     /** The Dark web pages setting; the engine is given it elsewhere (`bindDarkPages`). */
     darkPages: Flow<Boolean> = flowOf(false),
     /** Whether Fetch draws dark; while it does not, darkened pages are paused, there as here. */
@@ -1520,6 +1523,18 @@ class BrowserController(
         /** Chooses each page's mode as the engine is about to request it. */
         val navigation = SiteModeNavigation()
 
+        /** It has drawn a page, or came back from the state of one. */
+        var hasShownPage = false
+
+        /** The file that is all this tab leads to, which came while it was out of sight, until it can ask. */
+        var heldDownload: DownloadRequest? = null
+
+        /** Nothing but an address that has led to no page yet. */
+        val isEmpty: Boolean
+            get() =
+                !hasShownPage && before == null &&
+                    session.state.value.run { !hasPainted && !canGoBack && !canGoForward }
+
         /** What brings the tab back later: nothing for a new tab page that was never used, which has none before it. */
         fun stateToSave(): String? = if (before == null && session.state.value.isUnused) null else session.saveState()
     }
@@ -1597,6 +1612,7 @@ class BrowserController(
         val saved = pendingStates.remove(tab.id)
         val restored =
             (snapshot != null && session.restore(snapshot.state)) || (saved != null && session.restoreState(saved))
+        if (restored && !tab.isBlank) live.getValue(tab.id).hasShownPage = true
         if (!restored && !tab.isBlank) {
             val link = tab.link
             if (link == null) session.loadUrl(tab.url) else session.loadLink(tab.url, link.sessionFor(tab.url))
@@ -1673,6 +1689,7 @@ class BrowserController(
     ) {
         // A session reports nothing until its first page; the tab keeps what it knew.
         if (page.url.isEmpty()) return
+        if (page.hasPainted) live[tabId]?.hasShownPage = true
         followSiteMode(tabId, isPrivate, page)
         val before = mutableTabs.value.find(tabId) ?: return
         if (before.url != page.url || before.title != page.title) {
@@ -1740,7 +1757,25 @@ class BrowserController(
 
             // Only a tab on screen may ask, so a background page cannot put a dialog over another site.
             is EngineEvent.DownloadRequested -> {
-                if (onScreen) requestDownload(event.request, isPrivate) else event.request.close()
+                val liveTab = live[tabId]
+                when {
+                    liveTab == null -> {
+                        event.request.close()
+                    }
+
+                    onScreen -> {
+                        requestTabsDownload(tabId, liveTab, event.request, isPrivate)
+                    }
+
+                    // The tab would stay empty for good. It asks once it is shown.
+                    liveTab.isEmpty && liveTab.heldDownload == null -> {
+                        liveTab.heldDownload = event.request
+                    }
+
+                    else -> {
+                        event.request.close()
+                    }
+                }
             }
 
             is EngineEvent.LinkTapped -> {
@@ -1813,7 +1848,63 @@ class BrowserController(
         request: DownloadRequest,
         isPrivate: Boolean,
     ) {
-        onDownload(if (isPrivate) request.copy(isPrivate = true) else request)
+        askToDownload(request, isPrivate) {}
+    }
+
+    private fun askToDownload(
+        request: DownloadRequest,
+        isPrivate: Boolean,
+        onSettled: () -> Unit,
+    ) = onDownload(if (isPrivate) request.copy(isPrivate = true) else request, onSettled)
+
+    /**
+     * The page of [liveTab], or the address it has led to a file from, asks for [request]. A tab that has nothing else
+     * goes once the user has answered, whatever they said: not before, as they would see another site under the question.
+     */
+    private fun requestTabsDownload(
+        tabId: String,
+        liveTab: LiveTab,
+        request: DownloadRequest,
+        isPrivate: Boolean,
+    ) {
+        // Of a session's first load the engine can tell of the file before it does of the address.
+        val url =
+            liveTab.session.state.value
+                .takeUnless { it.isBlank }
+                ?.url
+        askToDownload(request, isPrivate) {
+            // It may have been sent on to a page meanwhile, or be another tab's by now.
+            val isAsItWas = live[tabId] === liveTab && (url == null || liveTab.session.state.value.url == url)
+            if (isAsItWas && liveTab.isEmpty) closeEmptied(tabId)
+        }
+    }
+
+    /**
+     * Closes the tab with [tabId], which only led to a file. If it was showing, the tab it came from is back, or else the
+     * one shown last. Its download goes on: private browsing, which would end it, stays open on a new tab page.
+     */
+    private fun closeEmptied(tabId: String) {
+        val tab = mutableTabs.value.find(tabId) ?: return
+        // The user's own.
+        if (tab.isPinned) return
+        if (tab.isPrivate && mutableTabs.value.privateTabs.size == 1) {
+            val blank = TabModel(newTabId(), isPrivate = true)
+            add(blank, select = false)
+            // Before the other one's closes: Gecko drops private browsing's cookies with its last session.
+            openSessionFor(blank)
+        }
+        val opener = tab.parentId?.takeIf { mutableTabs.value.find(it) != null }
+        close(listOf(tab), selectInstead = opener ?: mutableTabs.value.lastShown(tab.isPrivate, shownOrder, tabId))
+    }
+
+    /** The tabs on screen ask for the files that they were led to out of sight. */
+    private fun askForHeldDownloads() {
+        val state = mutableTabs.value
+        for ((id, liveTab) in live.filterKeys(state::isOnScreen)) {
+            val request = liveTab.heldDownload ?: continue
+            liveTab.heldDownload = null
+            requestTabsDownload(id, liveTab, request, isPrivate = state.isPrivate)
+        }
     }
 
     private fun recordVisit(
@@ -1847,6 +1938,8 @@ class BrowserController(
         links.onShown(active, state.isPrivate)
         calls.onShown(active)
         publishSessions()
+        // Last: it may close them.
+        askForHeldDownloads()
     }
 
     private fun publishSessions() {
@@ -1878,6 +1971,8 @@ class BrowserController(
 
     private fun close(liveTab: LiveTab) {
         liveTab.job.cancel()
+        liveTab.heldDownload?.close()
+        liveTab.heldDownload = null
         liveTab.session.close()
         val before = liveTab.before ?: return
         liveTab.before = null
@@ -2022,6 +2117,7 @@ class BrowserController(
             !page.isCapturing &&
             session.prompt.value == null &&
             session.permissionRequest.value == null &&
+            live[id]?.heldDownload == null &&
             mutablePendingAppLink.value?.tabId != id &&
             id != keepsPrivateContext() &&
             live.keys.none { it != id && openersOf(it).firstOrNull() == id && !maySuspend(it) }
@@ -2315,6 +2411,13 @@ class BrowserController(
         awaitedPage?.let(::showPage)
         awaitedPage = null
         keepATab()
+        // The tab the user had last, for one opened meanwhile to lead back to.
+        if (openedMeanwhile && savedActive != null) {
+            val opened = shownOrder.toList()
+            shownOrder.clear()
+            shownOrder += savedActive
+            shownOrder += opened
+        }
         syncActiveSession()
         if (openedMeanwhile) stripChanged()
     }
