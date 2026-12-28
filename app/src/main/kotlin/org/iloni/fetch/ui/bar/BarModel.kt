@@ -291,8 +291,14 @@ fun FetchSpacing.barHeight(form: BarForm): Dp =
         BarForm.Pill, BarForm.OneRow -> pillHeight
     }
 
-/** Whether the bar is a card of two rows, on which the address's row is a field of its own. */
+/** Whether the bar is a card of two rows, on which the address is in a field. */
 internal val BarForm.isCard: Boolean get() = this == BarForm.TwoRows || this == BarForm.PhoneCard
+
+/** Whether the buttons beside the address stand outside that field, on the card's glass, or in it. */
+internal val BarForm.hasButtonsOutsideField: Boolean get() = this == BarForm.TwoRows
+
+/** Between the field and a button outside it: as far apart as the card's two rows. */
+internal val FetchSpacing.fieldGap: Dp get() = xs
 
 /**
  * Between the sides of the full bar of this [form], and its edge along the address, and what is on it. A card stands

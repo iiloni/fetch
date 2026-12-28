@@ -19,7 +19,9 @@ the user's buttons).
   | Unfolded | A slim URL pill on `UrlPillSide` beside the `TabStrip` |
   | Unfolded, `ExpandedBarStyle.TwoRows` | `PillContent.Card`: the `TabStrip` laid bare (`onCard`) over a full-width address row |
 
-- The address on either card is a field of its own fill (`glassField`), and the glass of both is a `BarCardShape`. Either card is the
+- The address on either card is in a field of its own fill (`addressField`, in `glassField`), and the glass of both is a `BarCardShape`. The phone's
+  field is all of the address's row (`ADDRESS_ROW_TAG`), buttons and all. The unfolded card's (`hasButtonsOutsideField`, `ADDRESS_FILL_TAG`) has only
+  what stands between the buttons, a `fieldGap` from them that goes with the last one on its side. Either card is the
   pill again to edit, find and collapse.
 - A tier change morphs the pill on the bar spring. The strip steps aside while editing (the address field opens in the
   middle of the row), finding or collapsed.

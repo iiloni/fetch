@@ -97,6 +97,8 @@ import org.iloni.fetch.ui.actions.label
 import org.iloni.fetch.ui.actions.title
 import org.iloni.fetch.ui.bar.barForm
 import org.iloni.fetch.ui.bar.barInset
+import org.iloni.fetch.ui.bar.fieldGap
+import org.iloni.fetch.ui.bar.hasButtonsOutsideField
 import org.iloni.fetch.ui.bar.isCard
 import org.iloni.fetch.ui.bar.roomForButtons
 import org.iloni.fetch.ui.bar.roomForLowerButtons
@@ -275,6 +277,7 @@ private fun BarBoard(
                     button = spacing.touchTarget.toPx(),
                     inset = spacing.barInset(state.form).toPx(),
                     hasField = state.form.isCard,
+                    fieldGap = if (state.form.hasButtonsOutsideField) spacing.fieldGap.toPx() else null,
                     lowerInset = spacing.pillInset.toPx(),
                     addressMin = ADDRESS_MIN.toPx(),
                     between = (hintHeight + headingHeight).toPx(),
@@ -316,7 +319,9 @@ private fun BarBoardContent(
     val cardRoom by animateFloatAsState(state.cardRoom, motion.bar(), label = "editorCard")
     val address by animateRectAsState(plan.address, motion.bar(), label = "editorAddress")
 
-    // As on the bar: a card is rounder, around a field with all of the address's row in it.
+    val field by animateRectAsState(plan.field ?: plan.address, motion.bar(), label = "editorField")
+
+    // As on the bar: a card is rounder, around the address's field.
     val shape = if (plan.field == null) FetchTheme.shapes.pill else FetchTheme.shapes.dockedSheet
 
     Box(
@@ -342,7 +347,7 @@ private fun BarBoardContent(
                 .background(colors.surface)
                 .border(HAIRLINE, colors.border, shape),
         )
-        plan.field?.let { field ->
+        if (plan.field != null) {
             Box(
                 with(density) {
                     Modifier
