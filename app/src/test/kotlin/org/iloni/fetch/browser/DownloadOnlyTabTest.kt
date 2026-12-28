@@ -172,6 +172,21 @@ class DownloadOnlyTabTest {
             assertEquals(last, state.activeTabId)
         }
 
+    @Test
+    fun theFileMayBeToldOfBeforeItsAddress() =
+        runTest {
+            start()
+            val (last) = open("last")
+            val tab = controller.openFromApp(FILE)!!
+            val session = engine.session
+            session.update { it.copy(url = "") }
+            session.requestDownload(request())
+            session.awaitPage(FILE)
+            answer()
+            assertGone(tab, session)
+            assertEquals(last, state.activeTabId)
+        }
+
     /** As when the link is what starts Fetch. */
     @Test
     fun anotherAppsLinkBeforeTheSavedTabsAreBackLeadsToTheLastOne() =

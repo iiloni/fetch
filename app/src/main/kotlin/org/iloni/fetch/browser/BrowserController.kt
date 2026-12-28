@@ -1867,10 +1867,14 @@ class BrowserController(
         request: DownloadRequest,
         isPrivate: Boolean,
     ) {
-        val url = liveTab.session.state.value.url
+        // Of a session's first load the engine can tell of the file before it does of the address.
+        val url =
+            liveTab.session.state.value
+                .takeUnless { it.isBlank }
+                ?.url
         askToDownload(request, isPrivate) {
             // It may have been sent on to a page meanwhile, or be another tab's by now.
-            val isAsItWas = live[tabId] === liveTab && liveTab.session.state.value.url == url
+            val isAsItWas = live[tabId] === liveTab && (url == null || liveTab.session.state.value.url == url)
             if (isAsItWas && liveTab.isEmpty) closeEmptied(tabId)
         }
     }
