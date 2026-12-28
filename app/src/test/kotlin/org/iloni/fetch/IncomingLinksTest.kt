@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -17,6 +18,7 @@ import org.iloni.fetch.downloads.DownloadNotifications
 import org.iloni.fetch.testing.TestFetchApplication
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
+import org.iloni.fetch.ui.browser.DOWNLOADS_SHEET_TAG
 import org.iloni.fetch.ui.browser.MENU_SETTINGS_TAG
 import org.iloni.fetch.ui.downloads.DOWNLOAD_CONFIRM_TAG
 import org.iloni.fetch.ui.prompts.PROMPT_CONFIRM_DIALOG_TAG
@@ -126,7 +128,14 @@ class IncomingLinksTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         compose.onNodeWithTag(SETTINGS_TAG).assertDoesNotExist()
-        compose.onNodeWithText("Files you download appear here").assertIsDisplayed()
+        compose.onNodeWithTag(DOWNLOADS_SHEET_TAG).assertIsDisplayed()
+        // What the open sheet says comes once the database is read, off the main thread, whose looper
+        // `waitUntil` does not run.
+        val empty = compose.onNodeWithText("Files you download appear here")
+        compose.waitUntil(timeoutMillis = 5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            empty.isDisplayed()
+        }
         assertNull("it would cover the list", app.container.browser.peek.value)
         activity.pause().stop().destroy()
     }
@@ -140,7 +149,8 @@ class IncomingLinksTest {
         val activity = Robolectric.buildActivity(MainActivity::class.java, old).setup()
         shadowOf(Looper.getMainLooper()).idle()
 
-        compose.onNodeWithText("Files you download appear here").assertDoesNotExist()
+        // Not what it says, which could just not be read yet.
+        compose.onNodeWithTag(DOWNLOADS_SHEET_TAG).assertDoesNotExist()
         activity.pause().stop().destroy()
     }
 
