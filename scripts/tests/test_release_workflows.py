@@ -360,7 +360,10 @@ class LabelTest(unittest.TestCase):
         upload = next(step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@"))
         self.assertIn("${{ matrix.shard }}", upload["with"]["name"])
         # A job whose time is up is cancelled, and then its reports are all there is to go by.
-        self.assertTrue(upload["if"].startswith("${{ failure() || cancelled() || ("))
+        self.assertTrue(upload["if"].startswith("${{ failure() || cancelled() || "))
+        # And those of an emulator that was lost say why, though the tests then passed on another.
+        self.assertIn("|| hashFiles('app/build/reports/e2e/lost-emulator.*/**') != '' ||", upload["if"])
+        self.assertIn('LOST_FOLDER = "lost-emulator"\n', (WORKFLOWS.parents[1] / "scripts/e2e.py").read_text(encoding="utf-8"))
 
     def test_a_pull_request_from_a_fork_gets_nothing_to_misuse(self):
         self.assertNotIn("pull_request_target", self.e2e["on"])

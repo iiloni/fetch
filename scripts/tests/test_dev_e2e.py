@@ -31,6 +31,8 @@ from pathlib import Path
 Path(os.environ["FAKE_LOG"]).joinpath("emulator.log").open("a").write(" ".join(sys.argv[1:]) + "\n")
 name = sys.argv[sys.argv.index("-avd") + 1]
 shutil.copy(Path(os.environ["ANDROID_AVD_HOME"], f"{name}.avd", "config.ini"), os.environ["FAKE_LOG"])
+for left in ("restarted", "silent", "ended", "root"):
+    Path(os.environ["FAKE_LOG"], left).unlink(missing_ok=True)
 if os.environ.get("FAKE_EMULATOR_DIES"):
     sys.exit("PANIC: Broken AVD system path")
 proc = Path(os.environ["FETCH_PROC"])
@@ -56,6 +58,8 @@ else:
     os.setsid()
 while True:
     time.sleep(0.05)
+    if helper and Path(os.environ["FAKE_LOG"], "ended").exists():
+        end()
 """
 
 FAKE_ADB = r"""#!/usr/bin/env bash
@@ -73,9 +77,35 @@ case "$*" in
         printf '%s\r\nOK\r\n' "${FAKE_AVD_NAME:-$name}"
         ;;
     "shell getprop sys.boot_completed") echo 1 ;;
+    # The kernel that runs, which is another one once Android has restarted.
+    "shell cat /proc/sys/kernel/random/boot_id")
+        [[ ! -e $FAKE_LOG/silent && ! -e $FAKE_LOG/ended ]] || { echo "error: device offline"; exit 1; }
+        if [[ -e $FAKE_LOG/restarted ]]; then echo 22222222-2222-2222-2222-222222222222
+        else echo 11111111-1111-1111-1111-111111111111; fi
+        ;;
+    root) touch "$FAKE_LOG/root" ;;
+    "shell id -u") [[ -e $FAKE_LOG/root ]] && echo 0 || echo 2000 ;;
+    "shell ls /sys/fs/pstore") [[ ! -e $FAKE_LOG/root || -n ${FAKE_NO_WORDS:-} ]] || echo console-ramoops-0 ;;
+    "exec-out cat /sys/fs/pstore/console-ramoops-0")
+        [[ -z ${FAKE_NO_PANIC:-} ]] || { echo '[  154.378134] sysrq: Resetting'; exit; }
+        [[ -z ${FAKE_OOPS:-} ]] || echo '<1>[   98.660000] BUG: kernel NULL pointer dereference, address: 0000000000000008'
+        printf '%s\n' '[   98.662702] sysrq: Trigger a crash' '[   98.663359] Kernel panic - not syncing: sysrq triggered crash' '[   98.677724] Call Trace:'
+        ;;
+    "shell for name in sys.boot.reason "*) printf 'ro.boot.bootreason: kernel_panic\nsys.boot.reason: kernel_panic\n' ;;
     # What was installed, by what the build wrote.
-    "install "*) cat "${!#}" >>"$FAKE_LOG/installed.log" ;;
+    "install "*)
+        if [[ -n ${FAKE_LOST_INSTALLING:-} ]]; then touch "$FAKE_LOG/restarted"; echo "error: closed"; exit 1; fi
+        cat "${!#}" >>"$FAKE_LOG/installed.log" ;;
     "shell cmd package compile "*) echo "${FAKE_COMPILED:-Success}" ;;
+    # Before the second test begins.
+    "logcat -c") [[ -z ${FAKE_LOST_BETWEEN:-} ]] || echo >>"$FAKE_LOG/cleared"
+        if [[ -n ${FAKE_LOST_BETWEEN:-} && $(wc -l <"$FAKE_LOG/cleared") == 2 ]]; then touch "$FAKE_LOG/restarted" "$FAKE_LOG/fails-once"; fi
+        ;;
+    "shell wm size reset") [[ ! -e $FAKE_LOG/fails-once ]] || { rm "$FAKE_LOG/fails-once"; echo "error: closed"; exit 1; } ;;
+    # Once a test is over.
+    "shell am force-stop org.iloni.fetch.dev")
+        [[ -z ${FAKE_LOST_AFTER:-} || -e $FAKE_LOG/lost-after ]] || { touch "$FAKE_LOG/lost-after" "$FAKE_LOG/restarted"; echo "error: closed"; exit 1; }
+        ;;
     "shell pm path "*) echo "package:/data/app/${FAKE_REPLACED:+$RANDOM$RANDOM}/base.apk" ;;
     "shell cmd connectivity airplane-mode "*) mode=${!#}; echo "${mode##* }" >"$FAKE_LOG/airplane-mode" ;;
     "shell dumpsys connectivity")
@@ -115,6 +145,17 @@ END
         done
         ;;
     *"am instrument"*)
+        # Android restarts during these tests, each as often as it is named.
+        if [[ -s $FAKE_LOG/crashes ]]; then
+            for name in $(<"$FAKE_LOG/crashes"); do
+                [[ $* == *"#$name'"* ]] || continue
+                sed -i "0,/^$name\$/{/^$name\$/d}" "$FAKE_LOG/crashes"
+                touch "$FAKE_LOG/${FAKE_LOSS:-restarted}"
+                printf 'INSTRUMENTATION_STATUS: test=%s\nINSTRUMENTATION_STATUS_CODE: 1\n' "$name"
+                printf 'INSTRUMENTATION_STATUS: step=[0,1200,"open"]\nINSTRUMENTATION_STATUS_CODE: 90\n'
+                exit 255
+            done
+        fi
         [[ -z ${FAKE_TEST_HANGS:-} ]] || { touch "$FAKE_LOG/testing"; sleep 60; }
         if [[ $* == *"#two'"* && -n ${FAKE_TWO:-} && ! -e $FAKE_LOG/failed-once ]]; then
             [[ -z ${FAKE_TWO_FAILS_ONCE:-} ]] || touch "$FAKE_LOG/failed-once"
@@ -657,6 +698,138 @@ class EndToEndTest(unittest.TestCase):
     def test_a_run_that_breaks_off_says_so(self):
         self.assertEqual(self.e2e("--repeat-failed", "3", FAKE_REPLACED="1").returncode, 1)
         self.assertEqual((self.outcome()["ran"], self.outcome()["finished"]), (0, False))
+
+    def crash(self, *tests: str):
+        (self.tmp / "crashes").write_text("".join(f"{test}\n" for test in tests))
+
+    def starts(self) -> int:
+        return len(self.log("emulator.log"))
+
+    PANIC = "Kernel panic - not syncing: sysrq triggered crash"
+
+    def test_a_test_whose_emulator_restarts_runs_again_on_a_new_one(self):
+        self.crash("two")
+        result = self.e2e(FAKE_TESTS="one two three", GITHUB_ACTIONS="true")
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("3 of 3 passed.", result.stdout)
+        self.assertEqual(self.starts(), 2)
+        # Neither the test before it nor the one after ran twice.
+        ran = [line.partition("PageTest#")[2].partition("'")[0] for line in self.log("adb.log") if "-e class" in line]
+        self.assertEqual(ran, ["one", "two", "two", "three"])
+        # It says so where it happens, and at the end.
+        self.assertIn("LOST the emulator during PageTest#two. Android restarted by itself.", result.stdout)
+        self.assertIn(f"Lost 1 emulator in this run:\n  during PageTest#two: Android restarted by itself. {self.PANIC}", result.stdout)
+        self.assertIn(f"::warning title=Lost 1 emulator::during PageTest#two: {self.PANIC}", result.stdout)
+        lost = {"when": "during PageTest#two", "test": "PageTest#two", "what": "Android restarted by itself.", "cause": self.PANIC}
+        outcome = self.outcome()
+        self.assertEqual((outcome["lost"], outcome["failed"], outcome["ran"], outcome["finished"]), ([lost], [], 3, True))
+        # Its time is that of the run that passed, and it has one line of steps.
+        self.assertEqual(set(outcome["times"]), {"PageTest#one", "PageTest#two", "PageTest#three"})
+        kept = [json.loads(line) for line in (self.repo / "app/build/reports/e2e/steps.jsonl").read_text().splitlines()]
+        self.assertEqual([(line["test"], line["passed"]) for line in kept], [(f"PageTest#{name}", True) for name in ("one", "two", "three")])
+        folder = self.repo / "app/build/reports/e2e/lost-emulator.1"
+        self.assertIn(self.PANIC, (folder / "console-ramoops-0.txt").read_text())
+        self.assertIn("kernel_panic", (folder / "boot-reason.txt").read_text())
+        self.assertIn('step=[0,1200,"open"]', (folder / "instrumentation.txt").read_text())
+        self.assertTrue((folder / "emulator.log").exists())
+        self.assert_only_the_emulator_was_touched()
+        self.assert_nothing_is_left()
+
+    def test_a_test_that_loses_a_second_emulator_has_failed(self):
+        self.crash("two", "two")
+        result = self.e2e(FAKE_TESTS="one two three")
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("2 of 3 passed.", result.stdout)
+        self.assertIn(f"The emulator was lost during this test, 2 times in this run. {self.PANIC}", result.stdout)
+        self.assertEqual(self.starts(), 3)
+        outcome = self.outcome()
+        self.assertEqual(([each["test"] for each in outcome["failed"]], outcome["ran"]), (["org.iloni.fetch.e2e.PageTest#two"], 3))
+        self.assertEqual((len(outcome["lost"]), outcome["finished"]), (2, True))
+        self.assertNotIn("PageTest#two", outcome["times"])
+        self.assertTrue((self.repo / "app/build/reports/e2e/PageTest.two/console-ramoops-0.txt").exists())
+        self.assert_nothing_is_left()
+
+    def test_a_test_that_goes_on_losing_emulators_fails_its_repeats_too(self):
+        self.crash("two", "two", "two")
+        result = self.e2e("--repeat-failed", "3", FAKE_TESTS="one two three")
+
+        self.assertEqual(result.returncode, 1)
+        repeats = self.outcome()["failed"][0]["repeats"]
+        self.assertEqual([bool(repeat) for repeat in repeats], [True, False, False])
+
+    def test_a_run_that_goes_on_losing_emulators_ends(self):
+        self.crash("one", "two", "three", "four")
+        result = self.e2e(FAKE_TESTS="five one four three two")
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Lost 4 emulators in this run, the last during PageTest#two.", result.stderr)
+        self.assertEqual(self.starts(), 4)
+        outcome = self.outcome()
+        self.assertEqual((outcome["planned"], outcome["ran"], outcome["finished"], len(outcome["lost"])), (5, 4, False, 4))
+        self.assert_nothing_is_left()
+
+    def test_an_emulator_that_ends_or_does_not_answer_is_lost_too(self):
+        for loss, told in (("silent", "The emulator has not answered for 1 s."), ("ended", "The emulator stopped by itself.")):
+            with self.subTest(loss):
+                self.crash("two")
+                result = self.e2e(FAKE_LOSS=loss, FETCH_E2E_ANSWER="1")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("2 of 2 passed.", result.stdout)
+                (lost,) = self.outcome()["lost"]
+                self.assertEqual((lost["what"], lost["cause"]), (told, "The kernel left no messages."))
+
+    def test_an_emulator_lost_between_two_tests_counts_for_neither(self):
+        self.crash("two")
+        result = self.e2e(FAKE_LOST_BETWEEN="1")
+
+        # Lost before the second began, and again while it ran: that is the first time for it.
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual([lost["when"] for lost in self.outcome()["lost"]], ["between PageTest#one and PageTest#two", "during PageTest#two"])
+
+    def test_a_test_that_is_over_when_the_emulator_is_lost_keeps_its_result(self):
+        for tests, starts in (("one two", 2), ("one", 1)):
+            with self.subTest(tests):
+                result = self.e2e(FAKE_TESTS=tests, FAKE_LOST_AFTER="1")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                ran = [line.partition("PageTest#")[2].partition("'")[0] for line in self.log("adb.log") if "-e class" in line]
+                self.assertEqual(ran, tests.split())
+                self.assertEqual([lost["when"] for lost in self.outcome()["lost"]], ["after PageTest#one"])
+                # Without a test left, no other is started.
+                self.assertEqual(self.starts(), starts)
+                for name in ("emulator.log", "adb.log", "lost-after"):
+                    (self.tmp / name).unlink()
+
+    def test_emulators_lost_before_the_first_test_are_told_too(self):
+        result = self.e2e("--shard", "1/1", FAKE_LOST_INSTALLING="1")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Lost 4 emulators in this run, the last before the first test.", result.stderr)
+        self.assertEqual((self.outcome()["planned"], len(self.outcome()["lost"])), (0, 4))
+        self.assert_nothing_is_left()
+
+    def test_the_test_that_loses_the_last_emulator_a_run_may_lose_has_failed(self):
+        self.crash("one", "two", "three", "three")
+        result = self.e2e(FAKE_TESTS="one two three four")
+        self.assertIn("Lost 4 emulators in this run, the last during PageTest#three.", result.stderr)
+        outcome = self.outcome()
+        self.assertEqual([failed["test"] for failed in outcome["failed"]], ["org.iloni.fetch.e2e.PageTest#three"])
+        self.assertEqual((outcome["ran"], outcome["finished"]), (3, False))
+
+    def test_the_error_before_a_panic_is_named(self):
+        self.crash("two")
+        self.e2e(FAKE_OOPS="1")
+        cause = f"BUG: kernel NULL pointer dereference, address: 0000000000000008; {self.PANIC}"
+        self.assertEqual(self.outcome()["lost"][0]["cause"], cause)
+
+    def test_a_restart_without_a_cause_says_what_is_known(self):
+        self.crash("two")
+        self.assertEqual(self.e2e(FAKE_NO_WORDS="1").returncode, 0)
+        self.assertEqual(self.outcome()["lost"][0]["cause"], "The kernel left no messages. Boot reason: kernel_panic")
+        self.crash("two")
+        self.assertEqual(self.e2e(FAKE_NO_PANIC="1").returncode, 0)
+        cause = "The kernel named no cause. Its last message: sysrq: Resetting. Boot reason: kernel_panic"
+        self.assertEqual(self.outcome()["lost"][0]["cause"], cause)
 
     def test_without_failures_nothing_is_repeated(self):
         self.assertEqual(self.e2e("--repeat-failed", "3").returncode, 0)

@@ -110,6 +110,13 @@ BUILT = "(built)"
 
 AVD_PREFIX = "fetch-e2e-"
 
+# Where Linux shows what a kernel that ended had kept in memory.
+PSTORE = "/sys/fs/pstore"
+# In REPORTS, with a number. e2e.yml uploads the reports of a run that passed too if there is one.
+LOST_FOLDER = "lost-emulator"
+# How many of the kernel's last lines the run's log has. A panic says what it was in the first of about 40.
+LAST_LINES = 45
+
 # Seconds.
 POLL = 0.2
 BOOT_TIMEOUT = 300
@@ -123,6 +130,14 @@ TEST_TIMEOUT = 480
 REPEATS_TIMEOUT = float(os.environ.get("FETCH_E2E_REPEATS") or 20 * 60)
 REPEATS_END = 75 * 60
 CLEANUP_TIMEOUT = 60
+# How long an emulator that adb has lost may take to answer again. One that Android restarted takes about 10.
+ANSWER_TIMEOUT = float(os.environ.get("FETCH_E2E_ANSWER") or 60)
+
+# An emulator may be lost once during a test, which then runs again on a new one. If it happens again, that test has
+# failed: something in it may bring the phone down.
+LOSSES_OF_A_TEST = 2
+# And this many end the run. Each costs it up to three minutes, and by chance it is one in 130 emulators.
+LOSSES_OF_A_RUN = 4
 
 # A kept emulator is its checkout's own for as long as nobody else wants one. While another run waits,
 # it is ended once unused for UNUSED, enough to change a test and run it again, or at its next pause
@@ -138,6 +153,14 @@ PATIENCE = 5
 
 class Failure(Exception):
     """Something that ends the run, told to the user without a traceback."""
+
+
+class Lost(Failure):
+    """The emulator is gone, or has restarted, and with it what was running on it. After [bury] comes another."""
+
+    # What the test had said until then, and what it came to if that was known already.
+    output = ""
+    result: "Result | None" = None
 
 
 def say(message: str):
@@ -267,6 +290,16 @@ class Emulator:
         self.is_full_size = False
         # Whether the device at [serial] said that it is this emulator.
         self.is_verified = False
+        # Of the kernel that runs on it, once it is up. Another means that Android has restarted.
+        self.boot_id: str | None = None
+        # The test it runs or ran last, the one it is about to run, and the last on the emulator before it.
+        self.test: str | None = None
+        self.next_test: str | None = None
+        self.earlier_test: str | None = None
+        # Whether it was lost, and there is no other yet ([renew]).
+        self.is_buried = False
+        # Those of this run that were lost before it, for outcome.json.
+        self.lost: list[dict] = []
         self.limit = limits.Limit("the emulator", limits.EMULATOR_MB)
 
     def find(self) -> bool:
@@ -294,6 +327,9 @@ class Emulator:
 
     def start(self, keep: bool):
         self.discard()
+        self.earlier_test = self.next_test or self.test or self.earlier_test
+        self.boot_id = self.test = self.next_test = None
+        self.is_buried = False
         avd = self.home / "avd" / f"{self.name}.avd"
         avd.mkdir(parents=True)
         (self.home / "tmp").mkdir()
@@ -372,10 +408,14 @@ class Emulator:
         try:
             output = self._adb(*arguments, timeout=timeout, check=check)
         except Failure:
-            self.fail_if_ended()
+            self.fail_if_lost()
             raise
         # Before a test is made to answer for an emulator that is gone.
-        self.fail_if_ended()
+        try:
+            self.fail_if_ended()
+        except Lost as lost:
+            lost.output = output.decode(errors="replace")
+            raise
         return output.decode(errors="replace")
 
     def _adb(self, *arguments: str, timeout: float = ADB_TIMEOUT, check: bool = True) -> bytes:
@@ -421,7 +461,54 @@ class Emulator:
             raise Failure(told)
         if not is_running:
             log = (REPORTS / "emulator.log").read_text(errors="replace") if self.process else ""
-            raise Failure("The emulator stopped by itself.\n" + "\n".join(log.splitlines()[-15:]))
+            # One that never came up would not the next time either.
+            kind = Lost if self.boot_id else Failure
+            raise kind("The emulator stopped by itself.\n" + "\n".join(log.splitlines()[-15:]))
+
+    def fail_if_lost(self):
+        """Fails if the emulator ended, does not answer any more, or has restarted since it was up."""
+        self.fail_if_ended()
+        if not self.boot_id:
+            return
+        deadline = time.monotonic() + ANSWER_TIMEOUT
+        while not (boot_id := self.read_boot_id()):
+            self.fail_if_ended()
+            if time.monotonic() > deadline:
+                raise Lost(f"The emulator has not answered for {ANSWER_TIMEOUT:.0f} s.")
+            time.sleep(POLL)
+        if boot_id != self.boot_id:
+            raise Lost("Android restarted by itself.")
+
+    def read_boot_id(self) -> str | None:
+        told = self._adb("shell", "cat /proc/sys/kernel/random/boot_id", timeout=10, check=False).decode(errors="replace")
+        return told.strip() if re.fullmatch(r"[0-9a-f-]{36}\s*", told) else None
+
+    def save_last_words(self, folder: Path):
+        """Saves to [folder] what an Android that has restarted still knows of its end. Never fails for want of it."""
+
+        def ask(command: str) -> bytes:
+            return self._adb("shell", command, timeout=20, check=False)
+
+        if not self.is_running() or not self.read_boot_id():
+            return
+        self._adb("root", check=False)
+        # Which starts adb's end of it anew.
+        deadline = time.monotonic() + 30
+        while ask("id -u").strip() != b"0" and time.monotonic() < deadline:
+            time.sleep(POLL)
+        # The memory that a restart leaves alone, where the kernel keeps its last messages.
+        for name in re.findall(r"^[\w.-]+$", ask(f"ls {PSTORE}").decode(errors="replace"), re.MULTILINE):
+            if "ramoops" in name:
+                (folder / f"{name}.txt").write_bytes(self._adb("exec-out", f"cat {PSTORE}/{name}", timeout=20, check=False))
+        # Android's log of before, which it keeps there too, and of its start since.
+        (folder / "logcat-before.txt").write_bytes(ask("logcat -L -d -b all"))
+        (folder / "logcat.txt").write_bytes(ask("logcat -d -b all"))
+        # Last, as Android only works it out some way into its start.
+        reason = "for name in sys.boot.reason sys.boot.reason.last ro.boot.bootreason; do echo $name: $(getprop $name); done"
+        deadline = time.monotonic() + 30
+        while not re.search(rb": \S", told := ask(reason)) and time.monotonic() < deadline:
+            time.sleep(POLL)
+        (folder / "boot-reason.txt").write_bytes(told)
 
     def is_running(self) -> bool:
         if self.process is not None:
@@ -438,7 +525,10 @@ class Emulator:
         self.fail_if_ended()
         if not self.is_verified and not self.verify():
             return False
-        return self.shell("getprop sys.boot_completed", timeout=10, check=False) == "1"
+        if self.shell("getprop sys.boot_completed", timeout=10, check=False) != "1":
+            return False
+        self.boot_id = self.read_boot_id()
+        return self.boot_id is not None
 
     def stop(self):
         """Ends the emulator and deletes its files."""
@@ -709,6 +799,15 @@ def list_tests(emulator: Emulator) -> list[str]:
     return tests
 
 
+def tests_on(emulator: Emulator, build: Build, keep: bool) -> list[str]:
+    while True:
+        try:
+            return list_tests(emulator)
+        except Lost as lost:
+            bury(emulator, lost)
+            renew(emulator, build, keep)
+
+
 def tests_in_sources() -> list[str]:
     """The tests as the sources have them, for what has to be known before there is a build."""
     tests = []
@@ -918,6 +1017,9 @@ def run_test(
 ) -> Result:
     """Runs [test] alone, in a new process of a Fetch that has never been used, unless it [keeps_data]."""
     start = time.monotonic()
+    emulator.next_test = test
+    # A restart that nothing has met yet, which the test would otherwise have to answer for.
+    emulator.fail_if_lost()
     installed = installed_at(emulator)
     # Before the clean-up, which a test that fails to start may have to be explained by.
     emulator.adb("logcat", "-c", check=False)
@@ -935,15 +1037,29 @@ def run_test(
         # The runner would wait up to two seconds for Fetch to close, which is stopped below anyway. The steps of an
         # upgrade, which alone are given something, keep that time: one leaves its data to the next.
         given = " -e waitForActivitiesToComplete false"
+    emulator.test, emulator.next_test = test, None
     output = emulator.shell(f"am instrument -w -r -e class '{test}'{given} {RUNNER}", timeout=TEST_TIMEOUT, check=False)
     problem = problem_in(output)
+    is_replaced = installed_at(emulator) != installed
+    if problem or is_replaced:
+        try:
+            # Before the test has to answer for it, and before it leaves anything: it will run again.
+            emulator.fail_if_lost()
+        except Lost as lost:
+            lost.output = output
+            raise
     keep_steps(test, time.monotonic() - start, problem, output)
-    if installed_at(emulator) != installed:
+    if is_replaced:
         # What is installed now is not this checkout's build, so nothing after this would count.
         raise Failure(f"Something else installed {APP} on {emulator.serial} during {test}. Run the tests again.")
-    if problem:
-        collect(emulator, output, evidence)
-    emulator.shell(f"am force-stop {APP}")
+    try:
+        if problem:
+            collect(emulator, output, evidence)
+        emulator.shell(f"am force-stop {APP}")
+    except Lost as lost:
+        # Too late to change what the test came to.
+        lost.result = Result(test, time.monotonic() - start, problem)
+        raise
     return Result(test, time.monotonic() - start, problem)
 
 
@@ -990,7 +1106,7 @@ def write_report(results: list[Result]):
 class Outcome:
     """What a run came to, in outcome.json: scripts/e2e-main.py makes one verdict of all shards'."""
 
-    def __init__(self, shard: tuple[int, int] | None, planned: int, repeat_failed: int | None):
+    def __init__(self, shard: tuple[int, int] | None, planned: int, repeat_failed: int | None, lost: list[dict]):
         self.shard = shard or (1, 1)
         self.planned = planned
         self.repeat_failed = repeat_failed or 0
@@ -998,6 +1114,8 @@ class Outcome:
         # By failed test, the error of each repeat, or null where it passed.
         self.repeats: dict[str, list[str | None]] = {}
         self.finished = False
+        # The emulator's own list, which goes on growing.
+        self.lost = lost
 
     def write(self):
         failures = {}
@@ -1013,6 +1131,8 @@ class Outcome:
             "finished": self.finished,
             # For later runs to share the tests by. One that failed has waited in vain for something.
             "times": self.times(),
+            # Also of a run that passes. Every one that was lost, when, and what the kernel said last.
+            "lost": self.lost,
             "failed": [
                 {"test": test, "error": error, "repeats": self.repeats.get(test, [])} for test, error in failures.items()
             ],
@@ -1031,7 +1151,97 @@ def shorten(problem: str) -> str:
     return "\n".join(problem.splitlines()[:12])[:2000]
 
 
-def bring_up(emulator: Emulator, build: Build):
+def bring_up(emulator: Emulator, build: Build, keep: bool):
+    """[set_up], on another emulator if this one is lost meanwhile."""
+    while True:
+        try:
+            return set_up(emulator, build)
+        except Lost as lost:
+            bury(emulator, lost)
+            fail_if_too_many(emulator)
+            emulator.start(keep=keep)
+
+
+def renew(emulator: Emulator, build: Build, keep: bool):
+    fail_if_too_many(emulator)
+    emulator.stop()
+    emulator.start(keep=keep)
+    bring_up(emulator, build, keep)
+
+
+def bury(emulator: Emulator, lost: Lost):
+    """Ends a lost emulator, keeps what it left in a folder of its own and says so."""
+    number = len(emulator.lost) + 1
+    folder = REPORTS / f"{LOST_FOLDER}.{number}"
+    folder.mkdir(parents=True, exist_ok=True)
+    tests = (emulator.next_test, emulator.test, emulator.earlier_test)
+    before, during, earlier = (test and test.removeprefix(TEST_PACKAGE) for test in tests)
+    if before:
+        when = f"between {during} and {before}" if during else f"before {before}"
+    elif during:
+        when = f"{'after' if lost.result else 'during'} {during}"
+    else:
+        when = f"while it was set up, after {earlier}" if earlier else "before the first test"
+    say(f"  LOST the emulator {when}. {lost}")
+    try:
+        emulator.save_last_words(folder)
+    except (Failure, OSError) as error:
+        say(f"      Its last words could not be saved: {error}")
+    if "INSTRUMENTATION_" in lost.output:
+        (folder / "instrumentation.txt").write_text(lost.output)
+    emulator.stop()
+    if (log := REPORTS / "emulator.log").exists():
+        shutil.copy(log, folder)
+    cause, told = last_words(folder)
+    emulator.is_buried = True
+    emulator.lost.append({"when": when, "test": during or before or earlier, "what": str(lost).splitlines()[0], "cause": cause})
+    say("\n".join(f"      {line}" for line in [cause, *told, f"All of it: {folder}"]))
+
+
+def fail_if_too_many(emulator: Emulator):
+    """Before another is started: with the last one, a run may still finish."""
+    if len(emulator.lost) >= LOSSES_OF_A_RUN:
+        raise Failure(
+            f"Lost {len(emulator.lost)} emulators in this run, the last {emulator.lost[-1]['when']}. That is no accident "
+            "any more, so it ends here and does not run the tests that are left."
+        )
+
+
+# What the kernel calls its own end: the error, and the panic that may follow and may say no more than that there was one.
+KERNELS_END = (r"(?:kernel BUG|BUG|Unable to handle|general protection fault|Oops)\b.*", r"Kernel panic - .*")
+
+
+def last_words(folder: Path) -> tuple[str, list[str]]:
+    """Why Android restarted, in a line, and the kernel's last lines, by what [Emulator.save_last_words] left in [folder]."""
+
+    def read(name: str) -> list[str]:
+        file = folder / name
+        return [line.rstrip() for line in file.read_text(errors="replace").splitlines()] if file.exists() else []
+
+    # Cut to what follows its level and time.
+    said = [re.sub(r"^(?:<\d+>)?\[\s*[\d.]+\]\s*", "", line) for line in read("console-ramoops-0.txt") if line.strip()]
+    ends = (next(filter(None, (re.search(end, line) for line in said)), None) for end in KERNELS_END)
+    if found := [end[0][:200] for end in ends if end]:
+        return "; ".join(found), said[-LAST_LINES:]
+    reason = next((line.partition(": ")[2] for line in read("boot-reason.txt") if line.partition(": ")[2]), "")
+    if said:
+        return f"The kernel named no cause. Its last message: {said[-1][:200]}. Boot reason: {reason or 'none'}", said[-LAST_LINES:]
+    return "The kernel left no messages." + (f" Boot reason: {reason}" if reason else ""), []
+
+
+def tell_lost(lost: list[dict]):
+    """Once more at the end of the run, where it is seen, however the tests went."""
+    if not lost:
+        return
+    many = f"{len(lost)} emulator{'s' if len(lost) > 1 else ''}"
+    say(f"Lost {many} in this run:")
+    say("\n".join(f"  {loss['when']}: {loss['what']} {loss['cause']}" for loss in lost))
+    if os.environ.get("GITHUB_ACTIONS"):
+        # On the run's page, also if it passed.
+        say(f"::warning title=Lost {many}::" + "; ".join(f"{loss['when']}: {loss['cause']}" for loss in lost))
+
+
+def set_up(emulator: Emulator, build: Build):
     """Waits for the emulator and the build, if that still runs, and installs Fetch, its tests and their apps."""
     begun = time.monotonic()
     booted = built = False
@@ -1044,6 +1254,8 @@ def bring_up(emulator: Emulator, build: Build):
             elif time.monotonic() - begun > BOOT_TIMEOUT:
                 raise Failure(f"The emulator did not start within {BOOT_TIMEOUT} s.")
         time.sleep(POLL)
+    # It may have restarted while the build went on.
+    emulator.fail_if_lost()
     say(f"Installing after {time.monotonic() - begun:.0f} s.")
     for apk in build.apks:
         emulator.adb("install", "-r", "-t", str(apk), timeout=INSTALL_TIMEOUT)
@@ -1065,7 +1277,7 @@ def compile_fetch(emulator: Emulator):
 def run_all(emulator: Emulator, build: Build, options: argparse.Namespace, expected: int, begun: float) -> bool:
     """Runs what [options] ask for, of which the sources had [expected] when the run began, at [begun]."""
     repeat, shard = options.repeat, options.shard
-    chosen = matching(list_tests(emulator), options.filter)
+    chosen = matching(tests_on(emulator, build, options.keep), options.filter)
     times = known_times() if shard else {}
     runs = share(chosen, repeat, shard, times)
     if shard:
@@ -1079,9 +1291,23 @@ def run_all(emulator: Emulator, build: Build, options: argparse.Namespace, expec
         known = sum(test in times for test in chosen)
         by = f", shared by the time that {known} of them took before" if known else ""
         say(f"Shard {shard[0]} of {shard[1]} runs {len(runs)} of {total}{by}.")
-    outcome = Outcome(shard, len(runs), options.repeat_failed)
-    outcome.write()
-    results = outcome.results
+    outcome = Outcome(shard, len(runs), options.repeat_failed, emulator.lost)
+    try:
+        outcome.write()
+        passed = run_chosen(emulator, build, options, outcome, runs)
+        if not passed and options.repeat_failed:
+            passed = repeat_failed(emulator, build, options, outcome, begun + REPEATS_END)
+        outcome.finished = True
+    finally:
+        # Also of a run that ends for the emulators it lost.
+        outcome.write()
+    return passed
+
+
+def run_chosen(
+    emulator: Emulator, build: Build, options: argparse.Namespace, outcome: Outcome, runs: list[tuple[int, str]]
+) -> bool:
+    repeat, results = options.repeat, outcome.results
     for round_number, in_round in itertools.groupby(runs, key=lambda run: run[0]):
         if repeat > 1:
             say(f"Round {round_number} of {repeat}")
@@ -1092,17 +1318,38 @@ def run_all(emulator: Emulator, build: Build, options: argparse.Namespace, expec
                 replace_if_nearly_full(emulator, build, options.keep)
             label = test.removeprefix(TEST_PACKAGE)
             folder = label.replace("#", ".") + (f".{round_number}" if repeat > 1 else "")
-            result = run_test(emulator, test, REPORTS / folder)
+            result = run_despite_losses(emulator, build, options.keep, test, REPORTS / folder)
             results.append(result)
             tell(result, label, REPORTS / folder)
             write_report(results)
             outcome.write()
-    passed = summary(results)
-    if not passed and options.repeat_failed:
-        passed = repeat_failed(emulator, build, options, outcome, begun + REPEATS_END)
-    outcome.finished = True
-    outcome.write()
-    return passed
+    return summary(results)
+
+
+def run_despite_losses(emulator: Emulator, build: Build, keep: bool, test: str, evidence: Path) -> Result:
+    """[run_test], from its beginning on a new emulator if this one is lost, but only once for each test of a run.
+
+    One that is lost before the test begins says nothing about it, and only counts for the run.
+    """
+    while True:
+        # Only now, as the last test needs no other.
+        if emulator.is_buried:
+            renew(emulator, build, keep)
+        begun = time.monotonic()
+        try:
+            return run_test(emulator, test, evidence)
+        except Lost as lost:
+            bury(emulator, lost)
+            if lost.result:
+                return lost.result
+            label = test.removeprefix(TEST_PACKAGE)
+            times = sum(loss["when"] == f"during {label}" for loss in emulator.lost)
+            if emulator.lost[-1]["when"] == f"during {label}" and times >= LOSSES_OF_A_TEST:
+                problem = f"The emulator was lost during this test, {times} times in this run. {emulator.lost[-1]['cause']}"
+                result = Result(test, time.monotonic() - begun, problem)
+                keep_steps(test, result.seconds, problem, lost.output)
+                shutil.copytree(REPORTS / f"{LOST_FOLDER}.{len(emulator.lost)}", evidence, dirs_exist_ok=True)
+                return result
 
 
 def repeat_failed(
@@ -1117,9 +1364,7 @@ def repeat_failed(
     outcome.repeats = {test: [] for test in tests}
     say(f"Repeating {len(tests)} failed, {options.repeat_failed} times each, on a new emulator.")
     end = min(end, time.monotonic() + REPEATS_TIMEOUT)
-    emulator.stop()
-    emulator.start(keep=options.keep)
-    bring_up(emulator, build)
+    renew(emulator, build, options.keep)
     for number in range(1, options.repeat_failed + 1):
         if number > 1:
             restart_if_bloated(emulator, build, options.keep)
@@ -1131,7 +1376,7 @@ def repeat_failed(
                 replace_if_nearly_full(emulator, build, options.keep)
             label = test.removeprefix(TEST_PACKAGE)
             evidence = REPORTS / f"{label.replace('#', '.')}.again.{number}"
-            result = run_test(emulator, test, evidence)
+            result = run_despite_losses(emulator, build, options.keep, test, evidence)
             outcome.repeats[test].append(shorten(result.problem) if result.problem else None)
             outcome.write()
             tell(result, f"{label}, again {number} of {options.repeat_failed}", evidence)
@@ -1181,9 +1426,7 @@ def run_upgrade(emulator: Emulator, build: Build, repeat: int, releases: tuple) 
 def restart_if_bloated(emulator: Emulator, build: Build, keep: bool):
     if emulator.is_bloated():
         say("The emulator has grown too large. Starting a new one.")
-        emulator.stop()
-        emulator.start(keep=keep)
-        bring_up(emulator, build)
+        renew(emulator, build, keep)
 
 
 def replace_if_nearly_full(emulator: Emulator, build: Build, keep: bool):
@@ -1194,9 +1437,7 @@ def replace_if_nearly_full(emulator: Emulator, build: Build, keep: bool):
             f"The emulator has grown to within {max(left, 0) / 1024:.1f} GB of its memory limit, as it does with every "
             "test. Starting a new one for the tests that are left."
         )
-        emulator.stop()
-        emulator.start(keep=keep)
-        bring_up(emulator, build)
+        renew(emulator, build, keep)
 
 
 def tell(result: Result, label: str, evidence: Path):
@@ -1288,11 +1529,16 @@ def run(options: argparse.Namespace) -> int:
                     time.sleep(POLL)
                 say(f"Installed the emulator after {time.monotonic() - begun:.0f} s.")
             bring_emulator(emulator, options.keep)
-        bring_up(emulator, build)
+        bring_up(emulator, build, options.keep)
         if slot:
             slot.note(is_starting=False)
         if releases:
-            passed = run_upgrade(emulator, build, options.repeat, releases)
+            try:
+                passed = run_upgrade(emulator, build, options.repeat, releases)
+            except Lost as lost:
+                # Its steps go on with what the ones before left on that emulator.
+                bury(emulator, lost)
+                raise Failure("The upgrade's steps cannot go on without the emulator they began on. Run them again.") from lost
         else:
             passed = run_all(emulator, build, options, expected, begun)
         finished = True
@@ -1305,7 +1551,7 @@ def run(options: argparse.Namespace) -> int:
             build.stop()
         if turn is None:
             pass  # An emulator that this checkout kept stays as it is.
-        elif options.keep and finished:
+        elif options.keep and finished and not emulator.is_buried:
             emulator.note(kept_at=time.time())
             say(
                 f"{emulator.serial} is kept for the next run, unless other checkouts wait for one too long. "
@@ -1314,6 +1560,10 @@ def run(options: argparse.Namespace) -> int:
         else:
             emulator.stop()
         delete_leftovers(has_turn=bool(queue) and turn is not None)
+        tell_lost(emulator.lost)
+        if emulator.lost and not (REPORTS / "outcome.json").exists():
+            # It ended before it knew its tests.
+            Outcome(options.shard, 0, options.repeat_failed, emulator.lost).write()
         now = time.monotonic()
         used = f", {now - turn:.0f} s of them with the emulator" if queue and turn is not None else ""
         say(f"Finished after {now - begun:.0f} s{used}.")

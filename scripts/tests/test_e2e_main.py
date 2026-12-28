@@ -40,6 +40,9 @@ def full_run(id, state, event="schedule", created="2026-12-26T09:17:00Z", is_run
     return commit_runs.FullRun(id, sha, "main", event, created, f"https://run/{id}", state, is_running, is_full_size)
 
 
+LOST = {"when": "during PageTest#two", "test": "PageTest#two", "what": "Android restarted by itself.", "cause": "Kernel panic - oops"}
+
+
 class PlanTest(unittest.TestCase):
     def plan(self, event, ref="refs/heads/main", kind="branch", answer=None, **inputs):
         environment = {"GITHUB_EVENT_NAME": event, "GITHUB_REF": ref, "GITHUB_REF_TYPE": kind, **inputs}
@@ -156,7 +159,7 @@ class JudgeTest(unittest.TestCase):
 
     def test_all_passed(self):
         verdict = self.judge(shard(1), shard(2))
-        self.assertEqual(verdict, {"result": "passed", "tests": [], "problems": []})
+        self.assertEqual(verdict, {"result": "passed", "tests": [], "problems": [], "lostEmulators": []})
 
     def test_a_test_that_passes_all_ten_repeats_is_a_flake(self):
         verdict = self.judge(shard(1), shard(2, failed(*[None] * 10)))
@@ -183,6 +186,7 @@ class JudgeTest(unittest.TestCase):
             "too few repeats": [shard(1), shard(2, failed(*[None] * 9))],
             "no repeats": [shard(1), shard(2, failed())],
             "repeats that nobody asked for": [shard(1), shard(2, failed(), repeat_failed=0)],
+            "a shard that lost its emulators before its tests": [shard(1), shard(2, planned=0, finished=False) | {"lost": [LOST] * 4}],
             "a shard without tests": [shard(1), shard(2, planned=0)],
             "shards of two runs": [shard(1), shard(2, flake, count=4)],
         }.items():
@@ -258,6 +262,22 @@ class VerdictTest(unittest.TestCase):
         self.assertIn("passed all 10 repeats", (self.folder / "summary.md").read_text())
         self.assertIn("::warning ", printed)
 
+    def test_a_lost_emulator_is_told_though_every_test_passed(self):
+        self.write(shard(1), shard(2) | {"lost": [LOST]})
+        code, verdict, printed = self.verdict()
+        self.assertEqual((code, verdict["result"], verdict["lostEmulators"]), (0, "passed", [{"shard": 2, **LOST}]))
+        summary = (self.folder / "summary.md").read_text()
+        self.assertIn("### End-to-end tests on main: Passed; lost 1 emulator\n", summary)
+        self.assertIn("- Shard 2 lost its emulator during PageTest#two: Android restarted by itself. Kernel panic - oops\n", summary)
+        self.assertIn("::warning title=The run lost 1 emulator::during PageTest#two\n", printed)
+
+    def test_a_shard_that_ended_for_its_lost_emulators_is_red_and_lists_them(self):
+        self.write(shard(1), shard(2, ran=1, finished=False) | {"lost": [LOST] * 4})
+        code, verdict, printed = self.verdict("failure")
+        self.assertEqual((code, verdict["result"], len(verdict["lostEmulators"])), (1, "unclear", 4))
+        self.assertIn("Shard 2 broke off after 1 of its 3 tests.", printed)
+        self.assertIn("lost 4 emulators\n", printed)
+
     def test_no_or_unreadable_results_are_red(self):
         self.assertEqual(self.verdict()[:1], (1,))
         self.write(shard(1), "{", shard(2))
@@ -315,6 +335,14 @@ class LatestTest(unittest.TestCase):
         self.assertEqual((answer["verdict"]["run"], answer["running"]), (3, "https://run/4"))
         self.assertIn("Failed again", text)
         self.assertIn("in progress: https://run/4", text)
+
+    def test_lost_emulators_are_in_both(self):
+        lost = [{"shard": 3, **LOST}]
+        answer, text = self.latest(full_run(3, "passed"), verdicts={3: self.told("passed", 3) | {"lostEmulators": lost}})
+        self.assertEqual(answer["verdict"]["lostEmulators"], lost)
+        self.assertIn("Passed; lost 1 emulator\n", text)
+        # A verdict from before they were told.
+        self.assertIn("on main: Passed\n", self.latest(full_run(3, "passed"), verdicts={3: self.told("passed", 3)})[1])
 
     def test_what_stops_releases_is_told_though_the_last_run_passed(self):
         older = full_run(4, "passed", event="workflow_dispatch", sha="b" * 40)
