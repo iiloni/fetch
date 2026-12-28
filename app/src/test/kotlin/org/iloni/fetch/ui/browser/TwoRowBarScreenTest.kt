@@ -1,9 +1,11 @@
 package org.iloni.fetch.ui.browser
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertIsDisplayed
@@ -28,6 +30,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.settings.BarAction
+import org.iloni.fetch.core.data.settings.BarButtons
+import org.iloni.fetch.core.data.settings.BarForm
 import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.ExpandedBarStyle
@@ -42,6 +46,7 @@ import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.testing.testDownloadManager
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_FIELD_TAG
+import org.iloni.fetch.ui.bar.ADDRESS_FILL_TAG
 import org.iloni.fetch.ui.bar.ADDRESS_ROW_TAG
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.bar.BAR_TAG
@@ -49,6 +54,8 @@ import org.iloni.fetch.ui.bar.FIND_FIELD_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.bar.MINI_PILL_TAG
 import org.iloni.fetch.ui.bar.NAV_PILL_TAG
+import org.iloni.fetch.ui.bar.SELECTION_COPY_TAG
+import org.iloni.fetch.ui.bar.SELECTION_MORE_TAG
 import org.iloni.fetch.ui.bar.TAB_CHIP_TAG
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.bar.TAB_STRIP_NEW_TAG
@@ -87,13 +94,14 @@ class TwoRowBarScreenTest {
 
     private val tabs get() = controller.tabs.value
 
-    private fun show() {
+    private fun show(modifier: Modifier = Modifier) {
         compose.setContent {
             FetchTheme {
                 BrowserScreen(
                     controller = controller,
                     settings = settings,
                     window = window,
+                    modifier = modifier,
                     shortcuts = FakeShortcutRepository(),
                     library = fakeLibrary(),
                     downloads = testDownloadManager(scope),
@@ -160,21 +168,75 @@ class TwoRowBarScreenTest {
     }
 
     @Test
-    fun theAddresssRowIsOneFieldWellInsideTheCardAndInLineWithTheTabs() {
+    fun theAddresssRowIsWellInsideTheCardAndInLineWithTheTabs() {
         show()
         openTabs("One", "Two")
         val card = bounds(BAR_TAG)
-        val field = bounds(ADDRESS_ROW_TAG)
-        for (gap in listOf(field.left - card.left, card.right - field.right, card.bottom - field.bottom)) {
+        val row = bounds(ADDRESS_ROW_TAG)
+        for (gap in listOf(row.left - card.left, card.right - row.right, card.bottom - row.bottom)) {
             assertEquals(8.dp.px(), gap, 1f)
         }
-        // Its buttons are in it, at both ends.
-        assertEquals(field.left, bounds(barButtonTag(BarAction.Back)).left, 1f)
-        assertEquals(field.right, bounds(MENU_BUTTON_TAG).right, 1f)
+        // Its buttons are at both ends.
+        assertEquals(row.left, bounds(barButtonTag(BarAction.Back)).left, 1f)
+        assertEquals(row.right, bounds(MENU_BUTTON_TAG).right, 1f)
         val tab = chip("One").fetchSemanticsNode().boundsInRoot
-        assertEquals(field.left, tab.left, 1f)
-        assertEquals(field.right, bounds(TAB_STRIP_NEW_TAG).right, 1f)
-        assertTrue("$tab over $field", tab.bottom < field.top)
+        assertEquals(row.left, tab.left, 1f)
+        assertEquals(row.right, bounds(TAB_STRIP_NEW_TAG).right, 1f)
+        assertTrue("$tab over $row", tab.bottom < row.top)
+    }
+
+    @Test
+    fun theButtonsStandOutsideTheAddresssField() {
+        show()
+        openTabs("One")
+        val row = bounds(ADDRESS_ROW_TAG)
+        val field = bounds(ADDRESS_FILL_TAG)
+        assertEquals(row.top, field.top, 1f)
+        assertEquals(row.bottom, field.bottom, 1f)
+        assertEquals(bounds(barButtonTag(BarAction.Reload)).right + 4.dp.px(), field.left, 1f)
+        assertEquals(bounds(barButtonTag(BarAction.Bookmark)).left - 4.dp.px(), field.right, 1f)
+        assertEquals("the address fills it", field, bounds(ADDRESS_TAG))
+    }
+
+    @Test
+    fun withNoButtonsOnASideTheFieldReachesThatEndOfTheRow() {
+        settings.current.value =
+            TWO_ROWS.copy(customBarButtons = mapOf(BarForm.TwoRows to BarButtons(after = listOf(BarAction.Menu))))
+        show()
+        openTabs("One")
+        val row = bounds(ADDRESS_ROW_TAG)
+        assertEquals(row.left, bounds(ADDRESS_FILL_TAG).left, 1f)
+        assertEquals(row.right - (48.dp + 4.dp).px(), bounds(ADDRESS_FILL_TAG).right, 1f)
+    }
+
+    @Test
+    fun theFieldTakesTheRoomOfButtonsThatStepAsideAndHasWhatStandsInForTheAddress() {
+        // As many as leave selected text no room beside them.
+        val before = BarAction.entries.filterNot { it.isControl }.take(9)
+        settings.current.value =
+            TWO_ROWS.copy(
+                customBarButtons = mapOf(BarForm.TwoRows to BarButtons(before, listOf(BarAction.Menu))),
+            )
+        window = WindowGeometry(widthDp = 680f, heightDp = 800f)
+        show(Modifier.width(680.dp))
+        openTabs("One")
+        val row = bounds(ADDRESS_ROW_TAG)
+        val field = bounds(ADDRESS_FILL_TAG)
+        assertTrue("$field after its buttons", field.left > row.left + 48.dp.px())
+
+        compose.runOnIdle { session("One").select("some text") }
+        compose.waitForIdle()
+        val wider = bounds(ADDRESS_FILL_TAG)
+        assertEquals("no gap is left either", row.left, wider.left, 1f)
+        assertEquals(field.right, wider.right, 1f)
+        for (tag in listOf(SELECTION_COPY_TAG, SELECTION_MORE_TAG)) {
+            val action = bounds(tag)
+            assertTrue("$action in $wider", action.left >= wider.left && action.right <= wider.right)
+        }
+
+        compose.runOnIdle { session("One").select(null) }
+        compose.waitForIdle()
+        assertEquals(field, bounds(ADDRESS_FILL_TAG))
     }
 
     @Test

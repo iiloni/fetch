@@ -115,6 +115,9 @@ class FetchColorsTest {
                     colors.assertPair(3f, colors.accent, field, "accent $where")
                     colors.assertPair(3f, colors.privateAccent, field, "private accent $where")
                     colors.assertPair(1.07f, glass, field, "the glass around a field, $where")
+                    // Where the buttons beside the address stand on the unfolded card.
+                    colors.assertPair(3f, colors.accent, glass, "accent beside a field, $where")
+                    colors.assertPair(3f, colors.privateAccent, glass, "private accent beside a field, $where")
                 }
             }
         }

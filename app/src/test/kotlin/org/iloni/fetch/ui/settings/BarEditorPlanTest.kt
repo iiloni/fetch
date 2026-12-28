@@ -18,6 +18,7 @@ class BarEditorPlanTest {
             button = 48f,
             inset = 4f,
             hasField = false,
+            fieldGap = null,
             lowerInset = 4f,
             addressMin = 112f,
             between = 80f,
@@ -166,11 +167,21 @@ class BarEditorPlanTest {
             assertTrue(plan.field!!.contains(center))
         }
         assertNull(barEditorPlan(bar, sizes).field)
-        // An unfolded card's too, whose tabs are not there to arrange.
-        val unfolded = barEditorPlan(bar, sizes.copy(inset = 8f, hasField = true))
-        assertEquals(Rect(8f, 8f, 372f, 56f), unfolded.field)
-        assertEquals(64f, unfolded.barHeight, 0f)
-        assertTrue(bar.before.plus(bar.after).all { unfolded.field!!.contains(unfolded.onBar.getValue(it)) })
+    }
+
+    @Test
+    fun anUnfoldedCardsFieldHasTheAddressAlone() {
+        // Its tabs are not there to arrange.
+        val sizes = sizes.copy(inset = 8f, hasField = true, fieldGap = 4f)
+        val plan = barEditorPlan(bar, sizes)
+        assertEquals(64f, plan.barHeight, 0f)
+        // One button before it and four after, each side with its gap.
+        assertEquals(Rect(8f + 48f + 4f, 8f, 372f - 48f * 4 - 4f, 56f), plan.field)
+        assertEquals(plan.address, plan.field)
+        assertTrue(bar.all.none { plan.field!!.contains(plan.onBar.getValue(it)) })
+        // With none before it, it reaches that end.
+        assertEquals(8f, barEditorPlan(bar.copy(before = emptyList()), sizes).field?.left)
+        assertEquals(372f, barEditorPlan(BarButtons(before = bar.before), sizes).field?.right)
     }
 
     @Test

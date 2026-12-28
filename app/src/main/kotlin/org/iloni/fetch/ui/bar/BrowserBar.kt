@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.absoluteOffset
@@ -1049,6 +1050,7 @@ fun BrowserBar(
                                     onMenuPlace = onMenuPlace,
                                     onMorePlace = onMorePlace,
                                     anchor = carries,
+                                    buttonsOutsideField = true,
                                 )
                             }
                         }
@@ -1292,7 +1294,10 @@ private fun BrowsingPill(
     }
 }
 
-/** The Expanded tier's bar as one card (spec: Responsive tiers): the tab [strip] over the [address] row. */
+/**
+ * The Expanded tier's bar as one card (spec: Responsive tiers): the tab [strip] over the [address] row, whose
+ * buttons stand on the card's glass, beside the address's field.
+ */
 @Composable
 private fun BrowsingCard(
     page: PageChrome,
@@ -1304,33 +1309,25 @@ private fun BrowsingCard(
     val inset = spacing.barInset(BarForm.TwoRows)
     Box(modifier.height(spacing.barHeight(BarForm.TwoRows))) {
         strip()
-        AddressField(
-            Modifier.align(Alignment.BottomCenter).padding(start = inset, end = inset, bottom = inset),
-            address,
-        )
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = inset, end = inset, bottom = inset)
+                .height(spacing.touchTarget)
+                .testTag(ADDRESS_ROW_TAG),
+        ) { address() }
         LoadProgress(page, Modifier.align(Alignment.BottomStart))
     }
 }
 
-/**
- * The [address]'s row on a card of two rows: all of it one field, sunk into the glass by its fill alone. The
- * buttons beside the address are in it too.
- */
+/** A field for the address on a card of two rows, sunk into the glass by its fill alone. */
 @Composable
-private fun AddressField(
-    modifier: Modifier = Modifier,
-    address: @Composable () -> Unit,
-) = Box(
-    modifier
-        .height(FetchTheme.spacing.touchTarget)
-        .clip(FetchTheme.shapes.pill)
-        .background(FetchTheme.colors.glassField)
-        .testTag(ADDRESS_ROW_TAG),
-) { address() }
+private fun Modifier.addressField(): Modifier = clip(FetchTheme.shapes.pill).background(FetchTheme.colors.glassField)
 
 /**
  * The Compact tier's bar as one card (spec: Responsive tiers): the [address] row, at the top where the pill's
- * address goes from there, over a row of [buttons], each in the middle of an equal share of it.
+ * address goes from there, over a row of [buttons], each in the middle of an equal share of it. All of the address's
+ * row is one field, with the buttons beside the address in it.
  */
 @Composable
 private fun PhoneCard(
@@ -1347,7 +1344,7 @@ private fun PhoneCard(
             Modifier.fillMaxSize().padding(start = inset, top = inset, end = inset, bottom = spacing.pillInset),
             Arrangement.SpaceBetween,
         ) {
-            AddressField(address = address)
+            Box(Modifier.height(spacing.touchTarget).addressField().testTag(ADDRESS_ROW_TAG)) { address() }
             Row(Modifier.fillMaxWidth().testTag(LOWER_ROW_TAG)) {
                 for (id in buttons) {
                     key(id) { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { button(id) } }
@@ -1360,7 +1357,8 @@ private fun PhoneCard(
 
 /**
  * The address with the bar's [buttons] before and after it, but for those [yielding]. The [activities] have
- * theirs right before the address, and a [standIn] takes the place of both.
+ * theirs right before the address, and a [standIn] takes the place of both. With [buttonsOutsideField], that place is a
+ * field of its own, as wide as the buttons leave it.
  */
 @Composable
 private fun BrowsingRow(
@@ -1388,16 +1386,15 @@ private fun BrowsingRow(
     /** Follows the page's address; null on its way out. */
     anchor: BarAnchor?,
     modifier: Modifier = Modifier,
+    buttonsOutsideField: Boolean = false,
 ) {
     val motion = FetchTheme.motion
+    val enter = fadeIn(motion.quick()) + expandHorizontally(motion.bar())
+    val exit = fadeOut(motion.quick()) + shrinkHorizontally(motion.bar())
 
     @Composable
     fun RowScope.place(id: BarAction) =
-        AnimatedVisibility(
-            visible = id !in yielding,
-            enter = fadeIn(motion.quick()) + expandHorizontally(motion.bar()),
-            exit = fadeOut(motion.quick()) + shrinkHorizontally(motion.bar()),
-        ) {
+        AnimatedVisibility(visible = id !in yielding, enter = enter, exit = exit) {
             BarButton(
                 id,
                 tabCount,
@@ -1411,14 +1408,25 @@ private fun BrowsingRow(
                 onMenuPlace,
             )
         }
+
+    // Goes with the last button on its side, so that the field then reaches the end of the row.
+    @Composable
+    fun RowScope.gapBeside(side: List<BarAction>) {
+        if (!buttonsOutsideField) return
+        AnimatedVisibility(visible = side.any { it !in yielding }, enter = enter, exit = exit) {
+            Spacer(Modifier.width(FetchTheme.spacing.fieldGap))
+        }
+    }
+    val field = if (buttonsOutsideField) Modifier.addressField().testTag(ADDRESS_FILL_TAG) else Modifier
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         buttons.before.forEach { place(it) }
+        gapBeside(buttons.before)
         AnimatedContent(
             targetState = standIn,
             // Its own changes, a title or a button of it, are no change of what stands here.
             contentKey = { it?.key },
             transitionSpec = { fadeIn(motion.quick()) togetherWith fadeOut(motion.quick()) using null },
-            modifier = Modifier.weight(1f).fillMaxHeight(),
+            modifier = Modifier.weight(1f).fillMaxHeight().then(field),
             label = "address",
         ) { shown ->
             // On its way out it takes no more taps.
@@ -1454,6 +1462,7 @@ private fun BrowsingRow(
                 }
             }
         }
+        gapBeside(buttons.after)
         buttons.after.forEach { place(it) }
     }
 }
@@ -2325,6 +2334,9 @@ private fun AddressLabel.text(): String =
 
 const val BAR_TAG = "bar"
 const val ADDRESS_ROW_TAG = "bar_address_row"
+
+/** The address's field on a card whose buttons stand outside it. */
+const val ADDRESS_FILL_TAG = "bar_address_fill"
 const val LOWER_ROW_TAG = "bar_lower_row"
 const val ADDRESS_TAG = "bar_address"
 const val MINI_PILL_TAG = "bar_mini"

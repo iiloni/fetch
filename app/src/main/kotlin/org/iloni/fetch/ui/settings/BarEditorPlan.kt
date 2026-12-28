@@ -12,8 +12,10 @@ internal data class BarEditorSizes(
     val button: Float,
     /** Between the edge of the bar and what is on it. */
     val inset: Float,
-    /** Whether the address's row is a field of its own. */
+    /** Whether the address is in a field. */
     val hasField: Boolean,
+    /** Between that field and the buttons beside it, which stand outside it; null where they are in it. */
+    val fieldGap: Float?,
     /** Between the address's row and one under it, and between that and the edge. */
     val lowerInset: Float,
     /** The least room the address is shown with. */
@@ -34,7 +36,7 @@ internal data class BarEditorSizes(
 internal data class BarEditorPlan(
     val onBar: Map<BarAction, Offset>,
     val address: Rect,
-    /** The field the address and the buttons beside it are in together; null on a bar without one. */
+    /** The field the address is in, alone or with the buttons beside it; null on a bar without one. */
     val field: Rect?,
     /** Where the row under the address starts; null on a bar without one. */
     val lowerTop: Float?,
@@ -79,7 +81,16 @@ internal fun barEditorPlan(
             // The address takes what its row has left over.
             val width = widths[item] + if (item == addressAt) spare else 0f
             centers[item] = Offset(x + width / 2, top + sizes.button / 2)
-            if (item == addressAt) address = Rect(x, top, x + width, top + sizes.button)
+            if (item == addressAt) {
+                val gap = sizes.fieldGap ?: 0f
+                address =
+                    Rect(
+                        left = x + if (item == items.first()) 0f else gap,
+                        top = top,
+                        right = x + width - if (item == items.last()) 0f else gap,
+                        bottom = top + sizes.button,
+                    )
+            }
             x += width
         }
     }
@@ -120,7 +131,11 @@ internal fun barEditorPlan(
             } + lowerCenters,
         address = address,
         field =
-            Rect(sizes.inset, sizes.inset, sizes.inset + room, addressBottom).takeIf { sizes.hasField },
+            when {
+                !sizes.hasField -> null
+                sizes.fieldGap != null -> address
+                else -> Rect(sizes.inset, sizes.inset, sizes.inset + room, addressBottom)
+            },
         lowerTop = lowerTop.takeIf { buttons.below != null },
         barHeight = barHeight,
         inTray =
