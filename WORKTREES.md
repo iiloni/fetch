@@ -9,7 +9,7 @@ agents can work side by side, each in its own worktree.
 Gradle builds of Fetch are heavy (GeckoView alone is about 250 MB to package). With `flock`
 installed, `./scripts/dev.sh check`, `test`, `lint`, `build` and `e2e` run one at a time
 per worktree, and those runs take turns for a host test slot. The slots are shared with
-Catch, Throw and Bounce: every repo's runs wait in one queue, in `$DEV_TURN_DIR` (by
+Catch, Throw, Bounce and Audio: every repo's runs wait in one queue, in `$DEV_TURN_DIR` (by
 default `dev-turn-slots-<uid>` under `$XDG_RUNTIME_DIR`, else `$TMPDIR` or `/tmp`). The run
 at the head of the queue holds a gate lock while it waits, so a run arriving later can never
 take a freed slot ahead of it, whichever repo it belongs to; the runs queued behind the head
@@ -40,8 +40,8 @@ same memory or the same daemon, it leaves alone:
 
 - 6 or 9 GB for every Fetch run that already holds a host slot or is building, less what its daemons hold
   by now,
-- the same for every run of Audio, the owner's other native app, whose builds have the same settings and share
-  Gradle's and Kotlin's daemons with Fetch's, and
+- the same for every run of Audio, the owner's other native app, whose builds share Gradle's and Kotlin's
+  daemons with Fetch's while both have the same settings, and
 - 7 GB for the emulator of every `e2e` run that is up or about to start, less what it holds by now.
 
 The wait for a build:
@@ -110,7 +110,7 @@ The wait above goes by what runs usually come to. One that grows without end is 
 - **Long `e2e` runs** get another emulator before that: each test adds to what the emulator holds, about 1 GB a minute.
   Once it holds more than 6 GB, the run starts a new one between two tests, with the same APKs and setup, which takes about
   35 seconds. Only an emulator that the checkout's own runs started is ever replaced.
-- **What is not limited:** a daemon started by a worktree from before these limits, by `./gradlew` or by an IDE, and
+- **What is not limited:** a daemon started by a worktree from before these limits, by Audio, by `./gradlew` or by an IDE, and
   every build that is given it; and emulators that `e2e` did not start. Kotlin may give a build the
   daemon that another one started, which then counts for that other one's limit. Should Linux end it for that, a build
   that only borrowed it does not say so.

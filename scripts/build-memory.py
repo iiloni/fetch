@@ -13,8 +13,8 @@ available, and what an idle Gradle daemon and Kotlin daemon hold that the run wi
 its build grows into that memory instead of asking for more. Runs that are already building have
 what they grow to set aside, less what their daemons hold by now, so nobody counts on memory that a
 build that has just begun is about to take, nor on a daemon that it will be given. That goes for the
-builds of Audio too, the owner's other native app: its runs take the same slots, and as its Gradle and
-Kotlin settings are the same, both apps' builds are given each other's daemons.
+builds of Audio too, the owner's other native app: its runs take the same slots, and while its Gradle
+and Kotlin settings are the same, both apps' builds are given each other's daemons.
 
 An end-to-end run builds like any other, and later asks for the EMULATOR_NEED_MB of its emulator
 (wait_for_emulator, for e2e.py), which can take over nothing. The emulators of all checkouts have
@@ -160,9 +160,9 @@ def native_root(directory: str) -> Path | None:
     return next((candidate.resolve() for candidate in (path, *path.parents) if native_app(candidate)), None)
 
 
-def gradle_property(name: str) -> str | None:
-    """[name] as Gradle reads it: the user's own gradle.properties go before the project's."""
-    for file in (GRADLE_HOME / "gradle.properties", ROOT / "gradle.properties"):
+def gradle_property(name: str, root: Path) -> str | None:
+    """[name] as Gradle reads it in [root]: the user's own gradle.properties go before the project's."""
+    for file in (GRADLE_HOME / "gradle.properties", root / "gradle.properties"):
         try:
             found = re.findall(rf"^\s*{re.escape(name)}\s*[=:]\s*(.*?)\s*$", file.read_text(), re.MULTILINE)
         except OSError:
@@ -172,32 +172,37 @@ def gradle_property(name: str) -> str | None:
     return None
 
 
-def text_in(file: str, pattern: str) -> str | None:
+def text_in(file: Path, pattern: str) -> str | None:
     try:
-        match = re.search(pattern, (ROOT / file).read_text(), re.MULTILINE)
+        match = re.search(pattern, file.read_text(), re.MULTILINE)
     except OSError:
         return None
     return match[1] if match else None
 
 
 class Settings:
-    """What a daemon must have been started with for this run to be given it."""
+    """What a daemon must have been started with for this run, or one in [root], to be given it."""
 
-    def __init__(self, arguments: list[str]):
-        self.gradle = text_in("gradle/wrapper/gradle-wrapper.properties", r"^distributionUrl=.*/gradle-([\d.]+)-")
-        self.kotlin = text_in("gradle/libs.versions.toml", r'^kotlin = "(.+)"')
-        self.options = set(shlex.split(gradle_property("org.gradle.jvmargs") or ""))
+    def __init__(self, arguments: list[str], root: Path | None = None):
+        root = root or ROOT
+        self.gradle = text_in(root / "gradle/wrapper/gradle-wrapper.properties", r"^distributionUrl=.*/gradle-([\d.]+)-")
+        self.kotlin = text_in(root / "gradle/libs.versions.toml", r'^kotlin = "(.+)"')
+        self.options = set(shlex.split(gradle_property("org.gradle.jvmargs", root) or ""))
         # Kotlin's daemon is started with Gradle's options if it has none of its own.
-        kotlin = gradle_property("kotlin.daemon.jvmargs")
+        kotlin = gradle_property("kotlin.daemon.jvmargs", root)
         self.kotlin_options = {
             option for option in (self.options if kotlin is None else shlex.split(kotlin)) if option.startswith("-X")
         }
-        home = gradle_property("org.gradle.java.home") or os.environ.get("JAVA_HOME")
+        home = gradle_property("org.gradle.java.home", root) or os.environ.get("JAVA_HOME")
         self.java = os.path.realpath(f"{home}/bin/java" if home else shutil.which("java") or "")
         # Anything that picks a daemon some other way. Then none is counted on.
         given = arguments + shlex.split(os.environ.get("GRADLE_OPTS", ""))
         special = r"--(no-)?daemon$|-D(org\.gradle\.(jvmargs|java\.home|daemon))\b|-[DP]kotlin\.daemon\b"
         self.is_usual = not any(re.match(special, argument) for argument in given)
+
+    def share_daemons(self, other: "Settings") -> bool:
+        names = ("gradle", "kotlin", "options", "kotlin_options", "java")
+        return all(getattr(self, name) == getattr(other, name) for name in names)
 
     def fit_gradle(self, process: Process) -> bool:
         if not self.is_usual or process.args[-1] != self.gradle or os.path.realpath(process.args[0]) != self.java:
@@ -451,14 +456,16 @@ def count(machine: Machine, settings: Settings, need: int, for_emulator: bool = 
         key=lambda daemon: daemon.memory,
     )
     own = grows_to(own_size())
-    runs = [(grows_to(size), root) for root, (_, size) in ahead.items()]
+    # Audio moves to a new Gradle or Kotlin on its own. Its runs are then given none of these.
+    apart = {r for r in ahead if native_app(r) == "audio" and not settings.share_daemons(Settings([], r))}
+    runs = [(grows_to(size), root) for root, (_, size) in ahead.items() if root not in apart]
     if not for_emulator:
         runs.append((own, None))
     runs.sort(key=lambda run: run[0])
     daemons, compilers = (list(reversed(found[: len(runs)])) for found in (idle, kotlin))
     given = {root: pair for (_, root), *pair in zip_longest(runs, daemons, compilers)}
     for root, (note, size) in ahead.items():
-        still = grows_to(size) - held(grows_to(size), *given[root])
+        still = grows_to(size) - held(grows_to(size), *given.get(root, (None, None)))
         have -= still
         lines.append(f"  - {gb(still)} GB will go to {note}")
     for emulator, still in emulators().items():

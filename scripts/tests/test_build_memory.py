@@ -38,12 +38,7 @@ class BuildMemoryTest(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.here = self.checkout("here")
-        (self.here / "gradle/wrapper").mkdir(parents=True)
-        (self.here / "gradle/wrapper/gradle-wrapper.properties").write_text(
-            "distributionUrl=https\\://services.gradle.org/distributions/gradle-9.9.4-bin.zip\n"
-        )
-        (self.here / "gradle/libs.versions.toml").write_text('[versions]\nkotlin = "2.4.21"\n')
-        (self.here / "gradle.properties").write_text(f"org.gradle.jvmargs={' '.join(OPTIONS)}\norg.gradle.caching=true\n")
+        self.set_up_gradle(self.here)
         self.other = self.checkout("other")
         self.foreign = self.tmp / "foreign"
         self.foreign.mkdir()
@@ -70,6 +65,19 @@ class BuildMemoryTest(unittest.TestCase):
         root = self.tmp / name
         root.mkdir()
         (root / "settings.gradle.kts").write_text(settings)
+        return root
+
+    def set_up_gradle(self, root: Path, version: str = "9.9.4"):
+        (root / "gradle/wrapper").mkdir(parents=True, exist_ok=True)
+        (root / "gradle/wrapper/gradle-wrapper.properties").write_text(
+            f"distributionUrl=https\\://services.gradle.org/distributions/gradle-{version}-bin.zip\n"
+        )
+        (root / "gradle/libs.versions.toml").write_text('[versions]\nkotlin = "2.4.21"\n')
+        (root / "gradle.properties").write_text(f"org.gradle.jvmargs={' '.join(OPTIONS)}\norg.gradle.caching=true\n")
+
+    def audio(self) -> Path:
+        root = self.checkout("audio", AUDIO_SETTINGS)
+        self.set_up_gradle(root)
         return root
 
     def have(self, *arguments: str, for_emulator: bool = False, size: str = "heavy") -> float:
@@ -227,7 +235,7 @@ class BuildMemoryTest(unittest.TestCase):
 
     def test_a_build_of_audio_has_what_it_grows_to_set_aside(self):
         self.machine.set_available(20)
-        audio = self.checkout("audio", AUDIO_SETTINGS)
+        audio = self.audio()
         lock = self.take_slot(1, f"check in {audio} since 00:10")
         self.assertEqual((self.have(), self.have(for_emulator=True)), (13, 13))
         Path(lock.name).write_text(f"test (light) in {audio} since 00:10\n")
@@ -242,11 +250,14 @@ class BuildMemoryTest(unittest.TestCase):
 
     def test_a_daemon_that_audio_used_counts_unless_a_run_of_audio_is_given_it(self):
         self.machine.set_available(20)
-        audio = self.checkout("audio", AUDIO_SETTINGS)
+        audio = self.audio()
         self.machine.gradle(100, 6, self.here, audio)
         self.assertEqual(self.have(), 26)
         self.take_slot(1, f"check in {audio} since 00:10")
-        self.assertEqual(self.have(), 19)
+        self.assertEqual((self.have(), self.have(for_emulator=True)), (19, 19))
+        # With another Gradle it is given none of these, and takes its 7 GB beside them.
+        self.set_up_gradle(audio, version="9.10")
+        self.assertEqual((self.have(), self.have(for_emulator=True)), (19, 13))
 
     def test_an_end_to_end_run_of_older_scripts_that_has_built_takes_no_more(self):
         lock = self.take_slot(1, f"e2e in {self.other} since 00:10")
@@ -487,14 +498,14 @@ class BuildMemoryTest(unittest.TestCase):
         self.assertEqual(self.stopped(), [])
 
     def test_a_daemon_that_audio_used_is_not_stopped(self):
-        audio = self.checkout("audio", AUDIO_SETTINGS)
+        audio = self.audio()
         self.machine.gradle(100, 5, audio, self.other, options=("-Xmx4g",))
         self.machine.gradle(101, 5, self.other, audio)
         self.assertEqual(self.stopped(), [])
         self.assertEqual(self.stopped(for_emulator=True), [])
 
     def test_no_daemon_is_stopped_that_a_run_of_audio_may_be_given(self):
-        audio = self.checkout("audio", AUDIO_SETTINGS)
+        audio = self.audio()
         pid = self.stale()
         self.take_slot(1, f"check in {audio} since 00:10")
         self.assertEqual(self.stopped(), [])
