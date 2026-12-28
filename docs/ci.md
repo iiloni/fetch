@@ -194,13 +194,16 @@ All of them are offline. The test of uBlock Origin's upgrade is not, and runs on
 
 It is the only run that is sure to test everything, as no pull request needs one. So nobody may pass over a red one.
 
-- **When:** 09:17 and 21:17 UTC, on the newest commit. GitHub may start it later. A run takes about 20 minutes, and longer if it has to repeat something.
+- **When:** 09:17 and 21:17 UTC, on the newest commit. GitHub may start it later. A run takes about 15 minutes, up to 35 at full size, and longer if it has to repeat something.
   Runs on `main` and on release tags never cancel each other.
 - **Skipped** only if the last full run that ended passed, and since then only files changed that neither the app nor these tests
   use. [`scripts/commit-runs.py`](../scripts/commit-runs.py) lists those (`OUTSIDE_THE_APP`). A file that nobody has listed, a run that was cancelled or red, or no
   answer from GitHub means that it runs.
 - **Repeats:** each shard runs every test that failed 10 more times by itself, on a new emulator.
 - **By hand**, for instance after a fix: `gh workflow run e2e.yml --ref main`. Without a `filter`, it counts as a full run.
+- **At full size** once a week, Mondays at 03:17 UTC, and with `-f full_size=true`. All others have a display of half the size and a compiled Fetch
+  ([rules/e2e.md](rules/e2e.md)), which halves their time. Each kind can find what the other does not, so they are kept apart: whether a run is needed, and what makes up
+  for a failure, goes by runs of the same kind alone. So a later pass at half size does not hide a failure at full size.
 
 This prints the last result, and `--json` prints it for a script:
 
@@ -216,6 +219,10 @@ The same text is in the run's summary, and the same JSON in its artifact `e2e-ve
 | `flake` | Green, with a warning | A test failed, then passed all 10 repeats | Report the flaky test |
 | `failed` | Red | A test failed again. Its error and the merges since the last run that passed are listed | File a task and fix it, starting from those merges |
 | `unclear` | Red | The run broke off, or part of it is missing | Read why. If it lists no test, `gh run rerun <run> --failed`; a test that it lists counts as `failed` |
+
+**The weekly run's result** is in the same place: `latest` prints it below the other, and its JSON has it in `fullSize`, with a `verdict`, `isOverdue` (after a week) and the rest of its own.
+`stopsReleases` names a failure of either. If the same app had passed at half size, the verdict says so (`passedAtOtherSize`). Begin with the pixels then, or with what a slow phone does.
+Look into it with `-f full_size=true -f filter=<Test>`. After the fix is merged, `gh workflow run e2e.yml --ref main -f full_size=true` settles it. The next weekly run would too.
 
 Never rerun a `failed` run to turn it green: that hides what it found. A rerun lifts nothing until it has passed. `isOverdue` in the JSON means that no scheduled run has begun for 15 hours.
 **While the last full run is red, nothing can be released** ([releases.md](releases.md#the-end-to-end-tests-before-a-release)).

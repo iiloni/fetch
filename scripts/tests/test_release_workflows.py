@@ -186,11 +186,15 @@ class LabelTest(unittest.TestCase):
 
     def test_main_runs_twice_a_day_and_not_after_a_merge(self):
         self.assertEqual(set(self.e2e["on"]), {"pull_request", "workflow_dispatch", "schedule"})
-        (schedule,) = self.e2e["on"]["schedule"]
+        schedule, weekly = self.e2e["on"]["schedule"]
         minute, hours, *days = schedule["cron"].split()
         first, second = map(int, hours.split(","))
         self.assertEqual((second - first, days), (12, ["*", "*", "*"]))
         self.assertNotEqual(int(minute), 0)
+        # And once a week at full size, not at the same time.
+        minute, hour, *days = weekly["cron"].split()
+        self.assertNotIn(int(hour), (first, second))
+        self.assertRegex(" ".join(days), r"^\* \* [0-6]$")
 
     def test_no_run_on_main_or_a_tag_cancels_another(self):
         for name, ref, kind in (
@@ -210,15 +214,28 @@ class LabelTest(unittest.TestCase):
 
     def test_the_title_tells_a_run_of_chosen_tests(self):
         title = self.e2e["run-name"]
-        for filter_, upgrade, expected in (
-            ("PageTest", False, "Chosen tests: PageTest"),
-            ("", True, "Chosen tests: uBlock Origin upgrade"),
-            ("", False, ""),
-            (None, None, ""),
+        usual, weekly = (each["cron"] for each in self.e2e["on"]["schedule"])
+        for filter_, upgrade, full_size, cron, expected in (
+            ("PageTest", False, False, None, "Chosen tests: PageTest"),
+            ("PageTest", False, True, None, "Chosen tests: PageTest"),
+            ("", True, False, None, "Chosen tests: uBlock Origin upgrade"),
+            ("", False, False, None, ""),
+            ("", False, True, None, release.commit_runs.FULL_SIZE_TITLE),
+            (None, None, None, None, ""),
+            (None, None, None, usual, ""),
+            (None, None, None, weekly, release.commit_runs.FULL_SIZE_TITLE),
         ):
-            given = title.replace("inputs.filter", repr(filter_)).replace("inputs.ublock_upgrade", repr(upgrade))
-            self.assertEqual(evaluate(given, {"event": {}}), expected)
+            with self.subTest(filter=filter_, upgrade=upgrade, full_size=full_size, cron=cron):
+                def given(text):
+                    text = text.replace("inputs.filter", repr(filter_)).replace("inputs.ublock_upgrade", repr(upgrade))
+                    return evaluate(text.replace("inputs.full_size", repr(full_size)), {"event": {"schedule": cron}})
+
+                self.assertEqual(given(title), expected)
+                # What the run is called is what it is.
+                self.assertEqual(given(self.e2e["env"]["FULL_SIZE"]), "yes" if full_size or cron == weekly else "")
         self.assertIn(f"'{release.commit_runs.CHOSEN_TITLE}{{0}}'", title)
+        run = next(step for step in self.e2e["jobs"]["shard"]["steps"] if step.get("name") == "Run the tests")
+        self.assertIn(" ${FULL_SIZE:+--full-size} ", run["run"])
 
     def test_a_scheduled_run_with_nothing_to_test_ends_with_its_plan(self):
         github = {"event_name": "schedule", "ref": "refs/heads/main", "ref_type": "branch", "run_id": 7, "event": {}}

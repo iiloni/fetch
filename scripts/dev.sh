@@ -785,7 +785,7 @@ Usage: ./scripts/dev.sh <command>
                        --target (or ANDROID_SERIAL) picks another: a serial, or an unambiguous
                        serial prefix or part of the model or device name in adb devices -l
                        (100.92., sm_f966)
-  e2e [--keep] [--repeat <n>] [--repeat-failed <n>] [--shard <i>/<n>] [filter]
+  e2e [--full-size] [--keep] [--repeat <n>] [--repeat-failed <n>] [--shard <i>/<n>] [filter]
                        End-to-end tests (app/src/androidTest): the real app and engine on a
                        headless emulator that this run creates and removes again. No other
                        device is ever touched. Run them here to write or debug a test or for
@@ -793,7 +793,9 @@ Usage: ./scripts/dev.sh <command>
                        gh workflow run e2e.yml --ref <branch> -f filter=<filter>, and the full set
                        with the run e2e label. filter runs only the tests whose Class#name
                        contains it, or any of several names separated by commas, each of which
-                       must match a test. --repeat runs them n times over, and --shard 2/4 only the
+                       must match a test. The display has half a phone's pixels, and Fetch is compiled
+                       and not debuggable. --full-size has all of them and the plain debug build, as
+                       run-as and a debugger need. --repeat runs them n times over, and --shard 2/4 only the
                        second quarter of all that, as GitHub's runners share the full set.
                        --repeat-failed runs each test that failed n times more on a new emulator, and
                        passes if it then passes every time, as the full runs on main do. --keep

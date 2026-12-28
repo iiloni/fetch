@@ -13,6 +13,9 @@ A full run's verdict is one of:
 
 The run is green for the first two. The verdict is in its summary for people, and in the artifact
 e2e-verdict for scripts. Which runs count for a commit is scripts/commit-runs.py's to say.
+
+Once a week the full set runs at full size (FULL_SIZE): on a display with all of a phone's pixels, and with Fetch as
+slow as a debug build is. Those runs are a line of their own beside the others, here as for the releases.
 """
 
 from __future__ import annotations
@@ -33,6 +36,8 @@ ARTIFACT = "e2e-verdict"
 VERDICT = "verdict.json"
 # Two scheduled runs are 12 hours apart, and GitHub may start one more than an hour late.
 OVERDUE = timedelta(hours=15)
+# And two at full size a week.
+OVERDUE_AT_FULL_SIZE = timedelta(days=7, hours=6)
 MERGES_SHOWN = 50
 
 
@@ -76,12 +81,16 @@ def plan(environment: dict, is_needed) -> tuple[str, str]:
     return CHOSEN, "Not a full run on main, so it says nothing about main."
 
 
+def is_at_full_size() -> bool:
+    return bool(os.environ.get("FULL_SIZE"))
+
+
 def plan_command():
     def is_needed():
         full_runs = commit_runs.FullRuns(os.environ["GITHUB_REPOSITORY"])
         own = int(os.environ["GITHUB_RUN_ID"])
         # A rerun is in the list with what it came to before.
-        runs = [run for run in full_runs.newest_first() if run.id < own]
+        runs = [run for run in commit_runs.of_size(full_runs.newest_first(), is_at_full_size()) if run.id < own]
         return commit_runs.is_run_needed(os.environ["GITHUB_SHA"], runs, commit_runs.Commits(ROOT))
 
     mode, why = plan(dict(os.environ), is_needed)
@@ -184,11 +193,18 @@ def told(test: dict) -> str:
 
 def as_text(verdict: dict) -> str:
     """The verdict for people, as Markdown."""
-    lines = [f"### End-to-end tests on main: {HEADLINES[verdict['result']]}", ""]
+    is_full_size = verdict.get("isFullSize", False)
+    lines = [f"### End-to-end tests on main{' at full size' if is_full_size else ''}: {HEADLINES[verdict['result']]}", ""]
     lines += [f"Commit {verdict['commit']}, {verdict['finished']}, {verdict['url']}", ""]
     lines += [f"- {problem}" for problem in verdict["problems"]] + ([""] if verdict["problems"] else [])
     for test in verdict["tests"]:
         lines += [f"**{test['test']}** {told(test)}", "", code(test.get("errorAgain") or test["error"]), ""]
+    if verdict["result"] == FAILED and (other := verdict.get("passedAtOtherSize")):
+        lines += [
+            f"The same app passed at {'half' if is_full_size else 'full'} size ({other}), so begin with what differs: how many pixels "
+            "there are for a dp, and that Fetch is slower at full size.",
+            "",
+        ]
     if verdict["result"] in (FAILED, UNCLEAR):
         since, merges = verdict["since"], verdict["merges"]
         if not since:
@@ -210,11 +226,13 @@ def verdict_command(folder: Path) -> int:
     verdict["problems"] += unreadable
     if unreadable and verdict["result"] != FAILED:
         verdict["result"] = UNCLEAR
-    since = merges = None
+    since = merges = other = None
+    full = is_at_full_size()
     try:
         commits = commit_runs.Commits(ROOT)
         runs = [run for run in commit_runs.FullRuns(repository).newest_first() if run.id != int(run_id)]
-        if since := commit_runs.last_pass_before(sha, runs, commits):
+        other = commit_runs.last_pass_of_the_app(sha, commit_runs.of_size(runs, not full), commits)
+        if since := commit_runs.last_pass_before(sha, commit_runs.of_size(runs, full), commits):
             merges = merges_between(commits, since.sha, sha)
     except Exception as error:  # noqa: BLE001 - the verdict does not depend on it
         verdict["problems"].append(f"The earlier runs could not be read: {error}")
@@ -224,6 +242,8 @@ def verdict_command(folder: Path) -> int:
         "commit": sha,
         "run": int(run_id),
         "url": f"https://github.com/{repository}/actions/runs/{run_id}",
+        "isFullSize": full,
+        "passedAtOtherSize": other and other.url,
         "finished": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "tests": verdict["tests"],
         "problems": verdict["problems"],
@@ -258,7 +278,20 @@ def read_verdict(repository: str, run_id: int) -> dict | None:
 
 
 def latest(runs: list, read, now: datetime, repository: str, commits) -> dict:
-    """The last result of [runs], the newest first, with what has happened since."""
+    """The last result of [runs], the newest first, with what has happened since, and in `fullSize` the same of the
+    weekly ones at full size."""
+    usual = latest_of(commit_runs.of_size(runs, False), read, now, OVERDUE, commits)
+    weekly = latest_of(commit_runs.of_size(runs, True), read, now, OVERDUE_AT_FULL_SIZE, commits)
+    return {
+        "repository": repository,
+        **usual,
+        # Either does. A script that only looks here is not to miss the other.
+        "stopsReleases": usual["stopsReleases"] or weekly["stopsReleases"],
+        "fullSize": weekly,
+    }
+
+
+def latest_of(runs: list, read, now: datetime, overdue: timedelta, commits) -> dict:
     ended = next((run for run in runs if run.state in ("passed", "failed", "unfinished")), None)
     verdict = None
     if ended:
@@ -284,27 +317,32 @@ def latest(runs: list, read, now: datetime, repository: str, commits) -> dict:
     scheduled = next((run for run in runs if run.event == "schedule"), None)
     started = scheduled and datetime.fromisoformat(scheduled.created.replace("Z", "+00:00"))
     return {
-        "repository": repository,
         "verdict": verdict,
         "running": running and running.url,
         "stopsReleases": failure and failure.url,
         "lastScheduled": scheduled and {"started": scheduled.created, "url": scheduled.url, "wasSkipped": scheduled.state == "other"},
-        "isOverdue": not started or now - started > OVERDUE,
+        "isOverdue": not started or now - started > overdue,
     }
 
 
 def latest_as_text(answer: dict) -> str:
+    weekly = answer["fullSize"]
+    usual = {**answer, "stopsReleases": answer["stopsReleases"] if answer["stopsReleases"] != weekly["stopsReleases"] else None}
+    return f"{one_as_text(usual)}\n{one_as_text(weekly, ' at full size')}"
+
+
+def one_as_text(answer: dict, size: str = "") -> str:
     verdict, scheduled = answer["verdict"], answer["lastScheduled"]
-    lines = [as_text(verdict) if verdict else "No full run on main has ended yet.\n"]
+    lines = [as_text(verdict) if verdict else f"No full run on main{size} has ended yet.\n"]
     if answer["running"]:
-        lines.append(f"A full run is in progress: {answer['running']}")
+        lines.append(f"A full run{size} is in progress: {answer['running']}")
     if answer["stopsReleases"]:
-        lines.append(f"Nothing can be released until a full run passes after this one: {answer['stopsReleases']}")
+        lines.append(f"Nothing can be released until a full run{size} passes after this one: {answer['stopsReleases']}")
     if scheduled and scheduled["wasSkipped"]:
-        lines.append(f"The last scheduled run ({scheduled['started']}) had nothing new to test: {scheduled['url']}")
+        lines.append(f"The last scheduled run{size} ({scheduled['started']}) had nothing new to test: {scheduled['url']}")
     if answer["isOverdue"]:
         since = f"since {scheduled['started']}" if scheduled else "yet"
-        lines.append(f"OVERDUE: there has been no scheduled run {since}. See whether GitHub has turned the schedule off.")
+        lines.append(f"OVERDUE: there has been no scheduled run{size} {since}. See whether GitHub has turned the schedule off.")
     return "\n".join(lines).rstrip() + "\n"
 
 

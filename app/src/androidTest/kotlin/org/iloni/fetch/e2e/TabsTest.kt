@@ -160,7 +160,7 @@ class TabsTest {
         fetch.awaitPageShows(GREEN)
         fetch.resizeDisplay(width = 2400, height = 1080, density = 420)
         // All of it: the page is nearly as wide for a moment while the display still turns.
-        val whole = 2_400
+        val whole = fetch.px(2_400)
         fetch.await("the page fills the screen on its side") { widthOf(GREEN) == whole }
 
         fetch.dragUpFrom(fetch.labelled("localhost"), by = 0.1f) {
