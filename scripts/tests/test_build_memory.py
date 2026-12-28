@@ -18,7 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
-from fake_memory import FETCH_SETTINGS, JAVA, OPTIONS, FakeMachine  # noqa: E402
+from fake_memory import AUDIO_SETTINGS, FETCH_SETTINGS, JAVA, OPTIONS, FakeMachine  # noqa: E402
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("build_memory", SCRIPTS / "build-memory.py")
@@ -66,10 +66,10 @@ class BuildMemoryTest(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def checkout(self, name: str) -> Path:
+    def checkout(self, name: str, settings: str = FETCH_SETTINGS) -> Path:
         root = self.tmp / name
         root.mkdir()
-        (root / "settings.gradle.kts").write_text(FETCH_SETTINGS)
+        (root / "settings.gradle.kts").write_text(settings)
         return root
 
     def have(self, *arguments: str, for_emulator: bool = False, size: str = "heavy") -> float:
@@ -224,6 +224,29 @@ class BuildMemoryTest(unittest.TestCase):
         self.take_slot(3, f"check in {self.other} since 00:10").close()
         with mock.patch.dict(os.environ, FETCH_SLOT_LOCK=str(self.turn / "slot-2.lock")):
             self.assertEqual(self.have(), 8)
+
+    def test_a_build_of_audio_has_what_it_grows_to_set_aside(self):
+        self.machine.set_available(20)
+        audio = self.checkout("audio", AUDIO_SETTINGS)
+        lock = self.take_slot(1, f"check in {audio} since 00:10")
+        self.assertEqual((self.have(), self.have(for_emulator=True)), (13, 13))
+        Path(lock.name).write_text(f"test (light) in {audio} since 00:10\n")
+        self.assertEqual(self.have(), 16)
+        # Once it builds, less what its daemons hold.
+        self.machine.gradle(100, 2, audio, state="busy")
+        self.machine.kotlin(101, 1)
+        self.assertEqual(self.have(), 19)
+        # One without a slot, as for trying the app, is not known to be light.
+        lock.close()
+        self.assertEqual(self.have(), 16)
+
+    def test_a_daemon_that_audio_used_counts_unless_a_run_of_audio_is_given_it(self):
+        self.machine.set_available(20)
+        audio = self.checkout("audio", AUDIO_SETTINGS)
+        self.machine.gradle(100, 6, self.here, audio)
+        self.assertEqual(self.have(), 26)
+        self.take_slot(1, f"check in {audio} since 00:10")
+        self.assertEqual(self.have(), 19)
 
     def test_an_end_to_end_run_of_older_scripts_that_has_built_takes_no_more(self):
         lock = self.take_slot(1, f"e2e in {self.other} since 00:10")
@@ -462,6 +485,24 @@ class BuildMemoryTest(unittest.TestCase):
         self.machine.gradle(103, 5, self.tmp / "gone", options=("-Xmx4g",))
         self.machine.gradle(104, 5, options=("-Xmx4g",))
         self.assertEqual(self.stopped(), [])
+
+    def test_a_daemon_that_audio_used_is_not_stopped(self):
+        audio = self.checkout("audio", AUDIO_SETTINGS)
+        self.machine.gradle(100, 5, audio, self.other, options=("-Xmx4g",))
+        self.machine.gradle(101, 5, self.other, audio)
+        self.assertEqual(self.stopped(), [])
+        self.assertEqual(self.stopped(for_emulator=True), [])
+
+    def test_no_daemon_is_stopped_that_a_run_of_audio_may_be_given(self):
+        audio = self.checkout("audio", AUDIO_SETTINGS)
+        pid = self.stale()
+        self.take_slot(1, f"check in {audio} since 00:10")
+        self.assertEqual(self.stopped(), [])
+        self.assertEqual(self.stopped(for_emulator=True), [])
+        # Once it builds, it has another.
+        self.machine.gradle(102, 5, audio, state="busy")
+        self.assertEqual(self.stopped(), [pid])
+        self.assertEqual(self.stopped(for_emulator=True), [pid])
 
     def test_a_daemon_that_fits_is_stopped_for_an_emulator_alone(self):
         pid, kotlin = self.sleeper().pid, self.sleeper().pid

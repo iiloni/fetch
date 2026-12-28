@@ -7,6 +7,7 @@ from pathlib import Path
 JAVA = "/jdk/bin/java"
 OPTIONS = ("-XX:+UseParallelGC", "-Xmx6g", "-Dfile.encoding=UTF-8")
 FETCH_SETTINGS = 'rootProject.name = "fetch"\n'
+AUDIO_SETTINGS = '// Known by this name.\nrootProject.name = "audio"\n'
 OPENS = "--add-opens=java.base/java.lang=ALL-UNNAMED"
 
 

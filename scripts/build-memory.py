@@ -12,7 +12,9 @@ A build needs what it grows to, and a margin (LIGHT, HEAVY). Counted towards tha
 available, and what an idle Gradle daemon and Kotlin daemon hold that the run will take over, since
 its build grows into that memory instead of asking for more. Runs that are already building have
 what they grow to set aside, less what their daemons hold by now, so nobody counts on memory that a
-build that has just begun is about to take, nor on a daemon that it will be given.
+build that has just begun is about to take, nor on a daemon that it will be given. That goes for the
+builds of Audio too, the owner's other native app: its runs take the same slots, and as its Gradle and
+Kotlin settings are the same, both apps' builds are given each other's daemons.
 
 An end-to-end run builds like any other, and later asks for the EMULATOR_NEED_MB of its emulator
 (wait_for_emulator, for e2e.py), which can take over nothing. The emulators of all checkouts have
@@ -142,16 +144,20 @@ def is_connected(pid: int) -> bool:
 # --- What this checkout's build runs with --------------------------------------------------
 
 
-def fetch_root(directory: str) -> Path | None:
-    """The Fetch checkout that [directory] is in."""
+def native_app(root: Path) -> str | None:
+    """Which of the apps whose builds share daemons [root] is a checkout of: `fetch` or `audio`."""
+    try:
+        settings = (root / "settings.gradle.kts").read_text()
+    except OSError:
+        return None
+    match = re.search(r'^rootProject\.name = "(fetch|audio)"', settings, re.MULTILINE)
+    return match[1] if match else None
+
+
+def native_root(directory: str) -> Path | None:
+    """The checkout of Fetch or Audio that [directory] is in."""
     path = Path(directory)
-    for candidate in (path, *path.parents):
-        try:
-            if 'rootProject.name = "fetch"' in (candidate / "settings.gradle.kts").read_text():
-                return candidate.resolve()
-        except OSError:
-            continue
-    return None
+    return next((candidate.resolve() for candidate in (path, *path.parents) if native_app(candidate)), None)
 
 
 def gradle_property(name: str) -> str | None:
@@ -260,15 +266,15 @@ class Daemon:
 
     @property
     def root(self) -> Path | None:
-        """The Fetch checkout it builds, or built last."""
-        return fetch_root(self.log.directories[-1]) if self.log.directories else None
+        """The checkout of Fetch or Audio it builds, or built last."""
+        return native_root(self.log.directories[-1]) if self.log.directories else None
 
     def users(self) -> list[Path | None]:
-        """The Fetch checkouts that built with it, and None for another project's directory.
+        """The checkouts of Fetch and Audio that built with it, and None for another project's directory.
 
         Without those that are gone, as a worktree is after its merge: they have no use for it now.
         """
-        roots = [(name, fetch_root(name)) for name in self.log.directories]
+        roots = [(name, native_root(name)) for name in self.log.directories]
         return [root for name, root in roots if root or Path(name).exists()]
 
 
@@ -342,10 +348,13 @@ def held_slots() -> list[tuple[Path, str, str, str]]:
 
 
 def building() -> dict[Path, tuple[str, Size]]:
-    """The Fetch runs that hold a slot of the shared queue and will build, or do, by checkout: note and size."""
+    """The runs of Fetch and Audio that hold a slot of the shared queue and will build, or do.
+
+    By checkout: note and size. Audio marks its light runs as dev.sh does here.
+    """
     found = {}
     for lock, note, command, directory in held_slots():
-        root = fetch_root(directory) if directory else None
+        root = native_root(directory) if directory else None
         # Older versions of e2e.py keep their slot for the emulator, and say when their build is done.
         if root and lock.name != e2e.EMULATOR_SLOT and not command.endswith(e2e.BUILT):
             found[root] = (note, LIGHT if command.endswith(LIGHT_MARK) else HEAVY)
@@ -483,6 +492,10 @@ class Watch:
     before. A build that would still connect in the instant between is given another daemon by
     Gradle's client.
 
+    Audio's script never stops a daemon and counts on those of Fetch, so one that a checkout of Audio
+    has used is left to its idle limit, and none is stopped while a run of Audio in a slot has yet to
+    be given one.
+
     An emulator can take over no daemon, so [for_emulator] one that fits is stopped too, once every
     run in a slot has the daemon it builds with. To a build that waits, what it held counts as much
     once it is free.
@@ -495,15 +508,19 @@ class Watch:
 
     def is_spare(self, daemon: Daemon, machine: Machine) -> bool:
         """Whether neither this run nor one that holds a slot may be given [daemon]."""
+        waiting = set(building()) - {other.root for other in machine.daemons if not other.is_idle}
         if self.for_emulator:
-            return set(building()) <= {other.root for other in machine.daemons if not other.is_idle}
+            return not waiting
+        # One that does not fit here may fit there.
+        if any(native_app(root) == "audio" for root in waiting):
+            return False
         return not set(daemon.users()) & set(building()) and not self.settings.fit_gradle(daemon.process)
 
     def is_quiet(self, daemon: Daemon, machine: Machine) -> bool:
         return (
             daemon.is_idle
             and daemon.users()
-            and all(daemon.users())
+            and all(root and native_app(root) == "fetch" for root in daemon.users())
             and self.is_spare(daemon, machine)
             and all(child in machine.kotlin for child in daemon.children)
             and not any(is_connected(process.pid) for process in (daemon.process, *daemon.children))

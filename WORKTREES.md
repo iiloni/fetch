@@ -35,11 +35,13 @@ was measured to come to, and a margin, or half of the memory on a smaller machin
 A light run says so in its slot once it builds (`test (light) in …`). A further Gradle task, `--tests` or JVM
 options on its command line make it heavy. Counted towards what a run waits for is
 what is available, and what an idle Gradle daemon and Kotlin daemon hold if the run will be given them:
-ones started with this checkout's settings that no other project uses. So that no two runs count on the
+ones started with this checkout's settings that no project but Fetch and Audio uses. So that no two runs count on the
 same memory or the same daemon, it leaves alone:
 
 - 6 or 9 GB for every Fetch run that already holds a host slot or is building, less what its daemons hold
-  by now, and
+  by now,
+- the same for every run of Audio, the owner's other native app, whose builds have the same settings and share
+  Gradle's and Kotlin's daemons with Fetch's, and
 - 7 GB for the emulator of every `e2e` run that is up or about to start, less what it holds by now.
 
 The wait for a build:
@@ -53,7 +55,8 @@ The wait for a build:
   would stay until its idle limit. A waiting run ends one with a plain `SIGTERM`, and its
   Kotlin daemon with it, after watching it for 15 seconds: idle by its own log, used by Fetch
   checkouts alone, without any other process of its own, with nothing connected and no CPU time used.
-  It never touches a busy daemon, an idle one that fits, or one whose checkout has a run in a slot.
+  It never touches a busy daemon, an idle one that fits, or one whose checkout has a run in a slot. Nor
+  one that Audio has used, or any while a run of Audio in a slot has yet to be given a daemon.
   It also ends an emulator left up by `--keep` that has been unused for 5 minutes, and an `e2e` run
   the one its own checkout kept, if that is what its build lacks.
 - **Settings:** `FETCH_BUILD_MEMORY_MB` replaces the 9 or 10 GB a run waits for, and 0 turns the check off, also for emulators. Without
