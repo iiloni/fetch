@@ -2,6 +2,7 @@
 
     e2e-main.py latest [--json]   prints the last result, read from GitHub with `gh`
     e2e-main.py plan              (workflow) what a run is: the full set, chosen tests, or nothing to do
+    e2e-main.py times             (workflow) how long each test took in the last full run on main
     e2e-main.py verdict <folder>  (workflow) one verdict of the shards' outcome.json files in <folder>
 
 A full run's verdict is one of:
@@ -100,6 +101,57 @@ def plan_command():
         append("GITHUB_STEP_SUMMARY", f"### Nothing to test\n\n{why}\n")
 
 
+# --- times -----------------------------------------------------------------------------------------
+
+# How many of main's last verdicts to look into, as those of runs at full size have none to go by.
+VERDICTS_READ = 5
+
+
+def last_times(repository: str, api, read) -> dict[str, float]:
+    """The seconds that each test took in the last of main's full runs, at half size like most runs.
+
+    One that failed or broke off lacks some, which come from the ones before it.
+    """
+    # A fork can call its branch `main` too.
+    page = api(f"repos/{repository}/actions/artifacts?name={ARTIFACT}&per_page=30")
+    of_main = [
+        artifact["workflow_run"]["id"]
+        for artifact in page["artifacts"]
+        if not artifact["expired"]
+        and artifact["workflow_run"]["head_branch"] == "main"
+        and artifact["workflow_run"]["head_repository_id"] == artifact["workflow_run"]["repository_id"]
+    ]
+    times: dict[str, float] = {}
+    for run_id in sorted(of_main, reverse=True)[:VERDICTS_READ]:
+        try:
+            verdict = read(run_id)
+        except (subprocess.SubprocessError, OSError, ValueError) as error:
+            print(f"The verdict of run {run_id} could not be read: {said(error)}")
+            continue
+        if verdict.get("isFullSize"):
+            continue
+        times = {**verdict.get("times", {}), **times}
+        if verdict.get("times") and verdict["result"] == PASSED:
+            break
+    return times
+
+
+def said(error: Exception) -> str:
+    return str(getattr(error, "stderr", None) or error).strip()
+
+
+def times_command():
+    """The times as the output `times`. Without them the tests are split by their number, so nothing here is an error."""
+    try:
+        repository = os.environ["GITHUB_REPOSITORY"]
+        times = last_times(repository, commit_runs.gh_api, lambda run_id: download_verdict(repository, run_id))
+        print(f"The times of {len(times)} tests are known." if times else "No full run on main has left times that can be read.")
+    except Exception as error:  # noqa: BLE001 - see above
+        times = {}
+        print(f"The times of the tests could not be read: {said(error)}")
+    append("GITHUB_OUTPUT", f"times={json.dumps(times, separators=(',', ':'))}\n")
+
+
 # --- verdict ---------------------------------------------------------------------------------------
 
 PASSED = "passed"
@@ -167,6 +219,10 @@ def read_outcomes(folder: Path) -> tuple[list[dict], list[str]]:
         except (ValueError, KeyError, TypeError, IndexError) as error:
             unreadable.append(f"{file.relative_to(folder)} cannot be read: {error!r}")
     return outcomes, unreadable
+
+
+def times_of(outcomes: list[dict]) -> dict[str, float]:
+    return dict(sorted((test, seconds) for outcome in outcomes for test, seconds in outcome.get("times", {}).items()))
 
 
 HEADLINES = {
@@ -249,6 +305,7 @@ def verdict_command(folder: Path) -> int:
         "problems": verdict["problems"],
         "since": since and {"commit": since.sha, "run": since.id, "url": since.url},
         "merges": merges,
+        "times": times_of(outcomes),
     }
     Path(VERDICT).write_text(json.dumps(verdict, indent=2) + "\n")
     text = as_text(verdict)
@@ -265,16 +322,20 @@ def verdict_command(folder: Path) -> int:
 # --- latest ----------------------------------------------------------------------------------------
 
 
-def read_verdict(repository: str, run_id: int) -> dict | None:
+def download_verdict(repository: str, run_id: int) -> dict:
     """What the run said in its artifact, which GitHub keeps for 90 days."""
     with tempfile.TemporaryDirectory() as folder:
         command = ["gh", "run", "download", str(run_id), "-R", repository, "-n", ARTIFACT, "-D", folder]
-        if subprocess.run(command, capture_output=True, text=True, timeout=120).returncode != 0:
-            return None
-        try:
-            return json.loads((Path(folder) / VERDICT).read_text())
-        except (OSError, ValueError):
-            return None
+        subprocess.run(command, capture_output=True, text=True, timeout=120, check=True)
+        return json.loads((Path(folder) / VERDICT).read_text())
+
+
+def read_verdict(repository: str, run_id: int) -> dict | None:
+    """The same, or None for a run that has left none."""
+    try:
+        return download_verdict(repository, run_id)
+    except (subprocess.CalledProcessError, OSError, ValueError):
+        return None
 
 
 def latest(runs: list, read, now: datetime, repository: str, commits) -> dict:
@@ -296,6 +357,9 @@ def latest_of(runs: list, read, now: datetime, overdue: timedelta, commits) -> d
     verdict = None
     if ended:
         verdict = read(ended.id)
+        if verdict:
+            # For the workflow alone, and a line for each test.
+            verdict.pop("times", None)
         # The job's own result is what the releases go by, so the artifact may not say otherwise.
         agrees = verdict and (verdict["result"] in (PASSED, FLAKE)) == (ended.state == "passed")
         if not agrees or ended.state == "unfinished":
@@ -361,10 +425,13 @@ def main(arguments: list[str]) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("latest", help="print the last result").add_argument("--json", action="store_true")
     commands.add_parser("plan", help="what this run is (workflow)")
+    commands.add_parser("times", help="how long each test took on main (workflow)")
     commands.add_parser("verdict", help="what this run came to (workflow)").add_argument("folder", type=Path)
     options = parser.parse_args(arguments)
     if options.command == "plan":
         plan_command()
+    elif options.command == "times":
+        times_command()
     elif options.command == "verdict":
         return verdict_command(options.folder)
     else:

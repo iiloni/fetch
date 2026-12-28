@@ -2,9 +2,13 @@
 tests, unlike test_dev_e2e.py, which is slow and so runs on GitHub only when a script changed (scripts/script-tests.py)."""
 
 import importlib.util
+import json
+import os
+import random
 import unittest
 from collections import Counter
 from pathlib import Path
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 
@@ -35,6 +39,55 @@ class ShardTest(unittest.TestCase):
                         self.assertEqual(runs, Counter((n, test) for n in range(1, repeat + 1) for test in tests))
                         sizes = [len(shard) for shard in shards]
                         self.assertLessEqual(max(sizes) - min(sizes), 1)
+
+    def test_every_run_is_in_exactly_one_shard_whatever_the_times_say(self):
+        chance = random.Random(209)
+        kinds = {
+            "sensible": lambda: chance.randint(4_000, 90_000),
+            "all the same": lambda: 20_000,
+            "far apart": lambda: chance.choice((1, 480_000)),
+        }
+        for size in (1, 2, 5, 40, 161):
+            tests = [f"Test{number % 7}#t{number}" for number in range(size)]
+            for name, time in kinds.items():
+                # Some tests are new, and some that have a time are gone.
+                for share_known in (0, 0.1, 0.9, 1):
+                    times = {test: time() for test in tests if chance.random() < share_known} | {"Gone#test": time()}
+                    for repeat, count in ((1, 1), (1, 4), (3, 4), (10, 3)):
+                        with self.subTest(name, size=size, known=share_known, repeat=repeat, count=count):
+                            shards = []
+                            for index in range(1, count + 1):
+                                # Whatever order a runner's own build lists them in, and the times come in.
+                                listed = chance.sample(tests, size)
+                                told = dict(chance.sample(sorted(times.items()), len(times)))
+                                shards.append(self.script.share(listed, repeat, (index, count), told))
+                            runs = Counter(run for shard in shards for run in shard)
+                            self.assertEqual(runs, Counter((n, test) for n in range(1, repeat + 1) for test in tests))
+                            # Those after the last test have nothing to do, by which such a shard ends early.
+                            self.assertEqual([bool(shard) for shard in shards], [i < size * repeat for i in range(count)])
+
+    def test_shards_take_about_as_long_as_each_other(self):
+        chance = random.Random(209)
+        tests = [f"Test{number // 12}#t{number}" for number in range(161)]
+        times = {test: chance.randint(4_000, 60_000) for test in tests}
+        takes = lambda told: [sum(times[test] for _, test in self.script.share(tests, 1, (i, 4), told)) for i in range(1, 5)]  # noqa: E731
+        self.assertLess(max(takes(times)) - min(takes(times)), 5_000)
+        # One that nobody has timed counts as an average one, rather than as nothing.
+        most = dict(list(times.items())[:150])
+        self.assertLess(max(takes(most)) - min(takes(most)), max(takes({})) - min(takes({})))
+
+    def test_times_that_make_no_sense_are_left_out(self):
+        known = {"PageTest#one": 12.34, "PageTest#two": 7}
+        nonsense = {"A#a": 0, "A#b": -3, "A#c": "9", "A#d": None, "A#e": 1e9, "A#f": float("nan"), "A#g": float("inf"), "A#h": [1]}
+        for text, expected in (
+            (json.dumps(known | nonsense), {"org.iloni.fetch.e2e.PageTest#one": 12_340, "org.iloni.fetch.e2e.PageTest#two": 7_000}),
+            ("", {}),
+            ("{}", {}),
+            ("[1]", {}),
+            ("{", {}),
+        ):
+            with self.subTest(text), mock.patch.dict(os.environ, {"FETCH_E2E_TIMES": text}), mock.patch.object(self.script, "say"):
+                self.assertEqual(self.script.known_times(), expected)
 
     def test_a_tests_repeats_are_spread_over_the_shards(self):
         tests = ["A#slow", "B#one", "C#two", "D#three"]

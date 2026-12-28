@@ -89,6 +89,67 @@ class PlanTest(unittest.TestCase):
             self.assertEqual(output.read_text(), "mode=full\n")
 
 
+class TimesTest(unittest.TestCase):
+    def artifact(self, run_id, branch="main", expired=False, of=1):
+        run = {"id": run_id, "head_branch": branch, "repository_id": 1, "head_repository_id": of}
+        return {"expired": expired, "workflow_run": run}
+
+    def last(self, verdicts, *artifacts):
+        def read(run_id):
+            if isinstance(verdicts[run_id], Exception):
+                raise verdicts[run_id]
+            return verdicts[run_id]
+
+        self.printed = io.StringIO()
+        with contextlib.redirect_stdout(self.printed):
+            return e2e_main.last_times("o/r", lambda path: {"artifacts": list(artifacts)}, read)
+
+    def passed(self, **times):
+        return {"result": "passed", "times": {f"A#{test}": seconds for test, seconds in times.items()}}
+
+    def test_they_are_of_mains_newest_run_that_has_them(self):
+        verdicts = {9: self.passed(a=9), 7: self.passed(a=7), 6: self.passed(a=6)}
+        # Not of a branch, whose run may come first.
+        self.assertEqual(self.last(verdicts, self.artifact(6), self.artifact(9, "feat/x"), self.artifact(7)), {"A#a": 7})
+        self.assertEqual(self.last(verdicts, self.artifact(7, expired=True), self.artifact(6)), {"A#a": 6})
+        self.assertEqual(self.last(verdicts, self.artifact(9, of=2), self.artifact(6)), {"A#a": 6})
+        # One that cannot be read, one from before there were times, and one at full size.
+        verdicts |= {10: subprocess.CalledProcessError(1, "gh", stderr="HTTP 503\n")}
+        verdicts |= {11: {"result": "passed"}, 12: self.passed(a=12) | {"isFullSize": True}}
+        self.assertEqual(self.last(verdicts, *map(self.artifact, (12, 11, 10, 7))), {"A#a": 7})
+        self.assertIn("The verdict of run 10 could not be read: HTTP 503\n", self.printed.getvalue())
+        self.assertEqual(self.last(verdicts, *map(self.artifact, (12, 11, 10))), {})
+
+    def test_what_a_run_lacks_is_that_of_the_ones_before(self):
+        verdicts = {
+            5: self.passed(a=5, b=5, c=5, gone=5),
+            6: self.passed(a=6, b=6, c=6),
+            # A flaky test, and one that broke off.
+            7: self.passed(a=7, b=7) | {"result": "flake"},
+            8: self.passed(a=8) | {"result": "unclear"},
+        }
+        self.assertEqual(self.last(verdicts, *map(self.artifact, (5, 6, 7, 8))), {"A#a": 8, "A#b": 7, "A#c": 6})
+
+    def test_the_run_goes_on_without_them(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "output"
+            environment = {"PATH": folder, "GITHUB_OUTPUT": str(output), "GITHUB_REPOSITORY": "o/r"}
+            result = subprocess.run([sys.executable, "-I", str(SCRIPT), "times"], env=environment, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("could not be read", result.stdout)
+            self.assertEqual(output.read_text(), "times={}\n")
+
+    def test_those_of_all_shards_are_in_one_line(self):
+        outcomes = [shard(1) | {"times": {"B#b": 2.5}}, shard(2) | {"times": {"A#a": 1}}, shard(3)]
+        times = e2e_main.times_of(outcomes)
+        self.assertEqual(times, {"A#a": 1, "B#b": 2.5})
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()), \
+                mock.patch.dict(os.environ, {"GITHUB_OUTPUT": f"{folder}/output", "GITHUB_REPOSITORY": "o/r"}), \
+                mock.patch.object(e2e_main, "last_times", return_value=times):
+            e2e_main.times_command()
+            self.assertEqual(Path(folder, "output").read_text(), 'times={"A#a":1,"B#b":2.5}\n')
+
+
 class JudgeTest(unittest.TestCase):
     def judge(self, *outcomes, result="success"):
         return e2e_main.judge(list(outcomes), result)
@@ -247,7 +308,10 @@ class LatestTest(unittest.TestCase):
 
     def test_it_is_the_newest_run_that_ended(self):
         runs = [full_run(4, "running"), full_run(3, "failed"), full_run(2, "passed")]
-        answer, text = self.latest(*runs, verdicts={3: self.told("failed", 3), 2: self.told("passed", 2)})
+        told = self.told("failed", 3) | {"times": {"A#a": 1}}
+        answer, text = self.latest(*runs, verdicts={3: told, 2: self.told("passed", 2)})
+        # Which nobody reads this for.
+        self.assertNotIn("times", answer["verdict"])
         self.assertEqual((answer["verdict"]["run"], answer["running"]), (3, "https://run/4"))
         self.assertIn("Failed again", text)
         self.assertIn("in progress: https://run/4", text)

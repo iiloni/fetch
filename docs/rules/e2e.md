@@ -40,6 +40,10 @@ debugger: `./scripts/dev.sh e2e --full-size <filter>` here, or `-f full_size=tru
   checkout meanwhile.
 - **A failure** leaves its screenshot, accessibility tree, browser state and logcat in `app/build/reports/e2e`. Those of a repeat are in a folder
   that ends in `.again.<n>`.
+- **Where the time goes:** `steps.jsonl` there, and in the artifacts `e2e-steps-<n>` on GitHub, has a line for each test, also for those that passed. Each
+  step of `FetchDriver` is `[when it began, how long it took, what it was]`, in ms. A step within another is listed before it, and a test that crashed
+  or hung has those until then. This prints the 20 longest:
+  `jq -r '.test as $t | .steps[] | [.[1], $t, .[2]] | @tsv' app/build/reports/e2e/steps.jsonl | sort -rn | head -20`
 
 ## uBlock Origin's upgrade
 

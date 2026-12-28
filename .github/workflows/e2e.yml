@@ -58,11 +58,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Whether a scheduled run has anything to test, and how many runners a run by hand is worth, by what
-  # it names. Its misspelled names end it here. A pull request's run is always the full set, on all
-  # runners, and need not wait for this.
+  # Whether a scheduled run has anything to test, how many runners a run by hand is worth, by what it
+  # names, and what every shard shares the tests by. Misspelled names end it here. A pull request's run is
+  # always the full set, on all runners. Without the label nobody asked for one, and no job runs.
   plan:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    if: >-
+      ${{ github.event_name != 'pull_request' ||
+      (contains(github.event.pull_request.labels.*.name, 'run e2e') &&
+      (!github.event.label || github.event.label.name == 'run e2e')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -73,6 +76,7 @@ jobs:
       # `full` for the full set on main or a release's tag, `skip` or `chosen`.
       mode: ${{ steps.mode.outputs.mode }}
       shards: ${{ steps.plan.outputs.shards }}
+      times: ${{ steps.times.outputs.times }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -91,16 +95,19 @@ jobs:
           REPEAT: ${{ inputs.repeat || '1' }}
           UPGRADE: ${{ inputs.ublock_upgrade && 'yes' || '' }}
         run: python3 -I scripts/e2e.py plan ${UPGRADE:+--ublock-upgrade} --repeat "$REPEAT" -- ${FILTER:+"$FILTER"} >> "$GITHUB_OUTPUT"
+      # Read once and handed to every shard, also to one that is run again: with different times, two shards could
+      # both run a test, or neither.
+      - id: times
+        if: steps.mode.outputs.mode != 'skip'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/e2e-main.py times
 
   # Each shard has its own runner and emulator. One can be run again alone.
   shard:
     name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: plan
-    if: >-
-      ${{ !cancelled() && needs.plan.outputs.mode != 'skip' && (needs.plan.result == 'success' || (needs.plan.result == 'skipped' &&
-      (github.event_name != 'pull_request' ||
-      (contains(github.event.pull_request.labels.*.name, 'run e2e') &&
-      (!github.event.label || github.event.label.name == 'run e2e'))))) }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.mode != 'skip' }}
     runs-on: ubuntu-latest
     # Repeating what failed takes up to 20 minutes and a new emulator, after a first pass that may have been
     # slow because tests hung (REPEATS_TIMEOUT and REPEATS_END in e2e.py).
@@ -108,7 +115,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.plan.outputs.shards || '[1, 2, 3, 4]') }}
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -137,6 +144,7 @@ jobs:
           REPEAT: ${{ inputs.repeat || '1' }}
           UPGRADE: ${{ inputs.ublock_upgrade && 'yes' || '' }}
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          FETCH_E2E_TIMES: ${{ needs.plan.outputs.times }}
           REPEAT_FAILED: ${{ needs.plan.outputs.mode == 'full' && '10' || '' }}
         run: >-
           ./scripts/dev.sh e2e ${UPGRADE:+--ublock-upgrade} ${FULL_SIZE:+--full-size} ${REPEAT_FAILED:+--repeat-failed "$REPEAT_FAILED"} --shard "$SHARD" --repeat "$REPEAT" -- ${FILTER:+"$FILTER"}
@@ -157,19 +165,27 @@ jobs:
           retention-days: 7
           # A shard that is run again has another.
           overwrite: true
+      # How long each step of each test took, also of those that passed (docs/rules/e2e.md).
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: e2e-steps-${{ matrix.shard }}
+          path: app/build/reports/e2e/steps.jsonl
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
 
   # The one result to look at, however many runners the tests are split over.
   e2e:
     # A run that nobody asked for has no result, so its skipped job must not go by that name. One whose
     # plan failed has: its shards are skipped too, and that fails this. `full set` is what scripts/commit-runs.py
     # goes by, so no other run may have a job of that name.
-    name: ${{ needs.plan.result == 'skipped' && needs.shard.result == 'skipped' && 'not asked for' || needs.plan.outputs.mode == 'full' && 'full set' || 'e2e' }}
+    name: ${{ needs.plan.result == 'skipped' && 'not asked for' || needs.plan.outputs.mode == 'full' && 'full set' || 'e2e' }}
     needs: [plan, shard]
     # Nor has one that a newer run replaced. A shard that is cancelled alone, or by its time limit,
     # leaves the run going and fails this.
     if: >-
-      ${{ !cancelled() && needs.plan.outputs.mode != 'skip' &&
-      (needs.plan.result != 'skipped' || needs.shard.result != 'skipped') }}
+      ${{ !cancelled() && needs.plan.outputs.mode != 'skip' && needs.plan.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

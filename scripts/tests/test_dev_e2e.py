@@ -122,9 +122,11 @@ END
             exit
         fi
         [[ -n ${FAKE_FAILING:-} && $* == *"#$FAKE_FAILING'"* ]] && { cat "$FAKE_LOG/two"; exit; }
-        for code in 1 0; do
-            printf 'INSTRUMENTATION_STATUS: test=x\nINSTRUMENTATION_STATUS_CODE: %s\n' "$code"
+        printf 'INSTRUMENTATION_STATUS: test=x\nINSTRUMENTATION_STATUS_CODE: 1\n'
+        for step in '[0,1200,"open"]' '[1210,30,"touch"]' '[1300,2'; do
+            printf 'INSTRUMENTATION_STATUS: step=%s\nINSTRUMENTATION_STATUS_CODE: 90\n' "$step"
         done
+        printf 'INSTRUMENTATION_STATUS: test=x\nINSTRUMENTATION_STATUS_CODE: 0\n'
         echo "INSTRUMENTATION_CODE: -1"
         ;;
 esac
@@ -617,6 +619,21 @@ class EndToEndTest(unittest.TestCase):
         self.assertTrue(all("the page is black" in error for error in failed["repeats"]))
         self.assertTrue((self.repo / "app/build/reports/e2e/PageTest.two.again.3/logcat.txt").exists())
         self.assert_nothing_is_left()
+
+    def test_a_run_keeps_the_times_of_its_tests_and_their_steps(self):
+        self.assertEqual(self.e2e("--repeat", "2").returncode, 0)
+        times = self.outcome()["times"]
+        self.assertEqual(sorted(times), ["PageTest#one", "PageTest#two"])
+        self.assertTrue(all(isinstance(seconds, float) for seconds in times.values()))
+        kept = [json.loads(line) for line in (self.repo / "app/build/reports/e2e/steps.jsonl").read_text().splitlines()]
+        self.assertEqual([each["test"] for each in kept], ["PageTest#one", "PageTest#two"] * 2)
+        self.assertEqual(kept[0]["steps"], [[0, 1200, "open"], [1210, 30, "touch"]])
+
+    def test_a_shard_takes_its_tests_by_the_times_it_is_told(self):
+        times = {"PageTest#one": 1, "PageTest#two": 9, "PageTest#three": 1, "PageTest#four": 1}
+        environment = {"FAKE_TESTS": "one two three four", "FETCH_E2E_TIMES": json.dumps(times)}
+        self.assertIn("runs 1 of 4, shared by the time that 4 of them took before.", self.e2e("--shard", "1/2", **environment).stdout)
+        self.assertIn("runs 3 of 4", self.e2e("--shard", "2/2", **environment).stdout)
 
     def test_a_test_that_passes_every_repeat_is_flaky_and_passes_the_run(self):
         (self.tmp / "two").write_text(FAILED_TEST)

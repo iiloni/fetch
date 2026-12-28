@@ -172,11 +172,15 @@ gh workflow run e2e.yml --ref <branch> -f filter=LinkPreviewTest,SignInWindowTes
 no test fails the run. `-f repeat=<n>` runs them n times. Name everything in one run, as a second one on the same branch cancels the first.
 
 Four runners share the full set, each with its own emulator (`e2e.py`'s `--shard`), and the job `e2e` has their one result. A failed shard can be rerun alone.
-A run by hand or by schedule begins with the job `plan`, which decides how many runners share it, four at most:
+Every run begins with the job `plan`, which decides how many runners share it, four at most:
 
 - **Targeted, without repeats:** one for every 12 tests or part of that, so one for most classes.
 - **With `repeat` above 1:** only as many as keep each from having more to run than in the full set, repeats included, so one for up
   to a quarter of the full set's number. Repeats are less urgent, and all of the owner's repositories share GitHub's runners.
+
+**The runners share the tests by time,** so that they end together. `plan` reads how long each test took in the last full run on `main`, from its
+`e2e-verdict`, and gives every runner the same times. Nobody has to look after them: each full run leaves new ones. What a failed run lacks comes from
+those before it, and a test without a time counts as an average one. Times decide only which runner has a test: each still runs exactly once, also with times that are old, missing or wrong.
 
 Each runner installs the emulator while it builds the app.
 

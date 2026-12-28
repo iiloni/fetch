@@ -256,12 +256,13 @@ class LabelTest(unittest.TestCase):
             self.assertEqual(evaluate(run["env"]["REPEAT_FAILED"], pull_request("synchronize"), needs), repeats)
             self.assertEqual(evaluate(shard["timeout-minutes"], pull_request("synchronize"), needs), minutes)
 
-    def test_a_pull_request_is_not_planned_and_none_goes_on_without_its_plan(self):
+    def test_whoever_asks_gets_a_plan_and_none_goes_on_without_it(self):
         by_hand = {"event_name": "workflow_dispatch", "ref": "refs/heads/x", "sha": "abc", "run_id": 7, "event": {}}
         condition = self.e2e["jobs"]["plan"]["if"]
         self.assertTrue(evaluate(condition, by_hand))
         self.assertTrue(evaluate(condition, {**by_hand, "event_name": "schedule"}))
-        self.assertFalse(evaluate(condition, pull_request("labeled", "run e2e", changed="run e2e")))
+        self.assertTrue(evaluate(condition, pull_request("labeled", "run e2e", changed="run e2e")))
+        self.assertFalse(evaluate(condition, pull_request("labeled", "run e2e", "maintenance", changed="maintenance")))
         for result in ("failure", "cancelled"):
             self.assertFalse(self.runs(by_hand, plan=result))
         self.assertFalse(self.runs(by_hand, cancelled=True))
@@ -270,8 +271,17 @@ class LabelTest(unittest.TestCase):
         plan, shard = self.e2e["jobs"]["plan"], self.e2e["jobs"]["shard"]
         step = next(step for step in plan["steps"] if step.get("id") == "plan")
         self.assertEqual(
-            plan["outputs"], {"mode": "${{ steps.mode.outputs.mode }}", "shards": "${{ steps.plan.outputs.shards }}"}
+            plan["outputs"],
+            {
+                "mode": "${{ steps.mode.outputs.mode }}",
+                "shards": "${{ steps.plan.outputs.shards }}",
+                "times": "${{ steps.times.outputs.times }}",
+            },
         )
+        # From one place, as shards with different times could both run a test, or neither.
+        times = next(step for step in plan["steps"] if step.get("id") == "times")
+        self.assertTrue(times["run"].endswith("scripts/e2e-main.py times"))
+        self.assertFalse(any("e2e-main.py times" in step.get("run", "") for step in shard["steps"]))
         mode = next(step for step in plan["steps"] if step.get("id") == "mode")
         self.assertTrue(mode["run"].endswith("scripts/e2e-main.py plan"))
         for name in ("FILTER", "UPGRADE"):
@@ -279,6 +289,7 @@ class LabelTest(unittest.TestCase):
         self.assertIn("e2e.py plan ", step["run"])
         self.assertTrue(step["run"].endswith('>> "$GITHUB_OUTPUT"'))
         run = next(step for step in shard["steps"] if step.get("name") == "Run the tests")
+        self.assertEqual(run["env"]["FETCH_E2E_TIMES"], "${{ needs.plan.outputs.times }}")
         for name in ("FILTER", "REPEAT"):
             self.assertEqual(step["env"][name], run["env"][name])
         for each in (step, run):
@@ -302,7 +313,6 @@ class LabelTest(unittest.TestCase):
         name = self.e2e["jobs"]["e2e"]["name"]
         for plan, shard, expected in (
             ("skipped", "skipped", "not asked for"),
-            ("skipped", "success", "e2e"),
             ("chosen", "failure", "e2e"),
             ("failure", "skipped", "e2e"),
             # What scripts/commit-runs.py looks for, and only for a full run on main or a tag.
@@ -317,7 +327,7 @@ class LabelTest(unittest.TestCase):
 
     def test_the_result_is_that_of_all_shards(self):
         shard, result = self.e2e["jobs"]["shard"], self.e2e["jobs"]["e2e"]
-        shards = "${{ fromJSON(needs.plan.outputs.shards || '[1, 2, 3, 4]') }}"
+        shards = "${{ fromJSON(needs.plan.outputs.shards) }}"
         self.assertEqual(shard["strategy"], {"fail-fast": False, "matrix": {"shard": shards}})
         self.assertEqual(result["needs"], ["plan", "shard"])
 
@@ -327,7 +337,6 @@ class LabelTest(unittest.TestCase):
 
         # Reported whatever the plan and the shards came to, unless nobody asked for them or the run was replaced.
         for came_to in ("success", "failure", "cancelled"):
-            self.assertTrue(reports("skipped", came_to))
             self.assertTrue(reports("success", came_to))
         self.assertTrue(reports("failure", "skipped"))
         self.assertFalse(reports("skipped", "skipped"))
