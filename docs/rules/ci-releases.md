@@ -12,6 +12,9 @@ paths:
   only some, as in `script-tests commit_runs dev_e2e`.
 - **The slow script tests** (`SLOW` in `scripts/script-tests.py`) run in CI only if something they may read has changed. They cannot open what its list `UNREAD`
   has, so keep tests that read the rest of the repository in quick files. A new script or folder counts as read until it is listed there.
+- **An install's progress** (`android_adb_install` in `dev.sh`): other tools read its line `Sending the app: 45% of 131 MB`, and set `INSTALL_STEP`,
+  which the companion repos share and so has no `FETCH_`. Keep both. It goes by what the
+  device has confirmed on its TCP connection (`ss`), as adb takes in most of an APK long before it has left. It only informs: an install must never depend on it.
 - **CI**: `ci.yml` runs `./scripts/dev.sh check`, the scripts' tests in a job of their own and the `validation` gate (`scripts/ci-validation.sh`). What each check means is in `docs/ci.md`.
 - **Which run counts for a commit** is decided in one place, `scripts/commit-runs.py`: for releases, for the full end-to-end runs on `main`, for
   whether a scheduled one is needed and for CI's reuse of an earlier pass. It goes by the names of jobs (`check`, `script-tests`, `validation`, `full set`) and of two steps in
