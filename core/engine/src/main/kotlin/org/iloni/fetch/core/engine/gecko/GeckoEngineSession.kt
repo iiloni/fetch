@@ -70,6 +70,7 @@ import org.mozilla.geckoview.PanZoomController
 import org.mozilla.geckoview.ScreenLength
 import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
+import org.mozilla.geckoview.expectSize
 import kotlin.math.roundToInt
 
 /**
@@ -118,6 +119,8 @@ internal class GeckoEngineSession(
     private val createWindow: (desktopMode: Boolean, url: String) -> GeckoEngineSession,
 ) : EngineSession {
     val session = GeckoSession(sessionSettings(isPrivate, desktopMode))
+
+    private val resources = context.applicationContext.resources
 
     private val mutableState = MutableStateFlow(EngineSessionState(isPrivate = isPrivate, desktopMode = desktopMode))
     override val state: StateFlow<EngineSessionState> = mutableState.asStateFlow()
@@ -284,7 +287,13 @@ internal class GeckoEngineSession(
         session.textInput.setDelegate(keyboard)
         iconHelper.attach(session, ::onPageIcons)
         linkPreviews.attach(session, ::onLinkTap)
-        if (windowFor == null) session.open(runtime) else firstPage.expect(windowFor)
+        if (windowFor == null) open() else firstPage.expect(windowFor)
+    }
+
+    private fun open() {
+        session.open(runtime)
+        // The page's place is a little smaller, so one that goes to its foot before it has that stops a little short of it.
+        resources.displayMetrics.let { session.expectSize(it.widthPixels, it.heightPixels) }
     }
 
     /** Shows this session in [target], taking it from any view that showed it before. */
@@ -701,7 +710,7 @@ internal class GeckoEngineSession(
         closeEmptyWindow()
         selections.forget()
         mediaSession = null
-        if (!session.isOpen) session.open(runtime)
+        if (!session.isOpen) open()
         // Closing it, the session let go of the view's surface, and asks for none as it opens.
         (view as? FetchGeckoView)?.requestNewSurface()
         val now = SystemClock.elapsedRealtime()

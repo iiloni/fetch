@@ -146,6 +146,12 @@ class FetchDriver(
         name: String,
     ) = File(evidence(), name).outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
 
+    /** Keeps [text] with a failure's evidence. */
+    fun keepText(
+        name: String,
+        text: String,
+    ) = File(evidence(), name).writeText(text)
+
     // Getting around
 
     /** Opens [url] as a link from another app does, in a new tab, and waits until it is drawn and named. */

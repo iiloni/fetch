@@ -40,6 +40,7 @@ debugger: `./scripts/dev.sh e2e --full-size <filter>` here, or `-f full_size=tru
   checkout meanwhile.
 - **A failure** leaves its screenshot, accessibility tree, browser state and logcat in `app/build/reports/e2e`. Those of a repeat are in a folder
   that ends in `.again.<n>`.
+  `scroll.txt` there, of a test with a `ScrollLog`, has where its pages were and who moved them, also after a tap.
 - **A lost emulator** does not end the run. Android can restart by itself, which was seen once in 130 emulators (FET-215) and whose cause is not known. The
   run then starts a new emulator and goes on, beginning with the test that was interrupted. It says `LOST the emulator during …` there and `Lost 1 emulator in this run`
   at the end, also if every test passes, with the kernel's last lines. Look at those first: they should name the cause.
