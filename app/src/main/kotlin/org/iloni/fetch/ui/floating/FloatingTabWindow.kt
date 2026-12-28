@@ -23,6 +23,8 @@ import org.iloni.fetch.browser.FloatingTab
 import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.browser.SplitPair
 import org.iloni.fetch.browser.SplitSlot
+import org.iloni.fetch.core.data.settings.FloatingSide
+import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.tier.LayoutTierPolicy
@@ -226,6 +228,32 @@ internal fun floatingEdge(
         window.isUpright -> ScreenEdge.Top
         side == ScreenSide.Left -> ScreenEdge.Left
         else -> ScreenEdge.Right
+    }
+
+/**
+ * The side of a window that is opened without naming one: where one last stood ([remembered]), or else away from the
+ * bar's pill and the library's windows, which are at [pill] on a large screen.
+ */
+internal fun sideToOpenAt(
+    remembered: FloatingSide?,
+    tier: LayoutTier,
+    pill: UrlPillSide,
+): ScreenSide =
+    when (remembered) {
+        FloatingSide.Left -> ScreenSide.Left
+        FloatingSide.Right -> ScreenSide.Right
+        null -> if (tier == LayoutTier.Expanded && pill == UrlPillSide.Left) ScreenSide.Right else ScreenSide.Left
+    }
+
+/** The side to remember of [floating], parked or not: none on an upright phone, where its window is at the top. */
+internal fun sideToRemember(
+    floating: FloatingTab?,
+    window: WindowGeometry,
+): FloatingSide? =
+    when (floating?.side.takeUnless { window.isUpright }) {
+        ScreenSide.Left -> FloatingSide.Left
+        ScreenSide.Right -> FloatingSide.Right
+        null -> null
     }
 
 /** The sizes of the window in [tier]. Only a phone on its side has it narrower than the library's. */

@@ -200,6 +200,8 @@ import org.iloni.fetch.ui.floating.isClearOf
 import org.iloni.fetch.ui.floating.parkedHandles
 import org.iloni.fetch.ui.floating.rememberDucksForKeyboard
 import org.iloni.fetch.ui.floating.rememberFloatingTabWindow
+import org.iloni.fetch.ui.floating.sideToOpenAt
+import org.iloni.fetch.ui.floating.sideToRemember
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryRepositories
 import org.iloni.fetch.ui.library.addMissing
@@ -651,11 +653,11 @@ fun BrowserScreen(
         }
     }
 
-    /** Where a window first stands at a side: away from the bar's pill and the library's windows. */
+    /** Where a window stands that is opened without naming a side ([sideToOpenAt]). */
     fun sideToFloatAt(): ScreenSide {
         val pill =
             with(browserSettings) { sideWindowSide(expandedBarStyle, urlPillSide, barAnchor.menuButton, screenWidth) }
-        return if (tier == LayoutTier.Expanded && pill == UrlPillSide.Left) ScreenSide.Right else ScreenSide.Left
+        return sideToOpenAt(browserSettings.floatingSide, tier, pill)
     }
 
     /**
@@ -667,7 +669,7 @@ fun BrowserScreen(
         val asks = tier == LayoutTier.Compact && browserSettings.floatedPage == FloatedPageChoice.ChooseTab
         if (!asks || state.tabs.size < 2 || !state.leavesStage(id) || !state.canFloat(id)) return false
         switcherShowsPrivate = state.isPrivate
-        tabPicker.begin(id, TabPickPlace.Behind)
+        tabPicker.begin(id, TabPickPlace.Behind, side = sideToFloatAt())
         return true
     }
 
@@ -768,7 +770,8 @@ fun BrowserScreen(
                         it,
                         target.place,
                         takesLast = target.floats && switcherPull.floatsOverLast,
-                        side = target.side ?: ScreenSide.Left,
+                        // At the top it names none, which counts once the phone is turned or unfolded.
+                        side = target.side ?: if (target.floats) sideToFloatAt() else ScreenSide.Left,
                     )
                 }
             },
@@ -899,6 +902,11 @@ fun BrowserScreen(
         if (finding && windowHasFocus) barHeight + FetchTheme.spacing.pillMargin * 2 else FetchTheme.spacing.pillMargin
     LaunchedEffect(controller, floatingHasRoom, pictureInPicture) {
         if (!pictureInPicture) controller.onRoomToFloat(floatingHasRoom)
+    }
+    // However it came to that side. Picture-in-picture's small window says nothing about where it stands.
+    val sideStoodAt = sideToRemember(tabs.floating, window).takeIf { floatingHasRoom && !pictureInPicture }
+    LaunchedEffect(sideStoodAt) {
+        if (sideStoodAt != null) settingsWriter.write { setFloatingSide(sideStoodAt) }
     }
     // Each set has its own, so that neither ever shows over the other.
     val floatingTabWindow =

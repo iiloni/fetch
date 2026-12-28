@@ -40,6 +40,7 @@ import org.iloni.fetch.browser.SplitSlot
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.data.settings.FloatedPageChoice
+import org.iloni.fetch.core.data.settings.FloatingSide
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
@@ -50,6 +51,7 @@ import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.tier.Fold
 import org.iloni.fetch.tier.FoldOrientation
 import org.iloni.fetch.tier.FoldState
+import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.bar.BAR_TAG
@@ -539,6 +541,58 @@ class FloatingTabScreenTest {
 
         tap(FLOATING_SPLIT_TAG)
         assertEquals("on the side it stood", SplitPair(tabs.tabs[0].id, tabs.tabs[1].id), tabs.split)
+    }
+
+    @Test
+    @Config(qualifiers = "w750dp-h832dp")
+    fun theNextWindowOpensWhereTheLastOneStood() {
+        showFloating(INNER)
+        assertEquals(FloatingSide.Left, settings.current.value.floatingSide)
+        tap(FLOATING_FLIP_TAG)
+        assertEquals(FloatingSide.Right, settings.current.value.floatingSide)
+        tap(FLOATING_EXPAND_TAG)
+        assertNull(tabs.floating)
+
+        tapMenu(MENU_FLOATING_TAG)
+        assertEquals(ScreenSide.Right, tabs.floating?.side)
+        assertInFront()
+    }
+
+    @Test
+    @Config(qualifiers = "w750dp-h832dp")
+    fun aPaneFloatsAtItsOwnSideWhichIsRememberedToo() {
+        settings.current.value = settings.current.value.copy(floatingSide = FloatingSide.Right)
+        val (_, two) = show(INNER)
+        compose.runOnIdle { controller.openInSplit(two, SplitSlot.First) }
+        settle()
+        tapMenu(MENU_FLOATING_TAG)
+        assertEquals(ScreenSide.Left, tabs.floating?.side)
+        assertEquals(FloatingSide.Left, settings.current.value.floatingSide)
+    }
+
+    /** At the top it has no side to remember, but it goes to the remembered one as the phone is turned. */
+    @Test
+    fun floatingOnAPhoneHeldUprightLeavesTheRememberedSide() {
+        settings.current.value = settings.current.value.copy(floatingSide = FloatingSide.Right)
+        val (_, two) = showFloating()
+        assertEquals(ScreenSide.Right, tabs.floating?.side)
+        compose.runOnIdle { controller.dropInWindow(two, ScreenSide.Left) }
+        settle()
+        assertEquals(ScreenSide.Left, tabs.floating?.side)
+        assertEquals(FloatingSide.Right, settings.current.value.floatingSide)
+    }
+
+    @Test
+    fun withNothingRememberedItOpensAwayFromThePill() {
+        for (tier in LayoutTier.entries) {
+            for (pill in UrlPillSide.entries) {
+                val away =
+                    if (tier == LayoutTier.Expanded && pill == UrlPillSide.Left) ScreenSide.Right else ScreenSide.Left
+                assertEquals("$tier $pill", away, sideToOpenAt(null, tier, pill))
+                assertEquals(ScreenSide.Left, sideToOpenAt(FloatingSide.Left, tier, pill))
+                assertEquals(ScreenSide.Right, sideToOpenAt(FloatingSide.Right, tier, pill))
+            }
+        }
     }
 
     /** On the line it is made larger or smaller, and anywhere else on the row it is on its way out from the first. */

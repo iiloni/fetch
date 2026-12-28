@@ -20,6 +20,8 @@ It is drawn in two parts that meet at every frame, both by one `EdgeWindowState`
 
 - `FloatingTabWindow` (`rememberFloatingTabWindow`) holds that state, its plan and the size of the row. `floatingEdge` and `floatingSizing` say where it stands and how large it can be, and
   `hasRoomToFloat` whether it can at all.
+- `sideToOpenAt` is the side of a window that is opened without naming one: `BrowserSettings.floatingSide`, or away from the pill while that is null. An effect of `BrowserScreen` stores the side of
+  every window that stands at one, however it got there (`sideToRemember`). `sideToFloatAt` there is what callers ask.
 - `Modifier.floatingPage` (`FloatingPage.kt`) lays out the page. It is a layer of `PageStage`, as the stage's are, so that a tab keeps its view between the screen, a pane and the window
   (`PageStack.float`, `takeFromStage` and `land`). It is laid out for where the window rests and only drawn on the way there. `FloatingShadow` lies under it.
 - A window comes in from its edge, but a pane's page stays where it is as it becomes the window's (`EdgeWindowState.opensInPlace`): only the row fades in.
@@ -57,6 +59,6 @@ It is drawn in two parts that meet at every frame, both by one `EdgeWindowState`
 
 ## Changing it
 
-- Another way to float a tab calls `floatTab` with the side, which has it float over the tab shown last (`lastShown`). If it can be the page alone on a phone, it goes through `chooseBehind`.
+- Another way to float a tab calls `floatTab` with the side (`sideToFloatAt`, unless it names one), which has it float over the tab shown last (`lastShown`). If it can be the page alone on a phone, it goes through `chooseBehind`.
 - `FloatingTabsTest` has the state, `FloatingTabScreenTest` the window on the screen, `FloatPickerScreenTest` the choice of the tab behind it, `DragToFloatScreenTest` the drag out of the strip, `ParkedHandlesTest` the handles, `WindowPillScreenTest` the pill over the bar, `EdgeWindowTest` the frame, and the end-to-end `FloatingTabTest` and
   `KeyboardTest` what only the engine shows: that the page keeps its surface, and its room above the keyboard.

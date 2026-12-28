@@ -24,6 +24,7 @@ import org.iloni.fetch.browser.FloatingTab
 import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.FloatedPageChoice
+import org.iloni.fetch.core.data.settings.FloatingSide
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.testing.FakeSettingsRepository
@@ -158,6 +159,17 @@ class FloatPickerScreenTest {
         assertEquals("it stays where it was", page.top, window.top, 1f)
         assertEquals(page.left, window.left, 1f)
         assertEquals("the row at its foot", page.bottom, row.bottom, 1f)
+    }
+
+    @Test
+    fun itFloatsAtTheRememberedSideOnceTheTabBehindItIsChosen() {
+        settings.current.value = settings.current.value.copy(floatingSide = FloatingSide.Right)
+        show()
+        openTabs("One", "Two", "Three")
+        float()
+        card("One").performClick()
+        compose.waitForIdle()
+        assertEquals(ScreenSide.Right, tabs.floating?.side)
     }
 
     @Test

@@ -942,7 +942,9 @@ One tab of a set can stand in a window over the page, live, and be put away at t
   - Where there is no other tab, a new tab page comes up at once. If the last other tab closes, the
     floating one fills the screen: a window never floats over nothing. A new tab page can't be floated **(default)**.
 - **Where it stands**: at the top of a phone held upright, over 48% of the room there, from 180 dp to 72% of it. On a phone on its side
-  and on a large screen it is at a side, away from the bar's pill at first, 46% as wide as the screen and between 320 dp (360 on a large screen) and 420 dp.
+  and on a large screen it is at a side, 46% as wide as the screen and between 320 dp (360 on a large screen) and 420 dp.
+  It opens at the side where a window last stood, also after a restart, and away from the bar's pill until one has. Regular and private tabs share that
+  side, and however a window came to it counts, but not the top of a phone **(default)**. A tab dropped at a side, a pane and a tab that takes the place of a floating one have a side already.
   A fold or a turn only moves it, to the side it was last on, and reloads nothing. A size the user gave it lasts until the app ends **(default)**.
 - **Its controls are one row at its foot**, within the thumb's reach: close the tab, park, move to the other side (where it is at
   one), split view and fill the screen. Holding one shows its name.

@@ -636,6 +636,22 @@ class DataStoreSettingsRepositoryTest {
         }
 
     @Test
+    fun theFloatingWindowsSideIsUnknownUntilItHasStoodAtOne() =
+        runTest {
+            val store = store()
+            val repository = DataStoreSettingsRepository(store)
+            assertEquals(null, repository.settings.first().floatingSide)
+
+            for (side in FloatingSide.entries) {
+                repository.setFloatingSide(side)
+                assertEquals(BrowserSettings(floatingSide = side), DataStoreSettingsRepository(store).settings.first())
+            }
+
+            store.edit { it[stringPreferencesKey("floating_side")] = "Middle" }
+            assertEquals(null, repository.settings.first().floatingSide)
+        }
+
+    @Test
     fun anUnknownSearchEngineFallsBackToTheDefault() =
         runTest {
             val store = store()
