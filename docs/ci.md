@@ -226,7 +226,7 @@ The same text is in the run's summary, and the same JSON in its artifact `e2e-ve
 
 **Emulators that were lost** are in `lostEmulators`, whatever the result, each with its shard, during or before which test, and why (`when`, `cause`). Android restarted by itself, and
 the tests went on with a new emulator ([rules/e2e.md](rules/e2e.md)). The headline has their number, and the run a warning. Report each with its `cause`: a test that is
-named more than once over several runs is no accident. Four in one shard end it, and the result is `unclear`.
+named more than once over several runs is no accident. Four in one shard end it, or two that froze, and the result is `unclear`.
 
 **The weekly run's result** is in the same place: `latest` prints it below the other, and its JSON has it in `fullSize`, with a `verdict`, `isOverdue` (after a week) and the rest of its own.
 `stopsReleases` names a failure of either. If the same app had passed at half size, the verdict says so (`passedAtOtherSize`). Begin with the pixels then, or with what a slow phone does.

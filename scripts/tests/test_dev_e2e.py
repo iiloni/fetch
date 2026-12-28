@@ -770,6 +770,13 @@ class EndToEndTest(unittest.TestCase):
         self.assertEqual((outcome["planned"], outcome["ran"], outcome["finished"], len(outcome["lost"])), (5, 4, False, 4))
         self.assert_nothing_is_left()
 
+    def test_the_second_emulator_that_freezes_ends_the_run(self):
+        self.crash("one", "two")
+        result = self.e2e(FAKE_TESTS="one two three", FAKE_LOSS="silent", FETCH_E2E_ANSWER="1")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Lost 2 emulators in this run, the last during PageTest#two.", result.stderr)
+        self.assertEqual((self.outcome()["ran"], len(self.outcome()["lost"])), (1, 2))
+
     def test_an_emulator_that_ends_or_does_not_answer_is_lost_too(self):
         for loss, told in (("silent", "The emulator has not answered for 1 s."), ("ended", "The emulator stopped by itself.")):
             with self.subTest(loss):

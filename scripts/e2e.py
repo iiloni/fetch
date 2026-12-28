@@ -136,7 +136,8 @@ ANSWER_TIMEOUT = float(os.environ.get("FETCH_E2E_ANSWER") or 60)
 # An emulator may be lost once during a test, which then runs again on a new one. If it happens again, that test has
 # failed: something in it may bring the phone down.
 LOSSES_OF_A_TEST = 2
-# And this many end the run. Each costs it up to three minutes, and by chance it is one in 130 emulators.
+# And this many end the run. Each costs it up to three minutes, and by chance it is one in 130 emulators. One that froze
+# counts as two: it is only noticed once the test's time is up, and four of those would take the job's 45 minutes.
 LOSSES_OF_A_RUN = 4
 
 # A kept emulator is its checkout's own for as long as nobody else wants one. While another run waits,
@@ -161,6 +162,8 @@ class Lost(Failure):
     # What the test had said until then, and what it came to if that was known already.
     output = ""
     result: "Result | None" = None
+    # How many of LOSSES_OF_A_RUN it is.
+    counts_as = 1
 
 
 def say(message: str):
@@ -300,6 +303,7 @@ class Emulator:
         self.is_buried = False
         # Those of this run that were lost before it, for outcome.json.
         self.lost: list[dict] = []
+        self.losses = 0
         self.limit = limits.Limit("the emulator", limits.EMULATOR_MB)
 
     def find(self) -> bool:
@@ -474,7 +478,9 @@ class Emulator:
         while not (boot_id := self.read_boot_id()):
             self.fail_if_ended()
             if time.monotonic() > deadline:
-                raise Lost(f"The emulator has not answered for {ANSWER_TIMEOUT:.0f} s.")
+                frozen = Lost(f"The emulator has not answered for {ANSWER_TIMEOUT:.0f} s.")
+                frozen.counts_as = 2
+                raise frozen
             time.sleep(POLL)
         if boot_id != self.boot_id:
             raise Lost("Android restarted by itself.")
@@ -1040,14 +1046,15 @@ def run_test(
     emulator.test, emulator.next_test = test, None
     output = emulator.shell(f"am instrument -w -r -e class '{test}'{given} {RUNNER}", timeout=TEST_TIMEOUT, check=False)
     problem = problem_in(output)
-    is_replaced = installed_at(emulator) != installed
-    if problem or is_replaced:
-        try:
-            # Before the test has to answer for it, and before it leaves anything: it will run again.
+    try:
+        # Before the test has to answer for it, and before it leaves anything: it will run again.
+        if problem:
             emulator.fail_if_lost()
-        except Lost as lost:
-            lost.output = output
-            raise
+        if is_replaced := installed_at(emulator) != installed:
+            emulator.fail_if_lost()
+    except Lost as lost:
+        lost.output = output
+        raise
     keep_steps(test, time.monotonic() - start, problem, output)
     if is_replaced:
         # What is installed now is not this checkout's build, so nothing after this would count.
@@ -1194,13 +1201,14 @@ def bury(emulator: Emulator, lost: Lost):
         shutil.copy(log, folder)
     cause, told = last_words(folder)
     emulator.is_buried = True
+    emulator.losses += lost.counts_as
     emulator.lost.append({"when": when, "test": during or before or earlier, "what": str(lost).splitlines()[0], "cause": cause})
     say("\n".join(f"      {line}" for line in [cause, *told, f"All of it: {folder}"]))
 
 
 def fail_if_too_many(emulator: Emulator):
     """Before another is started: with the last one, a run may still finish."""
-    if len(emulator.lost) >= LOSSES_OF_A_RUN:
+    if emulator.losses >= LOSSES_OF_A_RUN:
         raise Failure(
             f"Lost {len(emulator.lost)} emulators in this run, the last {emulator.lost[-1]['when']}. That is no accident "
             "any more, so it ends here and does not run the tests that are left."
