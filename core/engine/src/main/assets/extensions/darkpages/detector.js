@@ -1,8 +1,8 @@
 "use strict";
 
-// Tells whether a page is dark by itself. Ported from Dark Reader 4.9.137's
+// Tells whether a page is dark by itself. Ported from Dark Reader 4.9.138's
 // src/inject/detector.ts, which its published engine leaves out (MIT License, see
-// darkreader/LICENSE). That version reads a theme declared in markup before looking at any
+// darkreader/LICENSE). It reads a theme declared in markup before looking at any
 // style: Firefox paints a page unstyled if layout is forced before its stylesheets load.
 globalThis.fetchDarkTheme ??= (() => {
   const SCHEME = 'meta[name="color-scheme"]';
@@ -92,6 +92,21 @@ globalThis.fetchDarkTheme ??= (() => {
     return dark ? true : null;
   }
 
+  // What shows where nothing else is painted. false when its colors cannot be read.
+  function hasDarkBackground(rootStyle) {
+    const root = parse(rootStyle.backgroundColor);
+    const body = document.body ? parse(getComputedStyle(document.body).backgroundColor) : { r: 0, g: 0, b: 0, a: 0 };
+    if (!root || !body) {
+      return false;
+    }
+    if (root.a === 0 && body.a === 0) {
+      const text = parse(rootStyle.color);
+      return text !== null && lightness(text) > 0.5;
+    }
+    const behind = 1 - root.a + root.a * lightness(root);
+    return (1 - body.a) * behind + body.a * lightness(body) < 0.5;
+  }
+
   function looksDark() {
     const rootStyle = getComputedStyle(document.documentElement);
     if (rootStyle.filter.includes("invert(1)") || rootStyle.colorScheme === "dark") {
@@ -99,6 +114,7 @@ globalThis.fetchDarkTheme ??= (() => {
     }
     const stepX = Math.floor(innerWidth / Math.min(MAX_CELLS, Math.ceil(innerWidth / CELL)));
     const stepY = Math.floor(innerHeight / Math.min(MAX_CELLS, Math.ceil(innerHeight / CELL)));
+    const isBackgroundDark = hasDarkBackground(rootStyle);
     const seen = new Set();
     for (let y = Math.floor(stepY / 2); y < innerHeight; y += stepY) {
       for (let x = Math.floor(stepX / 2); x < innerWidth; x += stepX) {
@@ -116,7 +132,7 @@ globalThis.fetchDarkTheme ??= (() => {
           if (lightness(background) > 0.6) {
             return false;
           }
-        } else {
+        } else if (!isBackgroundDark) {
           const text = parse(style.color);
           if (!text || lightness(text) < 0.4) {
             return false;
@@ -124,19 +140,7 @@ globalThis.fetchDarkTheme ??= (() => {
         }
       }
     }
-    const root = parse(rootStyle.backgroundColor);
-    const body = document.body ? parse(getComputedStyle(document.body).backgroundColor) : { r: 0, g: 0, b: 0, a: 0 };
-    if (!root || !body) {
-      return false;
-    }
-    if (root.a === 0 && body.a === 0) {
-      const text = parse(rootStyle.color);
-      if (text) {
-        return lightness(text) > 0.5;
-      }
-    }
-    const behind = 1 - root.a + root.a * lightness(root);
-    return (1 - body.a) * behind + body.a * lightness(body) < 0.5;
+    return isBackgroundDark;
   }
 
   // Looks past Dark Reader's own styles, which are off only while the page is read.
