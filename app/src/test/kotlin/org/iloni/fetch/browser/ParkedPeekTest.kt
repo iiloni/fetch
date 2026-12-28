@@ -37,7 +37,7 @@ class ParkedPeekTest {
             testBrowserController(
                 engine = engine,
                 scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)),
-                onDownload = { downloads += it },
+                onDownload = { request, _ -> downloads += request },
             )
         controller.onTierChanged(LayoutTier.Expanded)
         runCurrent()

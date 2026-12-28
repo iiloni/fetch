@@ -360,7 +360,7 @@ fun testBrowserController(
     favicons: FaviconStore = FaviconStore(temporaryDirectory(), io = Dispatchers.Unconfined),
     siteOverrides: SiteOverrideRepository = MemorySiteOverrideRepository(),
     onError: (String, Throwable) -> Unit = { message, error -> throw AssertionError(message, error) },
-    onDownload: (DownloadRequest) -> Unit = {},
+    onDownload: (DownloadRequest, onSettled: () -> Unit) -> Unit = { _, _ -> },
     darkPages: Flow<Boolean> = flowOf(false),
     isAppDark: StateFlow<Boolean> = MutableStateFlow(true),
     uptime: () -> Long = SystemClock::elapsedRealtime,

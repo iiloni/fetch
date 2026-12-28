@@ -18,6 +18,7 @@ Behavior: `docs/spec.md`, "Engine and privacy" (Downloads, Media) and "While som
 
 - `DownloadStorage` is where it goes. `MediaStoreDownloads` writes a pending `MediaStore` row under a sanitized file name, published once whole and deleted on
   failure or cancellation. One that ends short of its announced `contentLength` has failed.
+- `request` tells whoever asked once the download has started or will not (`onSettled`), for a tab that only led to the file to close ([tabs.md](tabs.md)).
 - It closes every request it is given, saved or not, and pushes progress into its `items`.
 - Regular downloads are kept in `DownloadRepository`. Private ones are in memory until private browsing ends, which stops those still
   arriving.

@@ -153,7 +153,7 @@ class FetchDownloadManager(
     private val clock: () -> Long = System::currentTimeMillis,
     private val onError: (String, Throwable) -> Unit = { message, error -> Log.w(LOG_TAG, message, error) },
 ) {
-    private val waiting = ArrayDeque<DownloadRequest>()
+    private val waiting = ArrayDeque<Waiting>()
     private val mutablePending = MutableStateFlow<DownloadRequest?>(null)
 
     /** The oldest download waiting for the user to confirm it, or null. */
@@ -228,45 +228,58 @@ class FetchDownloadManager(
     private val recovery: Job = scope.launch { recover() }
 
     init {
-        scope.coroutineContext[Job]?.invokeOnCompletion { waiting.forEach(DownloadRequest::close) }
+        scope.coroutineContext[Job]?.invokeOnCompletion { waiting.forEach { it.request.close() } }
     }
 
     /**
      * A page asked to download [suggested]. Its name is made safe first, so the user confirms
      * the name that will be saved. It waits for the user unless the page already asked them;
      * no more than [MAX_WAITING] requests wait at once, and never the same address twice.
+     * [onSettled] is called once it has started or is known not to, whoever decided that, unless private
+     * browsing or this manager ends first.
      */
-    fun request(suggested: DownloadRequest) {
+    fun request(
+        suggested: DownloadRequest,
+        onSettled: () -> Unit = {},
+    ) {
         val request = suggested.cleaned()
         if (request.body == null) {
             tell(DownloadNotice.Failed(request.fileName, request.session()))
+            onSettled()
             return
         }
         if (request.skipConfirmation) {
             start(request)
+            onSettled()
             return
         }
-        if (waiting.size >= MAX_WAITING || waiting.any { it.url == request.url }) {
+        if (waiting.size >= MAX_WAITING || waiting.any { it.request.url == request.url }) {
             request.close()
+            onSettled()
             return
         }
-        waiting.addLast(request)
+        waiting.addLast(Waiting(request, onSettled))
         publish()
     }
 
     /** The user chose to download [request]. */
     fun confirm(request: DownloadRequest) {
-        if (!waiting.remove(request)) return
+        val asked = takeWaiting(request) ?: return
         publish()
         start(request)
+        asked.onSettled()
     }
 
     /** The user declined [request]. */
     fun decline(request: DownloadRequest) {
-        if (!waiting.remove(request)) return
+        val asked = takeWaiting(request) ?: return
         request.close()
         publish()
+        asked.onSettled()
     }
+
+    private fun takeWaiting(request: DownloadRequest): Waiting? =
+        waiting.firstOrNull { it.request == request }?.also(waiting::remove)
 
     /**
      * Private browsing ended: its downloads leave the list. Finished files stay; what is still
@@ -274,8 +287,8 @@ class FetchDownloadManager(
      */
     fun forgetPrivate() {
         privateSession++
-        waiting.filter { it.isPrivate }.forEach(DownloadRequest::close)
-        waiting.removeAll { it.isPrivate }
+        waiting.filter { it.request.isPrivate }.forEach { it.request.close() }
+        waiting.removeAll { it.request.isPrivate }
         publish()
         saving.filter { it.request.isPrivate }.forEach { it.job.cancel() }
         privateItems.value = emptyList()
@@ -835,8 +848,14 @@ class FetchDownloadManager(
         }
 
     private fun publish() {
-        mutablePending.value = waiting.firstOrNull()
+        mutablePending.value = waiting.firstOrNull()?.request
     }
+
+    /** A download the user is still to be asked about. */
+    private class Waiting(
+        val request: DownloadRequest,
+        val onSettled: () -> Unit,
+    )
 
     /** A download on its way into the Downloads folder. */
     private class Saving(
