@@ -192,6 +192,9 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // Two processes on GitHub only: elsewhere, scripts/build-memory.py sets memory aside for one (docs/ci.md).
+        val isOnGitHub = providers.environmentVariable("GITHUB_ACTIONS").orNull == "true"
+        unitTests.all { it.maxParallelForks = if (isOnGitHub) 2 else 1 }
     }
 
     lint {

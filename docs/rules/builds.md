@@ -14,6 +14,7 @@ paths:
 - What builds hold with the JVM options in `gradle.properties` is set aside for them by `scripts/build-memory.py` (`LIGHT` and
   `HEAVY`, `WORKTREES.md`). Measure both kinds again when changing those options, with daemons that have already built: they
   hold more with every heavy build.
+- The app's unit tests run in two processes on GitHub and in one everywhere else (`docs/ci.md`), as `build-memory.py` counts one.
 - `scripts/memory-limit.py` ends a build that comes to 12 GB (`WORKTREES.md`, "Memory limits"). Its limit goes with the daemon, so
   it has to be well above what the heaviest build needs. Start Gradle only through `gradle` in `dev.sh` or `Build` in `e2e.py`, which set it.
 

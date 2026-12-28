@@ -25,6 +25,13 @@ and needs the same approval.
 method, `validation` is required, and `main` can be neither force-pushed nor deleted. No approving review is required, and a branch need not be up
 to date. Auto-merge is off, so whoever finishes the PR merges it.
 
+### The app's unit tests
+
+On GitHub they run in two processes at once, as set in `app/build.gradle.kts`. Everywhere else it is one, because `scripts/build-memory.py` sets
+memory aside for one. So tests must not share files, ports or anything else outside their process, nor depend on how fast the machine is.
+
+In a trial in December 2026 (75 runs, FET-210), two made `check` about 1.3 minutes (14%) faster on the same type of processor, and three no faster than two.
+
 ### The scripts' tests
 
 The job `script-tests` runs `scripts/tests` beside `check`. [`scripts/script-tests.py`](../scripts/script-tests.py) has two groups:
