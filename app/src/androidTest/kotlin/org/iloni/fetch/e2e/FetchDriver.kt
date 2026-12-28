@@ -82,6 +82,8 @@ class FetchDriver(
     private val context: Context = instrumentation.targetContext
     private val device: UiDevice = UiDevice.getInstance(instrumentation)
 
+    private val steps = Steps(instrumentation)
+
     /** Whether [open] has started Fetch: there is no browser to ask about before. */
     private var isLaunched = false
 
@@ -147,24 +149,25 @@ class FetchDriver(
     // Getting around
 
     /** Opens [url] as a link from another app does, in a new tab, and waits until it is drawn and named. */
-    fun open(url: String) {
-        val before = if (isLaunched) session else null
-        val launch = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW, url.toUri(), context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-        if (!isLaunched) {
-            // The activity makes the browser, on its thread and with the link in hand. Asking for it
-            // any earlier would make it here, which users never see.
-            checkNotNull(launch.waitForActivityWithTimeout(TIMEOUT_MS)) { "Fetch did not start" }
-            isLaunched = true
+    fun open(url: String) =
+        steps.time("open") {
+            val before = if (isLaunched) session else null
+            val launch = instrumentation.addMonitor(MainActivity::class.java.name, null, false)
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, url.toUri(), context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            if (!isLaunched) {
+                // The activity makes the browser, on its thread and with the link in hand. Asking for it
+                // any earlier would make it here, which users never see.
+                checkNotNull(launch.waitForActivityWithTimeout(TIMEOUT_MS)) { "Fetch did not start" }
+                isLaunched = true
+            }
+            instrumentation.removeMonitor(launch)
+            // The tab showing until then may well be at the same address.
+            await("a new tab is showing") { session != null && session !== before }
+            awaitPage(url)
         }
-        instrumentation.removeMonitor(launch)
-        // The tab showing until then may well be at the same address.
-        await("a new tab is showing") { session != null && session !== before }
-        awaitPage(url)
-    }
 
     /**
      * Waits until [url] has loaded in the active tab, has its title and its surface shows it, with nothing
@@ -251,7 +254,7 @@ class FetchDriver(
     fun previewLinks(
         site: FixtureSite,
         mode: LinkPreviewMode,
-    ) {
+    ) = steps.time("previewLinks") {
         val browser = container.browser
         val own = checkNotNull(browser.tabs.value.activeTabId)
         val url = page.url
@@ -287,11 +290,12 @@ class FetchDriver(
         }
 
     /** Leaves Fetch for the home screen, and waits until Android has stopped it: it still has its surface until then. */
-    fun leave() {
-        press(KeyEvent.KEYCODE_HOME)
-        await("Fetch is out of sight") { !device.hasObject(By.pkg(context.packageName)) }
-        await("Fetch is stopped") { isStopped() }
-    }
+    fun leave() =
+        steps.time("leave") {
+            press(KeyEvent.KEYCODE_HOME)
+            await("Fetch is out of sight") { !device.hasObject(By.pkg(context.packageName)) }
+            await("Fetch is stopped") { isStopped() }
+        }
 
     private fun isStopped(): Boolean {
         var isStopped = false
@@ -303,11 +307,12 @@ class FetchDriver(
     }
 
     /** Opens Fetch from its launcher icon. */
-    fun comeBack() {
-        val launch = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
-        context.startActivity(launch)
-        await("Fetch is on screen") { device.hasObject(By.pkg(context.packageName)) }
-    }
+    fun comeBack() =
+        steps.time("comeBack") {
+            val launch = checkNotNull(context.packageManager.getLaunchIntentForPackage(context.packageName))
+            context.startActivity(launch)
+            await("Fetch is on screen") { device.hasObject(By.pkg(context.packageName)) }
+        }
 
     /** Android asks for memory back, as it may while Fetch is out of sight. The shell cannot ask for it under test. */
     fun askForMemory() =
@@ -336,33 +341,34 @@ class FetchDriver(
             shell("logcat -t ${since / 1000}.${"%03d".format(since % 1000)} -s ImeTracker:I")
 
     /** Presses a key and lets go of it. */
-    fun press(key: Int) {
-        val down = SystemClock.uptimeMillis()
-        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
-            val time = SystemClock.uptimeMillis()
-            inject(
-                KeyEvent(
-                    down,
-                    time,
-                    action,
-                    key,
-                    0,
-                    0,
-                    KeyCharacterMap.VIRTUAL_KEYBOARD,
-                    0,
-                    0,
-                    InputDevice.SOURCE_KEYBOARD,
-                ),
-            )
+    fun press(key: Int) =
+        steps.time("press ${KeyEvent.keyCodeToString(key)}") {
+            val down = SystemClock.uptimeMillis()
+            for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+                val time = SystemClock.uptimeMillis()
+                inject(
+                    KeyEvent(
+                        down,
+                        time,
+                        action,
+                        key,
+                        0,
+                        0,
+                        KeyCharacterMap.VIRTUAL_KEYBOARD,
+                        0,
+                        0,
+                        InputDevice.SOURCE_KEYBOARD,
+                    ),
+                )
+            }
         }
-    }
 
     /** Gives the display another size and density, as folding a phone does. They are a real phone's ([px]). */
     fun resizeDisplay(
         width: Int,
         height: Int,
         density: Int,
-    ) {
+    ) = steps.time("resizeDisplay") {
         val (w, h) = px(width) to px(height)
         device.executeShellCommand("wm size ${w}x$h")
         device.executeShellCommand("wm density ${px(density)}")
@@ -406,8 +412,8 @@ class FetchDriver(
         x: Float,
         from: Float,
         to: Float,
-        steps: Int,
-    ) {
+        moves: Int,
+    ) = steps.time("swipe") {
         val down = SystemClock.uptimeMillis()
 
         fun send(
@@ -421,9 +427,9 @@ class FetchDriver(
         }
         send(MotionEvent.ACTION_DOWN, from)
         try {
-            for (step in 1 until steps) {
+            for (step in 1 until moves) {
                 awaitFrame()
-                send(MotionEvent.ACTION_MOVE, from + (to - from) * step / steps)
+                send(MotionEvent.ACTION_MOVE, from + (to - from) * step / moves)
             }
             awaitFrame()
         } finally {
@@ -481,16 +487,18 @@ class FetchDriver(
     private fun touch(
         x: Int,
         y: Int,
-    ) = whileFetchWaits {
-        val up = SystemClock.uptimeMillis()
-        val down = up - TAP_MS
-        for ((action, time) in listOf(MotionEvent.ACTION_DOWN to down, MotionEvent.ACTION_UP to up)) {
-            val event = MotionEvent.obtain(down, time, action, x.toFloat(), y.toFloat(), 0)
-            event.source = InputDevice.SOURCE_TOUCHSCREEN
-            inject(event, sync = false)
-            event.recycle()
+    ) = steps.time("touch") {
+        whileFetchWaits {
+            val up = SystemClock.uptimeMillis()
+            val down = up - TAP_MS
+            for ((action, time) in listOf(MotionEvent.ACTION_DOWN to down, MotionEvent.ACTION_UP to up)) {
+                val event = MotionEvent.obtain(down, time, action, x.toFloat(), y.toFloat(), 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                inject(event, sync = false)
+                event.recycle()
+            }
+            await("Android has handed over the touch", HANDOVER_MS) { hasHandedOverInput() }
         }
-        await("Android has handed over the touch", HANDOVER_MS) { hasHandedOverInput() }
     }
 
     /** Does [action] while Fetch's main thread, which every touch goes through, stands still. */
@@ -550,7 +558,7 @@ class FetchDriver(
         by: Float,
         across: Float = 0f,
         held: () -> Unit,
-    ) {
+    ) = steps.time("dragUpFrom") {
         awaitShown(selector)
         val from = checkNotNull(device.findObject(selector)) { "$selector is gone" }.visibleBounds
         val down = SystemClock.uptimeMillis()
@@ -598,7 +606,7 @@ class FetchDriver(
     fun dragPageThrough(
         start: Float,
         vararg stops: Pair<Float, () -> Unit>,
-    ) {
+    ) = steps.time("dragPageThrough") {
         val down = SystemClock.uptimeMillis()
         var at = start
 
@@ -854,10 +862,14 @@ class FetchDriver(
         what: String,
         timeoutMs: Long = TIMEOUT_MS,
         condition: () -> Boolean,
-    ) {
+    ) = steps.time("await: $what") {
         val deadline = SystemClock.uptimeMillis() + timeoutMs
         while (!holds(condition)) {
-            if (SystemClock.uptimeMillis() > deadline) throw AssertionError("Not within $timeoutMs ms: $what. $page")
+            if (SystemClock.uptimeMillis() >
+                deadline
+            ) {
+                throw AssertionError("Not within $timeoutMs ms: $what. $page")
+            }
             SystemClock.sleep(POLL_MS)
         }
     }
@@ -867,7 +879,7 @@ class FetchDriver(
         what: String,
         durationMs: Long,
         condition: () -> Boolean,
-    ) {
+    ) = steps.time("staysTrue: $what") {
         val end = SystemClock.uptimeMillis() + durationMs
         while (SystemClock.uptimeMillis() < end) {
             if (!condition()) throw AssertionError("No longer true: $what. $page")

@@ -22,6 +22,7 @@ import contextlib
 import ctypes
 import fcntl
 import hashlib
+import heapq
 import importlib.util
 import itertools
 import json
@@ -31,6 +32,7 @@ import re
 import shutil
 import signal
 import socket
+import statistics
 import subprocess
 import sys
 import time
@@ -47,6 +49,7 @@ KVM = Path(os.environ.get("FETCH_E2E_KVM") or "/dev/kvm")
 APP = "org.iloni.fetch.dev"
 TESTS = f"{APP}.test"
 RUNNER = f"{TESTS}/androidx.test.runner.AndroidJUnitRunner"
+TEST_PACKAGE = "org.iloni.fetch.e2e."
 ABI = "x86_64"
 # Other apps for Fetch to find, which only the tests have.
 LINK_APPS = ["org.iloni.fetch.linkapps.owner", "org.iloni.fetch.linkapps.browser"]
@@ -777,18 +780,54 @@ def plan(options: argparse.Namespace):
     print(f"shards={list(range(1, count + 1))}")
 
 
-def share(tests: list[str], repeat: int, shard: tuple[int, int] | None) -> list[tuple[int, str]]:
+def share(
+    tests: list[str], repeat: int, shard: tuple[int, int] | None, times: dict[str, int] | None = None
+) -> list[tuple[int, str]]:
     """What to run, by round: every test [repeat] times, or the part of that which is [shard]'s.
 
-    Tests of a class take about as long as each other, so dealing them out in the order of their names
-    comes close to an even split by time. A test's rounds are dealt out one after another, so that a
-    slow one is repeated on every shard.
+    Every shard works this out for itself, so it goes by nothing but what is the same for all of them: the
+    tests, and the [times] they took before, which the run's `plan` hands to each. The longest goes first, each
+    to the shard that has the least to do until then. So whatever the times say, each run is one shard's, and no
+    shard is without one while another has two. A test without a time counts as an average one, and without any
+    times they are dealt out in the order of their names, as those of a class take about as long as each other.
+    Only whole numbers, whose sum does not depend on the order in which a shard's build lists its tests.
     """
     runs = [(number, test) for test in (sorted(tests) if shard else tests) for number in range(1, repeat + 1)]
     if shard:
         index, count = shard
-        runs = runs[index - 1 :: count]
+        times = times or {}
+        known = [times[test] for test in tests if test in times]
+        average = sum(known) // len(known) if known else 1
+        due = {run: times.get(run[1], average) for run in runs}
+        loads = [(0, number) for number in range(1, count + 1)]
+        mine = set()
+        # Which keeps the order of runs that take equally long.
+        for run in sorted(runs, key=lambda run: -due[run]):
+            load, number = heapq.heappop(loads)
+            if number == index:
+                mine.add(run)
+            heapq.heappush(loads, (load + due[run], number))
+        runs = [run for run in runs if run in mine]
     return sorted(runs, key=lambda run: run[0])
+
+
+def known_times() -> dict[str, int]:
+    """How many milliseconds each test took in the last full run on main, as the workflow says (scripts/e2e-main.py).
+
+    Only an even split depends on them, so what makes no sense is left out rather than an error.
+    """
+    try:
+        told = json.loads(os.environ.get("FETCH_E2E_TIMES") or "{}")
+    except ValueError:
+        told = None
+    if not isinstance(told, dict):
+        say("The times of the tests cannot be read. Splitting them by their number.")
+        return {}
+    return {
+        f"{TEST_PACKAGE}{test}": round(seconds * 1000)
+        for test, seconds in told.items()
+        if isinstance(seconds, (int, float)) and 0.001 <= seconds <= TEST_TIMEOUT
+    }
 
 
 def previous_release():
@@ -886,6 +925,7 @@ def run_test(
     for command in ("wm size reset", "wm density reset", *([] if keeps_data else [f"pm clear {APP}"])):
         emulator.shell(command)
     if left := await_cleanup(emulator):
+        keep_steps(test, time.monotonic() - start, left, "")
         collect(emulator, "", evidence)
         return Result(test, time.monotonic() - start, left)
     # Asked at the first download, by a dialog that is Android's and not what is tested.
@@ -897,6 +937,7 @@ def run_test(
         given = " -e waitForActivitiesToComplete false"
     output = emulator.shell(f"am instrument -w -r -e class '{test}'{given} {RUNNER}", timeout=TEST_TIMEOUT, check=False)
     problem = problem_in(output)
+    keep_steps(test, time.monotonic() - start, problem, output)
     if installed_at(emulator) != installed:
         # What is installed now is not this checkout's build, so nothing after this would count.
         raise Failure(f"Something else installed {APP} on {emulator.serial} during {test}. Run the tests again.")
@@ -904,6 +945,19 @@ def run_test(
         collect(emulator, output, evidence)
     emulator.shell(f"am force-stop {APP}")
     return Result(test, time.monotonic() - start, problem)
+
+
+def keep_steps(test: str, seconds: float, problem: str | None, output: str):
+    """Adds a line to steps.jsonl, of all tests: how long each step took (Steps.kt), also where the test passed."""
+    steps = []
+    for _, values in statuses(output):
+        try:
+            steps += [json.loads(values["step"])] if "step" in values else []
+        except ValueError:
+            pass  # Cut off, with the test.
+    kept = {"test": test.removeprefix(TEST_PACKAGE), "seconds": round(seconds, 1), "passed": not problem, "steps": steps}
+    with (REPORTS / "steps.jsonl").open("a") as file:
+        file.write(json.dumps(kept) + "\n")
 
 
 def collect(emulator: Emulator, output: str, evidence: Path):
@@ -957,11 +1011,20 @@ class Outcome:
             "repeatFailed": self.repeat_failed,
             # False until the last repeat is over, so that a run which breaks off is no pass.
             "finished": self.finished,
+            # For later runs to share the tests by. One that failed has waited in vain for something.
+            "times": self.times(),
             "failed": [
                 {"test": test, "error": error, "repeats": self.repeats.get(test, [])} for test, error in failures.items()
             ],
         }
         (REPORTS / "outcome.json").write_text(json.dumps(content, indent=2))
+
+    def times(self) -> dict[str, float]:
+        passed: dict[str, list[float]] = {}
+        for result in self.results:
+            if not result.problem:
+                passed.setdefault(result.test.removeprefix(TEST_PACKAGE), []).append(result.seconds)
+        return {test: round(statistics.median(seconds), 1) for test, seconds in passed.items()}
 
 
 def shorten(problem: str) -> str:
@@ -1003,7 +1066,8 @@ def run_all(emulator: Emulator, build: Build, options: argparse.Namespace, expec
     """Runs what [options] ask for, of which the sources had [expected] when the run began, at [begun]."""
     repeat, shard = options.repeat, options.shard
     chosen = matching(list_tests(emulator), options.filter)
-    runs = share(chosen, repeat, shard)
+    times = known_times() if shard else {}
+    runs = share(chosen, repeat, shard, times)
     if shard:
         total = len(chosen) * repeat
         if 0 < expected < min(total, shard[1]):
@@ -1012,7 +1076,9 @@ def run_all(emulator: Emulator, build: Build, options: argparse.Namespace, expec
                 f"There are {total} tests to run, but only {expected} by the sources, so shards after "
                 f"{expected} left theirs out. tests_in_sources in scripts/e2e.py has to find them all."
             )
-        say(f"Shard {shard[0]} of {shard[1]} runs {len(runs)} of {total}.")
+        known = sum(test in times for test in chosen)
+        by = f", shared by the time that {known} of them took before" if known else ""
+        say(f"Shard {shard[0]} of {shard[1]} runs {len(runs)} of {total}{by}.")
     outcome = Outcome(shard, len(runs), options.repeat_failed)
     outcome.write()
     results = outcome.results
@@ -1024,7 +1090,7 @@ def run_all(emulator: Emulator, build: Build, options: argparse.Namespace, expec
         for _, test in in_round:
             if results:
                 replace_if_nearly_full(emulator, build, options.keep)
-            label = test.removeprefix("org.iloni.fetch.e2e.")
+            label = test.removeprefix(TEST_PACKAGE)
             folder = label.replace("#", ".") + (f".{round_number}" if repeat > 1 else "")
             result = run_test(emulator, test, REPORTS / folder)
             results.append(result)
@@ -1063,7 +1129,7 @@ def repeat_failed(
                 return False
             if number > 1 or index > 0:
                 replace_if_nearly_full(emulator, build, options.keep)
-            label = test.removeprefix("org.iloni.fetch.e2e.")
+            label = test.removeprefix(TEST_PACKAGE)
             evidence = REPORTS / f"{label.replace('#', '.')}.again.{number}"
             result = run_test(emulator, test, evidence)
             outcome.repeats[test].append(shorten(result.problem) if result.problem else None)
