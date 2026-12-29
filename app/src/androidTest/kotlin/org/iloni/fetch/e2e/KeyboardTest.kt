@@ -31,13 +31,14 @@ import kotlin.math.abs
 class KeyboardTest {
     private val site = FixtureSite()
     private val fetch = FetchDriver()
+    private val scrollLog = ScrollLog(site, fetch)
     private val browser get() = fetch.container.browser
 
     /** Two panes are one above the other. */
     private var isStacked = false
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(site).around(fetch)
+    val rules: RuleChain = RuleChain.outerRule(site).around(scrollLog).around(fetch)
 
     /** The emulator has a hardware keyboard, beside which Android shows none on the screen unless told to. */
     @Before
@@ -667,6 +668,7 @@ class KeyboardTest {
               #bar { position: fixed; bottom: 0; width: 100%; height: 40px; background: #0FF; z-index: -1 }</style></head>
             <body>$body<div id="lines">${(1..120).joinToString("\n") { "Line $it" }}</div>$field
             <div style="height: ${foot}px">The end</div><div id="bar"></div><script>
+            ${scrollLog.script(path)}
             const field = document.getElementById('field');
             let resizes = 0;
             visualViewport.addEventListener('resize', () => { resizes++ });

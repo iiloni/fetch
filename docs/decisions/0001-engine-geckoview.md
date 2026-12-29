@@ -314,6 +314,15 @@ With none to share, a page frees only its own. That costs each open page's engin
 came in 2026 for desktop windows such as tooltips (Mozilla's bug 2042193). Not freeing the memory, or covering a page while it is resized, would have cost more or shown.
 GeckoView has no public setting for it, so `withRenderBackendPerPage` is in its package. `SplitViewTest` fails if it stops working.
 
+**A session's window has a size from the start.** GeckoView tells the engine how large a page is only with its first surface, and from the main
+thread. A page that loads before that, being quick or because a frame is slow, runs in a window of nothing by nothing. If it goes to its foot then, it
+goes past it by all that is to be in sight. As the size comes, Gecko can take it back by that much twice, so that it rests a screen short of its foot (FET-227).
+`SelfScrollRepair` cannot put that right: it brings the page and the compositor together, and here the compositor is at the wrong place too.
+
+So `expectSize` tells the engine the display's size right behind `GeckoSession.open`. The page's place is a little smaller, and a page that went to its foot before
+it had that rests short of it by the difference. GeckoView has no public call for this either, so it is in its package. `PageTest` fails if it stops working.
+A window that a page opens is opened by GeckoView, and still has no size until its surface comes.
+
 **Background sessions close under memory pressure.** Android 14 and later send only
 `TRIM_MEMORY_UI_HIDDEN` and `TRIM_MEMORY_BACKGROUND`, so those are the thresholds that matter:
 hidden, the three background tabs shown last stay open; in the background (or on the low-memory

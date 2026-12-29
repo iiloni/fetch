@@ -1,9 +1,12 @@
 package org.iloni.fetch.e2e
 
 import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.BySelector
 import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.R
@@ -137,6 +140,48 @@ class PageTest {
             ) {
                 since = SystemClock.uptimeMillis()
             }
+            SystemClock.uptimeMillis() - since > 1_000
+        }
+    }
+
+    /**
+     * A slow frame keeps the main thread from giving the page its surface until the page has gone to its foot. Without a size
+     * by then, the page ends a screen short of its foot, but not every time. That it had one is what tells (FET-227).
+     * It has text there, as Fetch waits for a page to paint some.
+     */
+    @Test
+    fun aPageThatGoesToItsFootBeforeItHasASurfaceEndsThere() {
+        // Later than the engine's own start, in which it needs the main thread now and then.
+        fetch.open(site.page("/first", "First", "<p>First</p>"))
+        site.serve("/there") { FixtureSite.Response() }
+        val url =
+            site.page(
+                "/foot",
+                "Foot",
+                "<div>Top</div><p>The end</p><script>onload = () => { scrollTo(0, 1e6); " +
+                    "fetch('/there', { method: 'POST', body: String(innerHeight) }) }</script>",
+                style = "div { height: 3000px }",
+            )
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            fetch.container.browser.openFromApp(url)
+            // After what the load has posted, and before the next frame.
+            Handler(Looper.getMainLooper()).post {
+                val end = SystemClock.uptimeMillis() + SLOW_FRAME_MS
+                while (site.requestsFor("/there").isEmpty() && SystemClock.uptimeMillis() < end) SystemClock.sleep(10)
+            }
+        }
+        fetch.awaitPage(url)
+        val height =
+            site
+                .requestsFor("/there")
+                .single()
+                .body
+                .toInt()
+        assertTrue("the page had a size as it went to its foot: $height", height > 0)
+        var since = SystemClock.uptimeMillis()
+        // The display is about 910 high in the page's own pixels, and the page in sight a little less.
+        fetch.await("the page rests at its foot", 10_000) {
+            if (fetch.scrollY < 3_000 - 950) since = SystemClock.uptimeMillis()
             SystemClock.uptimeMillis() - since > 1_000
         }
     }
@@ -332,6 +377,9 @@ class PageTest {
 
         /** How far a page scrolls to its end, in its own pixels. */
         const val TO_THE_END = 200
+
+        /** For how long a slow frame lasts at most, if the page never gets to its foot. */
+        const val SLOW_FRAME_MS = 4_000L
 
         const val TAP_FOR_BLUE =
             "<p>Text, so the page is not one flat color</p>" +
