@@ -64,8 +64,9 @@ pages).
   find in page. From then on a page that scrolls itself passes for the user.
 - `SelfScrollRepair` puts a page right that has scrolled itself to its foot. With the bar in view, Gecko's compositor stops short of where the page went, by the
   height of the bar, and the top of what is in sight stays blank. So a page that moved without the user is scrolled by nothing, twice, once it rests or is back in sight.
-- `expectSize`, in GeckoView's package, gives a session's window the display's size as it opens. Until its surface comes it would have none, and a page that goes to its
-  foot in that time could end a screen short of it (ADR 0001).
+- `expectSize`, in GeckoView's package, gives a session's window the size and the room for the bar that its page will have on the screen, as it opens. Until its surface
+  comes it would have none: a page that goes to its foot in that time could end a screen short of it, and any page would hear of a `resize` later (ADR 0001). The app says
+  where pages go through `BrowserEngine.expectPagesAt` ([pages.md](pages.md)).
 - Pictures: a session captures thumbnails, and with `captureFrame` the frame on screen, without having the engine draw.
 - `samplePageEdgeColors` reads the colors behind the top and bottom of the page, from strips read back from the render view. `pageBackgroundColor` takes each one's most
   common shade, and `pageSideColor` the page's background from its sides, which buttons and pictures keep clear of.

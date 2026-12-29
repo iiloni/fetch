@@ -221,14 +221,14 @@ class PageTest {
         fetch.awaitPage(opened)
         assertKeepsItsSize("/opened")
 
-        val behind = sizedPage("/behind")
-        var tab = ""
-        instrumentation.runOnMainSync { tab = browser.openTab(behind, isPrivate = false, select = false) }
-        fetch.await("the page behind has loaded") { site.requestsFor("/behind-size").isNotEmpty() }
+        fetch.resizeDisplay(width = 1840, height = 2208, density = 420)
+        fetch.await("the window is Expanded") { browser.desktopSite.value.effectiveDesktopMode }
+        // Until the bar has its new form.
         SystemClock.sleep(SETTLE_MS)
-        instrumentation.runOnMainSync { browser.selectTab(tab) }
-        fetch.awaitPage(behind)
-        assertKeepsItsSize("/behind")
+        val unfolded = sizedPage("/unfolded")
+        inASlowFrame(until = "/unfolded-size") { browser.openFromApp(unfolded) }
+        fetch.awaitPage(unfolded)
+        assertKeepsItsSize("/unfolded")
     }
 
     /** A page that tells of its size as it starts, and with every `resize`. */

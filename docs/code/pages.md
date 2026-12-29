@@ -39,6 +39,10 @@ A sideways swipe on the pill slides the pages with the finger: `PageSwipes` over
 
 - `FetchTopSafeArea` keeps the page clear of the status bar and, in landscape, of a side navigation bar or cutout, except in
   fullscreen and picture-in-picture.
+- `PagePlaces.kt` tells the engine that place, for pages that load before the screen shows them: `pagePlaceAtStart` as Fetch starts, by Android's word for the
+  window, and `FollowPagePlace` from then on. **Whatever changes where a lone page is, or `ToolbarGeometry`, has to change them too**, or each new page is laid out twice
+  (`PageTest`). A page in a pane, a floating window or a preview gets its own size only with its surface.
+- What the page's place goes by is read as it is laid out, not composed: Android tells of its bars in between, at a start.
 - `FetchStatusBarEdge` fills the status bar, but not over the new tab page. It takes the page's color at its very top, read once the page settles and a few
   times a second as it scrolls, and kept per tab. Once content scrolls under it, the page's top edge shows live, blurred
   under a veil of the page's background.

@@ -319,9 +319,18 @@ thread. A page that loads before that, being quick or because a frame is slow, r
 goes past it by all that is to be in sight. As the size comes, Gecko can take it back by that much twice, so that it rests a screen short of its foot (FET-227).
 `SelfScrollRepair` cannot put that right: it brings the page and the compositor together, and here the compositor is at the wrong place too.
 
-So `expectSize` tells the engine the display's size right behind `GeckoSession.open`. The page's place is a little smaller, and a page that went to its foot before
-it had that rests short of it by the difference. GeckoView has no public call for this either, so it is in its package. `PageTest` fails if it stops working.
-A window that a page opens is opened by GeckoView, and still has no size until its surface comes.
+So `expectSize` tells the engine a size right behind `GeckoSession.open`. GeckoView has no public call for this either, so it is in its package.
+
+It has to be the size that the page then gets. A page that has loaded hears of any other as a `resize`, and is laid out twice (FET-230). From 0 by 0 it did so
+too, in every new tab. So the app tells the engine where a page alone on the screen goes (`expectPagesAt`): below the status bar, clear of what is at the sides, and with
+room for the full bar, which the engine takes off a page's height. At a start, when the engine can be sooner than the screen, that is by Android's word for the window. `PageTest`
+fails if either stops working.
+
+Some pages still hear of one `resize`, if they load before their surface comes:
+
+- In a pane of a split view, a floating window or a preview, whose size is not known as the session opens. They begin with that of a page alone, a preview without room for the bar.
+- At a start, with a bar other than the usual one, as the settings are read later.
+- In a window that a page opens: GeckoView opens that session, so it has no size until its surface comes.
 
 **Background sessions close under memory pressure.** Android 14 and later send only
 `TRIM_MEMORY_UI_HIDDEN` and `TRIM_MEMORY_BACKGROUND`, so those are the thresholds that matter:
