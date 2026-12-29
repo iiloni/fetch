@@ -55,6 +55,7 @@ import org.iloni.fetch.browser.FaviconStore
 import org.iloni.fetch.core.data.settings.BarGestures
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
+import org.iloni.fetch.core.data.settings.CompactBarStyle
 import org.iloni.fetch.core.data.settings.SearchEngines
 import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.UrlPillSide
@@ -63,6 +64,7 @@ import org.iloni.fetch.core.design.FetchStatusBarEdgeDefaults
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LocalFetchHaptics
 import org.iloni.fetch.core.engine.ENGINE_SURFACE_TAG
+import org.iloni.fetch.core.engine.PagePlace
 import org.iloni.fetch.core.engine.extensions.AdBlockerProblem
 import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
@@ -341,6 +343,21 @@ class BrowserScreenTest {
 
         scrollTo(200, 400)
         assertTrue(session.visibleToolbarHeight in 1 until full)
+    }
+
+    /** So that a page which loads before it is on the screen is not laid out anew there (FET-230). */
+    @Test
+    fun theEngineExpectsPagesWhereTheScreenPutsThem() {
+        show()
+        load()
+        giveTheWindowAStatusBar(shown = true)
+        val shown = compose.onNodeWithTag(ENGINE_SURFACE_TAG).fetchSemanticsNode().size
+        assertEquals(PagePlace(shown.width, shown.height, session.dynamicToolbarMaxHeight), engine.pagePlace)
+        assertTrue(shown.height < root().height)
+
+        settings.current.value = BrowserSettings(compactBarStyle = CompactBarStyle.TwoRows)
+        compose.waitForIdle()
+        assertEquals(session.dynamicToolbarMaxHeight, engine.pagePlace?.toolbar)
     }
 
     @Test

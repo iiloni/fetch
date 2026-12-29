@@ -208,7 +208,7 @@ internal class LinkPeeks(
         url: String,
         isPrivate: Boolean,
     ): EngineSession =
-        engine.createSession(isPrivate = isPrivate, desktopMode = desktopMode(isPrivate, url)).apply {
+        engine.createSession(isPrivate, desktopMode(isPrivate, url), isUnderBar = false).apply {
             setDesktopModePolicy(desktopModePolicy(isPrivate))
             setKeepsTabLinks(true)
             setOpensWindows(true)

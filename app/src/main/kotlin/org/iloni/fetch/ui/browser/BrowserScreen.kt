@@ -806,7 +806,16 @@ fun BrowserScreen(
     fun isUnderBar(isFocused: Boolean): Boolean =
         splitRoom.axis == SplitAxis.Across || (stagePage.isFullScreen && isFocused) ||
             (if (isFocused) focusedPane else focusedPane?.opposite) != SplitSlot.First
-    for (visible in setOfNotNull(stageSession, pairedSession, floatingSession)) {
+    // Until the settings are read, pages keep the room they were opened with.
+    val barIsKnown = storedSettings != null
+    FollowPagePlace(
+        view = splitView,
+        barHeight = barHeight,
+        navigationFloats = navigationFloats,
+        isKnown = barIsKnown && !pictureInPicture,
+        onPlace = controller::onPagePlace,
+    )
+    for (visible in setOfNotNull(stageSession, pairedSession, floatingSession).filter { barIsKnown }) {
         // Its own, so moving the focus between two panes tells neither page anything anew.
         key(visible) {
             ToolbarGeometry(
@@ -2560,23 +2569,30 @@ private fun ToolbarGeometry(
     if (session == null) return
     val density = LocalDensity.current
     val spacing = FetchTheme.spacing
-    val navigationBar = WindowInsets.navigationBars.getBottom(density)
-    val bar = navigationBar + with(density) { (barHeight + spacing.pillMargin * 2).roundToPx() }
-    val navigationPill = with(density) { (spacing.touchTarget + spacing.pillMargin).roundToPx() }
-    val full = if (isUnderBar) bar + if (navigationFloats) navigationPill else 0 else 0
-    val mini = navigationBar + with(density) { (spacing.touchTarget + spacing.pillMargin * 2).roundToPx() }
-    // The page then ends above the keyboard, and the system's navigation bar is under it.
-    val inPage = if (overKeyboard) 0 else navigationBar
-    val visible =
-        when {
-            !isUnderBar -> 0
-            hidden -> inPage
-            mode != BarMode.Collapsed -> bar - navigationBar + inPage + if (navigation) navigationPill else 0
-            strategy == CollapseStrategy.Hide -> inPage
-            else -> mini - navigationBar + inPage
+    val navigationBars = WindowInsets.navigationBars
+    val covered by rememberUpdatedState { navigationBar: Int ->
+        // The page then ends above the keyboard, and the system's navigation bar is under it.
+        val inPage = if (overKeyboard) 0 else navigationBar
+
+        fun bar(withPill: Boolean) = density.barOverPage(spacing, navigationBar = 0, barHeight, withPill)
+        val full = if (isUnderBar) navigationBar + bar(navigationFloats) else 0
+        val visible =
+            when {
+                !isUnderBar -> 0
+                hidden -> inPage
+                mode != BarMode.Collapsed -> inPage + bar(navigation)
+                strategy == CollapseStrategy.Hide -> inPage
+                else -> inPage + with(density) { (spacing.touchTarget + spacing.pillMargin * 2).roundToPx() }
+            }
+        full to visible
+    }
+    LaunchedEffect(session, navigationBars, density) {
+        // Android tells of its bars after the first composition: read there, a page would first hear of a bar without them.
+        snapshotFlow { covered(navigationBars.getBottom(density)) }.collect { (full, visible) ->
+            session.setDynamicToolbarMaxHeight(full)
+            session.setVisibleToolbarHeight(visible)
         }
-    LaunchedEffect(session, full) { session.setDynamicToolbarMaxHeight(full) }
-    LaunchedEffect(session, full, visible) { session.setVisibleToolbarHeight(visible) }
+    }
 }
 
 /** A page in fullscreen (a video) gets the whole screen: the system bars hide until swiped in. */
@@ -2789,7 +2805,7 @@ private fun FocusManager.clearFocusQuietly(keyboard: SoftwareKeyboardController?
 private val NoSelection: StateFlow<PageSelection?> = MutableStateFlow(null)
 private val NoFind: StateFlow<EngineFindState> = MutableStateFlow(EngineFindState())
 private val BANNER_MAX_WIDTH = 560.dp
-private val NAVIGATION = listOf(BarAction.Back, BarAction.Forward)
+internal val NAVIGATION = listOf(BarAction.Back, BarAction.Forward)
 
 /** How long a page must stay still before its colors are read. */
 private const val PAGE_SETTLE_MS = 150L

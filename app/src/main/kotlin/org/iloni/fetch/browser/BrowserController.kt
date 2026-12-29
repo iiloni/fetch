@@ -58,6 +58,7 @@ import org.iloni.fetch.core.engine.EngineSessionSnapshot
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.LinkTap
+import org.iloni.fetch.core.engine.PagePlace
 import org.iloni.fetch.core.engine.extensions.ExtensionManager
 import org.iloni.fetch.tier.LayoutTier
 import java.lang.ref.WeakReference
@@ -1390,6 +1391,9 @@ class BrowserController(
         tierWantsDesktop.value = tier == LayoutTier.Expanded
         applySiteModes()
     }
+
+    /** A page alone on the screen is at [place]: a tab's page has that size before the screen shows it. */
+    fun onPagePlace(place: PagePlace) = engine.expectPagesAt(place)
 
     /**
      * The window has room for two panes, or not. Without it the focused tab of a pair is on screen alone and

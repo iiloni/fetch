@@ -4,9 +4,13 @@ import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleCallback
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.BySelector
 import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.R
@@ -162,14 +166,7 @@ class PageTest {
                     "fetch('/there', { method: 'POST', body: String(innerHeight) }) }</script>",
                 style = "div { height: 3000px }",
             )
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            fetch.container.browser.openFromApp(url)
-            // After what the load has posted, and before the next frame.
-            Handler(Looper.getMainLooper()).post {
-                val end = SystemClock.uptimeMillis() + SLOW_FRAME_MS
-                while (site.requestsFor("/there").isEmpty() && SystemClock.uptimeMillis() < end) SystemClock.sleep(10)
-            }
-        }
+        inASlowFrame(until = "/there") { fetch.container.browser.openFromApp(url) }
         fetch.awaitPage(url)
         val height =
             site
@@ -184,6 +181,86 @@ class PageTest {
             if (fetch.scrollY < 3_000 - 950) since = SystemClock.uptimeMillis()
             SystemClock.uptimeMillis() - since > 1_000
         }
+    }
+
+    /**
+     * The engine can have a page ready before the screen shows it. The page then has to have the size already that it gets on
+     * the screen, beside the status bar and the bar, or it is laid out twice and hears of a `resize` (FET-230).
+     */
+    @Test
+    fun aPageThatLoadsBeforeItIsShownKeepsItsSize() {
+        val started = sizedPage("/started")
+        var isHeld = false
+        // Any earlier, the engine still needs the main thread to start.
+        val hold =
+            ActivityLifecycleCallback { activity, stage ->
+                if (stage == Stage.RESUMED && !isHeld) {
+                    isHeld = true
+                    activity.window.decorView.viewTreeObserver.addOnDrawListener(
+                        object : ViewTreeObserver.OnDrawListener {
+                            private var hasDrawn = false
+
+                            override fun onDraw() {
+                                if (hasDrawn) return
+                                hasDrawn = true
+                                Handler(Looper.getMainLooper()).post { awaitRequest("/started-size") }
+                            }
+                        },
+                    )
+                }
+            }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync { ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(hold) }
+        fetch.open(started)
+        instrumentation.runOnMainSync { ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(hold) }
+        assertKeepsItsSize("/started")
+
+        val browser = fetch.container.browser
+        val opened = sizedPage("/opened")
+        inASlowFrame(until = "/opened-size") { browser.openFromApp(opened) }
+        fetch.awaitPage(opened)
+        assertKeepsItsSize("/opened")
+
+        val behind = sizedPage("/behind")
+        var tab = ""
+        instrumentation.runOnMainSync { tab = browser.openTab(behind, isPrivate = false, select = false) }
+        fetch.await("the page behind has loaded") { site.requestsFor("/behind-size").isNotEmpty() }
+        SystemClock.sleep(SETTLE_MS)
+        instrumentation.runOnMainSync { browser.selectTab(tab) }
+        fetch.awaitPage(behind)
+        assertKeepsItsSize("/behind")
+    }
+
+    /** A page that tells of its size as it starts, and with every `resize`. */
+    private fun sizedPage(path: String): String {
+        site.serve("$path-size") { FixtureSite.Response() }
+        return site.page(
+            path,
+            path,
+            "<p>$path</p><script>const tell = () => fetch('$path-size', " +
+                "{ method: 'POST', body: innerWidth + ' x ' + innerHeight }); tell(); onresize = tell</script>",
+        )
+    }
+
+    private fun assertKeepsItsSize(path: String) {
+        SystemClock.sleep(SETTLE_MS)
+        val sizes = site.requestsFor("$path-size").map { it.body }
+        assertEquals("$path has one size: $sizes", 1, sizes.size)
+    }
+
+    /** Does [action] in a frame that lasts until the site has been asked for [until], so that the page has no surface before. */
+    private fun inASlowFrame(
+        until: String,
+        action: () -> Unit,
+    ) = InstrumentationRegistry.getInstrumentation().runOnMainSync {
+        action()
+        // After what the load has posted, and before the next frame.
+        Handler(Looper.getMainLooper()).post { awaitRequest(until) }
+    }
+
+    private fun awaitRequest(path: String) {
+        val end = SystemClock.uptimeMillis() + SLOW_FRAME_MS
+        while (site.requestsFor(path).isEmpty() && SystemClock.uptimeMillis() < end) SystemClock.sleep(10)
     }
 
     @Test
@@ -380,6 +457,9 @@ class PageTest {
 
         /** For how long a slow frame lasts at most, if the page never gets to its foot. */
         const val SLOW_FRAME_MS = 4_000L
+
+        /** After which a page that has just been shown has heard of all there is to hear of its size. */
+        const val SETTLE_MS = 1_500L
 
         const val TAP_FOR_BLUE =
             "<p>Text, so the page is not one flat color</p>" +

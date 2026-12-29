@@ -38,6 +38,7 @@ import org.iloni.fetch.core.engine.PageHold
 import org.iloni.fetch.core.engine.PageImage
 import org.iloni.fetch.core.engine.PageImageResult
 import org.iloni.fetch.core.engine.PageLink
+import org.iloni.fetch.core.engine.PagePlace
 import org.iloni.fetch.core.engine.PageSelection
 import org.iloni.fetch.core.engine.TrackingProtection
 
@@ -58,10 +59,21 @@ class FakeBrowserEngine(
     override fun createSession(
         isPrivate: Boolean,
         desktopMode: Boolean,
+        isUnderBar: Boolean,
     ): FakeEngineSession {
         val session = FakeEngineSession(isPrivate, desktopMode)
         session.reportsLoads = reportsLoads
+        session.expectedToolbar = pagePlace?.toolbar?.takeIf { isUnderBar } ?: 0
         return session.also(sessions::add)
+    }
+
+    /** What [expectPagesAt] gave, in order. */
+    val pagePlaces = mutableListOf<PagePlace>()
+
+    val pagePlace: PagePlace? get() = pagePlaces.lastOrNull()
+
+    override fun expectPagesAt(place: PagePlace) {
+        pagePlaces += place
     }
 
     /** What new sessions have as [FakeEngineSession.reportsLoads]. */
@@ -223,6 +235,11 @@ class FakeEngineSession(
         private set
     var desktopReloads = 0
         private set
+
+    /** The room its page had for the bar before anything showed it. */
+    var expectedToolbar = 0
+        internal set
+
     var dynamicToolbarMaxHeight = 0
         private set
     var visibleToolbarHeight = 0

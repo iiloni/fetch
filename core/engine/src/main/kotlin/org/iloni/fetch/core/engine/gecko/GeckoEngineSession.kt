@@ -49,6 +49,7 @@ import org.iloni.fetch.core.engine.PageEdgeColors
 import org.iloni.fetch.core.engine.PageHold
 import org.iloni.fetch.core.engine.PageImage
 import org.iloni.fetch.core.engine.PageImageResult
+import org.iloni.fetch.core.engine.PagePlace
 import org.iloni.fetch.core.engine.PageSelection
 import org.iloni.fetch.core.engine.SitePermissionChoice
 import org.iloni.fetch.core.engine.pageBackgroundColor
@@ -100,6 +101,8 @@ import kotlin.math.roundToInt
  * With [windowFor], the session is the new window the page's link to that address asked for: GeckoView opens it
  * and Gecko loads it. For an empty address the window is empty, and nobody hears of it until its page sends it
  * somewhere ([holdEmpty]). [createWindow] makes such a session, in a layout and for an address.
+ *
+ * Until a view shows it the page has the size of its [place], and room for the bar if it [isUnderBar].
  */
 internal class GeckoEngineSession(
     context: Context,
@@ -115,6 +118,8 @@ internal class GeckoEngineSession(
     private val linkPreviews: LinkPreviewHelper,
     capturePolicy: CapturePolicy,
     storedChoice: suspend (PermissionQuestion) -> SitePermissionChoice,
+    private val place: () -> PagePlace? = { null },
+    isUnderBar: Boolean = false,
     windowFor: String? = null,
     private val createWindow: (desktopMode: Boolean, url: String) -> GeckoEngineSession,
 ) : EngineSession {
@@ -169,8 +174,8 @@ internal class GeckoEngineSession(
     private val selections = GeckoSelectionDelegate(scope)
     override val selection: StateFlow<PageSelection?> = selections.selection
 
-    private var toolbarMaxHeight = 0
-    private var visibleToolbarHeight = 0
+    private var toolbarMaxHeight = place()?.toolbar?.takeIf { isUnderBar } ?: 0
+    private var visibleToolbarHeight = toolbarMaxHeight
 
     private var desktopModePolicy: DesktopModePolicy? = null
 
@@ -292,8 +297,14 @@ internal class GeckoEngineSession(
 
     private fun open() {
         session.open(runtime)
-        // The page's place is a little smaller, so one that goes to its foot before it has that stops a little short of it.
-        resources.displayMetrics.let { session.expectSize(it.widthPixels, it.heightPixels) }
+        val shownIn = view?.takeIf { it.width > 0 && it.height > 0 }
+        val place = place()
+        val display = resources.displayMetrics
+        session.expectSize(
+            width = shownIn?.width ?: place?.width ?: display.widthPixels,
+            height = shownIn?.height ?: place?.height ?: display.heightPixels,
+            toolbar = toolbarMaxHeight,
+        )
     }
 
     /** Shows this session in [target], taking it from any view that showed it before. */
@@ -302,9 +313,10 @@ internal class GeckoEngineSession(
         view?.let(::detach)
         onSurfaceReplaced()
         selections.toolbar = (target as? FetchGeckoView)?.selectionToolbar
+        // First, as the view tells the session of its own as it gets it.
+        target.setDynamicToolbarMaxHeight(toolbarMaxHeight)
         target.setSession(session)
         view = target
-        target.setDynamicToolbarMaxHeight(toolbarMaxHeight)
         target.setVerticalClipping(verticalClipping(visibleToolbarHeight, toolbarMaxHeight))
         selfScroll.onShown()
     }
