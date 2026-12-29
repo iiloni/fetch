@@ -18,7 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
-from fake_memory import AUDIO_SETTINGS, FETCH_SETTINGS, JAVA, OPTIONS, FakeMachine  # noqa: E402
+from fake_memory import FETCH_SETTINGS, JAVA, OPTIONS, SWELL_SETTINGS, FakeMachine  # noqa: E402
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("build_memory", SCRIPTS / "build-memory.py")
@@ -75,8 +75,8 @@ class BuildMemoryTest(unittest.TestCase):
         (root / "gradle/libs.versions.toml").write_text('[versions]\nkotlin = "2.4.21"\n')
         (root / "gradle.properties").write_text(f"org.gradle.jvmargs={' '.join(OPTIONS)}\norg.gradle.caching=true\n")
 
-    def audio(self) -> Path:
-        root = self.checkout("audio", AUDIO_SETTINGS)
+    def swell(self) -> Path:
+        root = self.checkout("swell", SWELL_SETTINGS)
         self.set_up_gradle(root)
         return root
 
@@ -233,30 +233,44 @@ class BuildMemoryTest(unittest.TestCase):
         with mock.patch.dict(os.environ, FETCH_SLOT_LOCK=str(self.turn / "slot-2.lock")):
             self.assertEqual(self.have(), 8)
 
-    def test_a_build_of_audio_has_what_it_grows_to_set_aside(self):
+    def test_a_build_of_swell_has_what_it_grows_to_set_aside(self):
         self.machine.set_available(20)
-        audio = self.audio()
-        lock = self.take_slot(1, f"check in {audio} since 00:10")
+        swell = self.swell()
+        lock = self.take_slot(1, f"check in {swell} since 00:10")
         self.assertEqual((self.have(), self.have(for_emulator=True)), (13, 13))
-        Path(lock.name).write_text(f"test (light) in {audio} since 00:10\n")
+        Path(lock.name).write_text(f"test (light) in {swell} since 00:10\n")
         self.assertEqual(self.have(), 16)
         # Once it builds, less what its daemons hold.
-        self.machine.gradle(100, 2, audio, state="busy")
+        self.machine.gradle(100, 2, swell, state="busy")
         self.machine.kotlin(101, 1)
         self.assertEqual(self.have(), 19)
         # One without a slot, as for trying the app, is not known to be light.
         lock.close()
         self.assertEqual(self.have(), 16)
 
-    def test_a_daemon_that_audio_used_counts_unless_a_run_of_audio_is_given_it(self):
+    def test_swell_is_the_same_app_under_its_old_name(self):
         self.machine.set_available(20)
-        audio = self.audio()
-        self.machine.gradle(100, 6, self.here, audio)
+        self.machine.gradle(100, 6, self.here)
+        stale = self.stale()
+        for name in ("swell", "audio"):
+            with self.subTest(name):
+                root = self.checkout(name, f'rootProject.name = "{name}"\n')
+                # With another Gradle its run is given no daemon of Fetch's, and none is stopped before it builds.
+                self.set_up_gradle(root, version="9.10")
+                with self.take_slot(1, f"check in {root} since 00:10"):
+                    self.assertEqual((self.have(), self.have(for_emulator=True)), (19, 13))
+                    self.assertEqual(self.stopped(), [])
+        self.assertEqual(self.stopped(), [stale])
+
+    def test_a_daemon_that_swell_used_counts_unless_a_run_of_swell_is_given_it(self):
+        self.machine.set_available(20)
+        swell = self.swell()
+        self.machine.gradle(100, 6, self.here, swell)
         self.assertEqual(self.have(), 26)
-        self.take_slot(1, f"check in {audio} since 00:10")
+        self.take_slot(1, f"check in {swell} since 00:10")
         self.assertEqual((self.have(), self.have(for_emulator=True)), (19, 19))
         # With another Gradle it is given none of these, and takes its 7 GB beside them.
-        self.set_up_gradle(audio, version="9.10")
+        self.set_up_gradle(swell, version="9.10")
         self.assertEqual((self.have(), self.have(for_emulator=True)), (19, 13))
 
     def test_an_end_to_end_run_of_older_scripts_that_has_built_takes_no_more(self):
@@ -497,21 +511,21 @@ class BuildMemoryTest(unittest.TestCase):
         self.machine.gradle(104, 5, options=("-Xmx4g",))
         self.assertEqual(self.stopped(), [])
 
-    def test_a_daemon_that_audio_used_is_not_stopped(self):
-        audio = self.audio()
-        self.machine.gradle(100, 5, audio, self.other, options=("-Xmx4g",))
-        self.machine.gradle(101, 5, self.other, audio)
+    def test_a_daemon_that_swell_used_is_not_stopped(self):
+        swell = self.swell()
+        self.machine.gradle(100, 5, swell, self.other, options=("-Xmx4g",))
+        self.machine.gradle(101, 5, self.other, swell)
         self.assertEqual(self.stopped(), [])
         self.assertEqual(self.stopped(for_emulator=True), [])
 
-    def test_no_daemon_is_stopped_that_a_run_of_audio_may_be_given(self):
-        audio = self.audio()
+    def test_no_daemon_is_stopped_that_a_run_of_swell_may_be_given(self):
+        swell = self.swell()
         pid = self.stale()
-        self.take_slot(1, f"check in {audio} since 00:10")
+        self.take_slot(1, f"check in {swell} since 00:10")
         self.assertEqual(self.stopped(), [])
         self.assertEqual(self.stopped(for_emulator=True), [])
         # Once it builds, it has another.
-        self.machine.gradle(102, 5, audio, state="busy")
+        self.machine.gradle(102, 5, swell, state="busy")
         self.assertEqual(self.stopped(), [pid])
         self.assertEqual(self.stopped(for_emulator=True), [pid])
 

@@ -9,7 +9,7 @@ agents can work side by side, each in its own worktree.
 Gradle builds of Fetch are heavy (GeckoView alone is about 250 MB to package). With `flock`
 installed, `./scripts/dev.sh check`, `test`, `lint`, `build` and `e2e` run one at a time
 per worktree, and those runs take turns for a host test slot. The slots are shared with
-Catch, Throw, Bounce and Audio: every repo's runs wait in one queue, in `$DEV_TURN_DIR` (by
+Catch, Throw, Bounce and Swell: every repo's runs wait in one queue, in `$DEV_TURN_DIR` (by
 default `dev-turn-slots-<uid>` under `$XDG_RUNTIME_DIR`, else `$TMPDIR` or `/tmp`). The run
 at the head of the queue holds a gate lock while it waits, so a run arriving later can never
 take a freed slot ahead of it, whichever repo it belongs to; the runs queued behind the head
@@ -35,12 +35,12 @@ was measured to come to, and a margin, or half of the memory on a smaller machin
 A light run says so in its slot once it builds (`test (light) in …`). A further Gradle task, `--tests` or JVM
 options on its command line make it heavy. Counted towards what a run waits for is
 what is available, and what an idle Gradle daemon and Kotlin daemon hold if the run will be given them:
-ones started with this checkout's settings that no project but Fetch and Audio uses. So that no two runs count on the
+ones started with this checkout's settings that no project but Fetch and Swell uses. So that no two runs count on the
 same memory or the same daemon, it leaves alone:
 
 - 6 or 9 GB for every Fetch run that already holds a host slot or is building, less what its daemons hold
   by now,
-- the same for every run of Audio, the owner's other native app, whose builds share Gradle's and Kotlin's
+- the same for every run of Swell, the owner's other native app, whose builds share Gradle's and Kotlin's
   daemons with Fetch's while both have the same settings, and
 - 7 GB for the emulator of every `e2e` run that is up or about to start, less what it holds by now.
 
@@ -56,7 +56,7 @@ The wait for a build:
   Kotlin daemon with it, after watching it for 15 seconds: idle by its own log, used by Fetch
   checkouts alone, without any other process of its own, with nothing connected and no CPU time used.
   It never touches a busy daemon, an idle one that fits, or one whose checkout has a run in a slot. Nor
-  one that Audio has used, or any while a run of Audio in a slot has yet to be given a daemon.
+  one that Swell has used, or any while a run of Swell in a slot has yet to be given a daemon.
   It also ends an emulator left up by `--keep` that has been unused for 5 minutes, and an `e2e` run
   the one its own checkout kept, if that is what its build lacks.
 - **Settings:** `FETCH_BUILD_MEMORY_MB` replaces the 9 or 10 GB a run waits for, and 0 turns the check off, also for emulators. Without
@@ -110,7 +110,7 @@ The wait above goes by what runs usually come to. One that grows without end is 
 - **Long `e2e` runs** get another emulator before that: each test adds to what the emulator holds, about 1 GB a minute.
   Once it holds more than 6 GB, the run starts a new one between two tests, with the same APKs and setup, which takes about
   35 seconds. Only an emulator that the checkout's own runs started is ever replaced.
-- **What is not limited:** a daemon started by a worktree from before these limits, by Audio, by `./gradlew` or by an IDE, and
+- **What is not limited:** a daemon started by a worktree from before these limits, by Swell, by `./gradlew` or by an IDE, and
   every build that is given it; and emulators that `e2e` did not start. Kotlin may give a build the
   daemon that another one started, which then counts for that other one's limit. Should Linux end it for that, a build
   that only borrowed it does not say so.

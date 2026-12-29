@@ -13,7 +13,7 @@ available, and what an idle Gradle daemon and Kotlin daemon hold that the run wi
 its build grows into that memory instead of asking for more. Runs that are already building have
 what they grow to set aside, less what their daemons hold by now, so nobody counts on memory that a
 build that has just begun is about to take, nor on a daemon that it will be given. That goes for the
-builds of Audio too, the owner's other native app: its runs take the same slots, and while its Gradle
+builds of Swell too, the owner's other native app: its runs take the same slots, and while its Gradle
 and Kotlin settings are the same, both apps' builds are given each other's daemons.
 
 An end-to-end run builds like any other, and later asks for the EMULATOR_NEED_MB of its emulator
@@ -145,17 +145,22 @@ def is_connected(pid: int) -> bool:
 
 
 def native_app(root: Path) -> str | None:
-    """Which of the apps whose builds share daemons [root] is a checkout of: `fetch` or `audio`."""
+    """Which of the apps whose builds share daemons [root] is a checkout of: `fetch` or `swell`.
+
+    Swell was called Audio, and its older checkouts still have that name.
+    """
     try:
         settings = (root / "settings.gradle.kts").read_text()
     except OSError:
         return None
-    match = re.search(r'^rootProject\.name = "(fetch|audio)"', settings, re.MULTILINE)
-    return match[1] if match else None
+    match = re.search(r'^rootProject\.name = "(fetch|swell|audio)"', settings, re.MULTILINE)
+    if not match:
+        return None
+    return "swell" if match[1] == "audio" else match[1]
 
 
 def native_root(directory: str) -> Path | None:
-    """The checkout of Fetch or Audio that [directory] is in."""
+    """The checkout of Fetch or Swell that [directory] is in."""
     path = Path(directory)
     return next((candidate.resolve() for candidate in (path, *path.parents) if native_app(candidate)), None)
 
@@ -271,11 +276,11 @@ class Daemon:
 
     @property
     def root(self) -> Path | None:
-        """The checkout of Fetch or Audio it builds, or built last."""
+        """The checkout of Fetch or Swell it builds, or built last."""
         return native_root(self.log.directories[-1]) if self.log.directories else None
 
     def users(self) -> list[Path | None]:
-        """The checkouts of Fetch and Audio that built with it, and None for another project's directory.
+        """The checkouts of Fetch and Swell that built with it, and None for another project's directory.
 
         Without those that are gone, as a worktree is after its merge: they have no use for it now.
         """
@@ -353,9 +358,9 @@ def held_slots() -> list[tuple[Path, str, str, str]]:
 
 
 def building() -> dict[Path, tuple[str, Size]]:
-    """The runs of Fetch and Audio that hold a slot of the shared queue and will build, or do.
+    """The runs of Fetch and Swell that hold a slot of the shared queue and will build, or do.
 
-    By checkout: note and size. Audio marks its light runs as dev.sh does here.
+    By checkout: note and size. Swell marks its light runs as dev.sh does here.
     """
     found = {}
     for lock, note, command, directory in held_slots():
@@ -456,8 +461,8 @@ def count(machine: Machine, settings: Settings, need: int, for_emulator: bool = 
         key=lambda daemon: daemon.memory,
     )
     own = grows_to(own_size())
-    # Audio moves to a new Gradle or Kotlin on its own. Its runs are then given none of these.
-    apart = {r for r in ahead if native_app(r) == "audio" and not settings.share_daemons(Settings([], r))}
+    # Swell moves to a new Gradle or Kotlin on its own. Its runs are then given none of these.
+    apart = {r for r in ahead if native_app(r) == "swell" and not settings.share_daemons(Settings([], r))}
     runs = [(grows_to(size), root) for root, (_, size) in ahead.items() if root not in apart]
     if not for_emulator:
         runs.append((own, None))
@@ -499,8 +504,8 @@ class Watch:
     before. A build that would still connect in the instant between is given another daemon by
     Gradle's client.
 
-    Audio's script never stops a daemon and counts on those of Fetch, so one that a checkout of Audio
-    has used is left to its idle limit, and none is stopped while a run of Audio in a slot has yet to
+    Swell's script never stops a daemon and counts on those of Fetch, so one that a checkout of Swell
+    has used is left to its idle limit, and none is stopped while a run of Swell in a slot has yet to
     be given one.
 
     An emulator can take over no daemon, so [for_emulator] one that fits is stopped too, once every
@@ -519,7 +524,7 @@ class Watch:
         if self.for_emulator:
             return not waiting
         # One that does not fit here may fit there.
-        if any(native_app(root) == "audio" for root in waiting):
+        if any(native_app(root) == "swell" for root in waiting):
             return False
         return not set(daemon.users()) & set(building()) and not self.settings.fit_gradle(daemon.process)
 
