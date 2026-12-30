@@ -56,6 +56,36 @@ class SelfScrollRepairTest {
         }
 
     @Test
+    fun aPageSentToItsTopIsLeftAloneUntilItIsThere() =
+        runTest {
+            val repair = repair()
+            repair.onMoved(9_000)
+            repair.onSentToTop()
+            for (y in listOf(6_000, 2_000, 0)) {
+                repair.onMoved(y)
+                advanceTimeBy(1_000)
+            }
+            assertEquals(0, realigned)
+            repair.onMoved(900)
+            advanceTimeBy(1_000)
+            assertEquals("from there on it is as any other", 2, realigned)
+        }
+
+    @Test
+    fun aFingerStopsAPageOnItsWayToItsTop() =
+        runTest {
+            val repair = repair()
+            repair.onMoved(9_000)
+            repair.onSentToTop()
+            repair.onMoved(6_000)
+            repair.onTouch(down = true)
+            repair.onTouch(down = false)
+            repair.onMoved(7_000)
+            advanceTimeBy(1_000)
+            assertEquals(2, realigned)
+        }
+
+    @Test
     fun aFingerOrAnotherPageEndsIt() =
         runTest {
             val repair = repair()

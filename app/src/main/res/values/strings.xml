@@ -48,6 +48,7 @@
     <string name="button_unavailable">Unavailable</string>
     <string name="bar_back">Back</string>
     <string name="bar_forward">Forward</string>
+    <string name="bar_to_top">Scroll to top</string>
     <string name="bar_reopen_tab">Reopen tab</string>
     <string name="bar_reopen_tab_named">Reopen tab, %1$s</string>
     <string name="bar_reopen_menu">Reopen options</string>
