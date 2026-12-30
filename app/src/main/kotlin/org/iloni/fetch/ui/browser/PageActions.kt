@@ -273,7 +273,8 @@ internal fun pageActions(
         action(
             BarAction.Translate,
             onClick = { hooks.onOpenSheet(LibrarySheet.Translate) },
-            enabled = hasSession && onWeb,
+            // Not where it failed to load.
+            enabled = hasSession && onWeb && page.hasPage,
         ).copy(active = isTranslated, shortLabel = stringResource(R.string.translate_short)),
         action(
             BarAction.SiteSettings,

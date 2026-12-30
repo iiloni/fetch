@@ -347,6 +347,8 @@ Some pages still hear of one `resize`, if they load before their surface comes:
 - **Sizes are worked out.** GeckoView lists a language as downloaded only with both directions, while translating fetches just the one it needs. So Fetch takes what each direction still misses from the
   language's whole.
 - **Gecko notes the last three languages translated to** in a preference, a file, also for private tabs. Fetch puts back what was there before a private translation.
+- **Its memory** is a process of its own, which was 210 MB larger while it translated to English, and 310 MB between two others (x86_64 emulator, December 2026). It was gone once the
+  translated tab was left.
 - **Nothing is reported.** The translator has counters for Mozilla's telemetry, which in GeckoView reach an app only if it asks for them, and Fetch sends nothing on.
 - **`PageTranslator` and `EngineSession.translation` are the engine's way of translating**, in place. Another, such as a site that serves a translated copy at an address of its own, is a
   navigation and not a translation of the page that is loaded. So the menu's entry only opens the sheet, and nothing outside that assumes the page stays where it is.

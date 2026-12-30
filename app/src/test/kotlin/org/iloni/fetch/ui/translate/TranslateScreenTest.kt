@@ -266,6 +266,14 @@ class TranslateScreenTest {
         node(MENU_TRANSLATE_TAG).assertIsNotEnabled()
     }
 
+    @Test
+    fun norHasOneThatDidNotLoad() {
+        val session = showPage()
+        compose.runOnIdle { session.awaitPage("https://example.com/gone") }
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        node(MENU_TRANSLATE_TAG).assertIsNotEnabled()
+    }
+
     // Settings
 
     private fun showSettings() = compose.setContent { FetchTheme { TranslationPageHost(translator) } }
