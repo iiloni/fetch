@@ -48,6 +48,22 @@ class MainActivityTest {
         assertTrue(app.engine.sessions.isEmpty())
     }
 
+    /** What a link that starts Fetch goes by has to be what the screen then says. */
+    @Test
+    fun theEngineExpectsPagesInOnePlaceFromTheStart() {
+        compose.waitUntil(timeoutMillis = 5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            app.engine.pagePlaces.size > 1
+        }
+        assertEquals(
+            "${app.engine.pagePlaces}",
+            1,
+            app.engine.pagePlaces
+                .distinct()
+                .size,
+        )
+    }
+
     @Test
     fun theAddressPillIsAFullTouchTarget() {
         compose

@@ -43,6 +43,7 @@ import org.iloni.fetch.tier.rememberFoldsBetweenTiers
 import org.iloni.fetch.tier.rememberWindowGeometry
 import org.iloni.fetch.ui.FetchAppTheme
 import org.iloni.fetch.ui.browser.BrowserScreen
+import org.iloni.fetch.ui.browser.pagePlaceAtStart
 import org.iloni.fetch.ui.downloads.DownloadNotices
 import org.iloni.fetch.ui.downloads.DownloadPromptHost
 import org.iloni.fetch.ui.prompts.ActivityResultEngineLauncher
@@ -114,6 +115,8 @@ class MainActivity : ComponentActivity() {
         splashScreen.setOnExitAnimationListener { view -> splash.begin(AndroidSplashLayer(view, window)) }
         followSettingsInSplash()
         container.engine.setActivityLauncher(engineActivities)
+        // Before the link's page opens, which the engine can have ready sooner than the screen.
+        container.engine.expectPagesAt(pagePlaceAtStart())
         // A recreated activity is handed the intent that first started it; its link is a tab already.
         if (savedInstanceState == null) {
             openLink(intent)

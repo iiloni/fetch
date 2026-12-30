@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import org.iloni.fetch.core.engine.ExternalLink
 import org.iloni.fetch.core.engine.LinkTap
 import org.iloni.fetch.core.engine.PageLink
+import org.iloni.fetch.core.engine.PagePlace
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
 import org.iloni.fetch.testing.testBrowserController
@@ -321,6 +322,15 @@ class LinkPeekTest {
             val window = openWindow(session, FakeEngineSession().apply { requestClose() })
             assertTrue(window.isClosed)
             assertSame(session, controller.peek.value?.session)
+        }
+
+    @Test
+    fun onlyATabsPageHasRoomForTheBarFromTheStart() =
+        runTest {
+            start()
+            controller.onPagePlace(PagePlace(width = 1080, height = 2336, toolbar = 452))
+            assertEquals(452, open("one").second.expectedToolbar)
+            assertEquals(0, peek().expectedToolbar)
         }
 
     /** Previews a link of [page]'s that asks for a new tab, as a page that opens a window does. */

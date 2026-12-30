@@ -16,12 +16,20 @@ interface BrowserEngine {
     /**
      * Opens a session. A private session keeps its cookies, storage and history apart
      * from regular ones and leaves nothing behind once it closes. [desktopMode] asks sites
-     * for their desktop layout from the first navigation (spec: Responsive tiers).
+     * for their desktop layout from the first navigation (spec: Responsive tiers). Its page has the size that
+     * pages are [expected][expectPagesAt] to have, and with [isUnderBar] room for the bar.
      */
     fun createSession(
         isPrivate: Boolean = false,
         desktopMode: Boolean = false,
+        isUnderBar: Boolean = true,
     ): EngineSession
+
+    /**
+     * Where new sessions' pages will be. A page can load before anything shows it, and has this size until then: with
+     * another one it would be laid out twice, and hear of a `resize`. Never starts the engine.
+     */
+    fun expectPagesAt(place: PagePlace)
 
     /** The engine's add-ons: uBlock Origin, installed once the engine starts (ADR 0004). */
     val extensions: ExtensionManager

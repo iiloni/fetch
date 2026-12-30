@@ -7,15 +7,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
@@ -45,9 +42,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 
 /**
  * The page as it last drew, shared by [FetchTopSafeArea], which records the page into it, and
@@ -96,18 +97,34 @@ fun FetchTopSafeArea(
     content: @Composable () -> Unit,
 ) {
     val top = if (enabled) insets.topDp() else 0.dp
-    val beside = if (enabled) sides.only(WindowInsetsSides.Horizontal).asPaddingValues() else NoPadding
     val recording = edge?.takeIf { top > 0.dp && FetchTheme.glass.mode == FetchGlassMode.Blur }
     Box(
         modifier
-            .padding(top = top)
+            .clearOf(if (enabled) insets.only(WindowInsetsSides.Top) else NoInsets)
             .then(if (recording != null) Modifier.recordInto(recording.layer) else Modifier),
     ) {
-        Box(Modifier.padding(beside)) { content() }
+        Box(Modifier.clearOf(if (enabled) sides.only(WindowInsetsSides.Horizontal) else NoInsets)) { content() }
     }
 }
 
-private val NoPadding = PaddingValues()
+private val NoInsets = WindowInsets(0, 0, 0, 0)
+
+/**
+ * Padding of [insets], read only as this is laid out. Android tells of them between the first composition and the first
+ * layout, so a page would otherwise have the whole window for its first frames, and be laid out twice.
+ */
+private fun Modifier.clearOf(insets: WindowInsets): Modifier =
+    layout { measurable, constraints ->
+        val left = insets.getLeft(this, layoutDirection)
+        val top = insets.getTop(this)
+        val across = left + insets.getRight(this, layoutDirection)
+        val down = top + insets.getBottom(this)
+        val placeable = measurable.measure(constraints.offset(-across, -down))
+        layout(
+            constraints.constrainWidth(placeable.width + across),
+            constraints.constrainHeight(placeable.height + down),
+        ) { placeable.place(left, top) }
+    }
 
 /**
  * Fills the status bar above a page kept clear of it ([FetchTopSafeArea]), as if the page ran on

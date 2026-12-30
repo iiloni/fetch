@@ -19,6 +19,7 @@ import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSettings
 import org.iloni.fetch.core.engine.ExternalApps
 import org.iloni.fetch.core.engine.LinkPreviews
+import org.iloni.fetch.core.engine.PagePlace
 import org.iloni.fetch.core.engine.SiteDataStore
 import org.iloni.fetch.core.engine.SitePermissions
 import org.iloni.fetch.core.engine.TrackingProtection
@@ -122,12 +123,20 @@ class GeckoBrowserEngine(
     override fun createSession(
         isPrivate: Boolean,
         desktopMode: Boolean,
-    ): EngineSession = newSession(isPrivate, desktopMode)
+        isUnderBar: Boolean,
+    ): EngineSession = newSession(isPrivate, desktopMode, isUnderBar)
+
+    private var pagePlace: PagePlace? = null
+
+    override fun expectPagesAt(place: PagePlace) {
+        pagePlace = place
+    }
 
     /** A session of its own, or, with [windowFor], the window a page's link to that address asked for. */
     private fun newSession(
         isPrivate: Boolean,
         desktopMode: Boolean,
+        isUnderBar: Boolean = false,
         windowFor: String? = null,
     ): GeckoEngineSession {
         // Read first: starting the runtime sets the icon helper and the loaders.
@@ -148,6 +157,8 @@ class GeckoBrowserEngine(
                 capturePolicy?.permissionsFor(url, private) ?: CapturePermissions()
             },
             storedChoice = geckoSitePermissions::choiceFor,
+            place = { pagePlace },
+            isUnderBar = isUnderBar,
             windowFor = windowFor,
             createWindow = { desktop, url -> newSession(isPrivate, desktop, windowFor = url) },
         )
