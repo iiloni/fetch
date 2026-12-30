@@ -49,7 +49,7 @@
     <string name="translation_delete_failed">Couldn’t delete %1$s</string>
 
     <!-- Offering to translate a page: a pill over the bar, its menu and its part of the page in Settings -->
-    <!-- A language's name -->
+    <!-- What a screen reader says of the pill, which only shows "Translate". A language's name -->
     <string name="translate_offer">Translate from %1$s</string>
     <string name="translate_offer_dismiss">Don’t translate</string>
     <string name="translate_offer_more">When to offer translations</string>

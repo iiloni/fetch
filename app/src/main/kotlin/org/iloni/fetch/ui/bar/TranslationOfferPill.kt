@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
@@ -29,6 +30,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -37,6 +39,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -44,6 +47,7 @@ import org.iloni.fetch.R
 import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
+import org.iloni.fetch.core.design.animateFractionAsState
 import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.core.design.fetchGlassFade
 import org.iloni.fetch.core.engine.languageName
@@ -64,12 +68,13 @@ data class TranslationOfferChrome(
 /**
  * [TranslationOfferChrome] on a small glass pill, [lift] above the foot of what holds it: what a tap does, a button for more
  * and one to send it away. It rises into its place and sinks out of it, or only fades with reduced motion, and takes no taps on
- * its way out. [pulled] is how far a drag has the bar's pill, which it goes along with, and [onPlace] is told where it is.
+ * its way out. [bias] is where it is across its room, from -1 at the left to 1 at the right. [pulled] is how far a drag has the bar's pill, which it goes along with, and [onPlace] is told where it is.
  */
 @Composable
 internal fun TranslationOfferPill(
     offer: TranslationOfferChrome,
     lift: Dp,
+    bias: Float,
     pulled: () -> Float,
     onPlace: (Rect) -> Unit,
     modifier: Modifier = Modifier,
@@ -84,14 +89,19 @@ internal fun TranslationOfferPill(
         exit = ExitTransition.None,
     ) {
         // What it said and where, for its way out.
-        val (language, height) = rememberLast(offer.language?.let { it to lift }) ?: return@AnimatedVisibility
+        val (language, height, across) =
+            rememberLast(offer.language?.let { Triple(it, lift, bias) })
+                ?: return@AnimatedVisibility
         val away =
             transition.animateFloat({ motion.bar(FetchMotion.FRACTION_THRESHOLD) }, label = "offer") { state ->
                 if (state == EnterExitState.Visible) 0f else 1f
             }
         val bottom by animateDpAsState(height, motion.bar(), label = "offerLift")
+        val place by animateFractionAsState(across, motion.bar, label = "offerPlace")
+        val name =
+            stringResource(R.string.translate_offer, languageName(language, LocalConfiguration.current.locales[0]))
         val shape = FetchTheme.shapes.pill
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = BiasAbsoluteAlignment(place, 1f)) {
             Row(
                 modifier =
                     Modifier
@@ -113,19 +123,17 @@ internal fun TranslationOfferPill(
                             .weight(1f, fill = false)
                             .fillMaxHeight()
                             .clickable(enabled = isShown, role = Role.Button, onClick = offer.onTranslate)
-                            .semantics { liveRegion = LiveRegionMode.Polite }
-                            .padding(start = spacing.lg, end = spacing.xs)
+                            .semantics {
+                                liveRegion = LiveRegionMode.Polite
+                                contentDescription = name
+                            }.padding(start = spacing.lg, end = spacing.xs)
                             .testTag(OFFER_TRANSLATE_TAG),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                 ) {
                     Icon(FetchIcons.Translate, null, Modifier.size(ICON), tint = FetchTheme.colors.accent)
                     Text(
-                        text =
-                            stringResource(
-                                R.string.translate_offer,
-                                languageName(language, LocalConfiguration.current.locales[0]),
-                            ),
+                        text = stringResource(R.string.translate_short),
                         style = FetchTheme.typography.label,
                         color = FetchTheme.colors.content,
                         maxLines = 1,
@@ -143,6 +151,20 @@ internal fun TranslationOfferPill(
             }
         }
     }
+}
+
+/** How wide the pill is with all that it says, in the user's font size. */
+@Composable
+internal fun translationOfferWidth(): Dp {
+    val spacing = FetchTheme.spacing
+    val text =
+        rememberTextMeasurer().measure(
+            stringResource(R.string.translate_short),
+            FetchTheme.typography.label,
+            maxLines = 1,
+        )
+    val said = with(LocalDensity.current) { text.size.width.toDp() }
+    return spacing.lg + ICON + spacing.sm + said + spacing.xs + spacing.touchTarget * 2
 }
 
 @Composable

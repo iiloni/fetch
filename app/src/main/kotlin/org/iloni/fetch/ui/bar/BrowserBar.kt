@@ -963,14 +963,13 @@ fun BrowserBar(
                 Modifier.align(Alignment.BottomCenter).width(navSpan)
             },
         )
-        // Over whatever stands above the bar just now, never beside it. The button to the page's top has that row where it is short of room.
-        val isRowTaken =
+        // Beside Back and Forward if it has their row to itself with them, or else over all that stands there.
+        val isRowShared =
             if (mode == BarMode.Browsing) {
-                (floatingBeside > 0 && navigation.shown) || reopen.tab != null ||
-                    (parked.peek != null && parked.shown) || window?.shown == true ||
-                    (isToTopShown && toTop.paneFoot == null)
+                reopen.tab != null || (parked.peek != null && parked.shown) || window?.shown == true ||
+                    (isToTopShown && toTop.paneFoot == null && !toTopHasOwnRow)
             } else {
-                isToTopShown && toTop.paneFoot == null && !goesBesideMini
+                isToTopShown && toTop.paneFoot == null && !goesBesideMini && !toTopHasOwnRow
             }
         val offerSide =
             when (navigation.clearOf) {
@@ -979,18 +978,36 @@ fun BrowserBar(
                 null -> offer.side
             }
         val offerRoom = if (offerSide == null) navSpan else navSpan / 2
+        // What they take of its room, which is nothing in the other half.
+        val offerBesideNav =
+            if (mode == BarMode.Browsing && navigation.shown && floatingBeside > 0 &&
+                (offerSide == null || (offerSide == ScreenSide.Left) == navOnLeft)
+            ) {
+                spacing.touchTarget * floatingBeside + spacing.pillMargin
+            } else {
+                0.dp
+            }
+        val offerWidth = translationOfferWidth()
         val offerRow =
             when {
                 offer.language == null || !isBrowsing || offScreen || offerRoom < OFFER_LEAST -> 0
+                !isRowShared && (offerBesideNav == 0.dp || offerWidth <= offerRoom - offerBesideNav) -> 1
                 isToTopShown && toTop.paneFoot == null && toTopHasOwnRow -> 0
-                !isRowTaken -> 1
                 maxHeight < OFFER_ABOVE_FROM -> 0
                 else -> 2
+            }
+        // At the end across from them on a phone, and elsewhere in the middle unless they reach that far. It keeps to that in the row above.
+        val offerBias =
+            when {
+                offerBesideNav == 0.dp || (expanded && (offerRoom - offerWidth) / 2 >= offerBesideNav) -> 0f
+                navOnLeft -> 1f
+                else -> -1f
             }
         if (anchor != null) SideEffect { anchor.offerRow = offerRow }
         TranslationOfferPill(
             if (offerRow > 0) offer else offer.copy(language = null),
             lift = barHeight + spacing.pillMargin + (spacing.touchTarget + spacing.pillMargin) * (offerRow - 1),
+            bias = offerBias,
             pulled = { if (expanded) 0f else minOf(swipes.offsetY, 0f) },
             onPlace = { anchor?.offerBounds = it },
             modifier =

@@ -169,7 +169,7 @@ the highlights. The engine's side is `PageFinder`.
 
 ## The offer of a translation
 
-- `TranslationOfferPill`, from `TranslationOfferChrome`, is in a row above all the pills over the bar (`isRowTaken` in `BrowserBar`), so none makes room for it. Another pill on this strip has to count there.
+- `TranslationOfferPill`, from `TranslationOfferChrome`, is beside Back and Forward if `translationOfferWidth` fits there, and otherwise in a row above all the pills over the bar. None makes room for it: another pill on this strip has to count in `isRowShared` in `BrowserBar`.
 - It is the one to give way: `BarAnchor.offerRow` is 0 while it has no room, which also stops its time. The ad blocker banner goes above it. The toolbar height the engine is told leaves it out.
 - Its menu is a `PeekMenu` over `BarAnchor.offerBounds`. The rest is in [translate.md](translate.md).
 

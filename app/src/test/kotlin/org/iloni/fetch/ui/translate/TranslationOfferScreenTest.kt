@@ -3,6 +3,7 @@ package org.iloni.fetch.ui.translate
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertTextContains
@@ -57,6 +58,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** The offer to translate a page: when it is made, what it does, and what it leaves alone over the bar. */
 @RunWith(AndroidJUnit4::class)
@@ -181,7 +183,11 @@ class TranslationOfferScreenTest {
     fun aPageInAnotherLanguageIsOfferedAndItGoesByItself() {
         show()
         open("uno")
-        compose.onNodeWithTag(OFFER_TRANSLATE_TAG).assertTextEquals("Translate from Spanish")
+        compose
+            .onNodeWithTag(
+                OFFER_TRANSLATE_TAG,
+            ).assertTextEquals("Translate")
+            .assertContentDescriptionEquals("Translate from Spanish")
         pass(OFFER_MS)
         assertFalse(isOffered())
         pass(60_000)
@@ -376,12 +382,42 @@ class TranslationOfferScreenTest {
     // Where
 
     @Test
-    fun itStandsOverBackAndForward() {
+    fun itStandsBesideBackAndForward() {
         show()
         open("uno")
         assertClear(NAV_PILL_TAG, BAR_TAG)
+        assertEquals("in their row", rect(NAV_PILL_TAG)!!.center.y, rect(OFFER_PILL_TAG)!!.center.y, 2f)
+        assertEquals("at the bar's end", rect(BAR_TAG)!!.right, rect(OFFER_PILL_TAG)!!.right, 2f)
+    }
+
+    @Test
+    fun itGoesUpForWhatElseNeedsThatRow() {
+        show()
+        open("gone", "en")
+        open("uno")
+        act { controller.closeTab(id("gone")) }
+        assertClear(NAV_PILL_TAG, REOPEN_PILL_TAG, BAR_TAG)
         assertTrue("above them", rect(OFFER_PILL_TAG)!!.bottom <= rect(NAV_PILL_TAG)!!.top)
-        assertTrue("small", rect(OFFER_PILL_TAG)!!.width < px(330))
+    }
+
+    /** With real text, which is next to nothing wide without it. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun realTextFitsBesideThemToo() {
+        show()
+        open("uno")
+        assertClear(NAV_PILL_TAG, BAR_TAG)
+        assertEquals("in their row", rect(NAV_PILL_TAG)!!.center.y, rect(OFFER_PILL_TAG)!!.center.y, 2f)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w320dp-h640dp")
+    fun itGoesUpOnANarrowPhone() {
+        show(WindowGeometry(widthDp = 320f, heightDp = 640f))
+        open("uno")
+        assertClear(NAV_PILL_TAG, BAR_TAG)
+        assertTrue("above them", rect(OFFER_PILL_TAG)!!.bottom <= rect(NAV_PILL_TAG)!!.top)
     }
 
     @Test
@@ -420,8 +456,11 @@ class TranslationOfferScreenTest {
     @Config(qualifiers = "w914dp-h411dp-land")
     fun itGivesWayWhereThereIsNoRoomForASecondRow() {
         show(WindowGeometry(widthDp = 914f, heightDp = 411f))
+        open("gone", "en")
         open("uno")
-        assertNotNull(rect(NAV_PILL_TAG))
+        assertClear(NAV_PILL_TAG, BAR_TAG)
+        act { controller.closeTab(id("gone")) }
+        assertNotNull(rect(REOPEN_PILL_TAG))
         assertFalse(isOffered())
     }
 

@@ -1019,14 +1019,14 @@ One tab of a set can stand in a window over the page, live, and be put away at t
   change to. Both load the page again, so what was typed into it is lost, and the sheet says so **(default)**. So does Cancel. Without a connection none of them can be used, as the page would be gone.
 - **What went wrong is said** in the sheet, or in a short message if it was closed or is out of the way at the edge: no connection for the list of languages or for the download, a page that cannot be
   translated (a PDF), or a device that cannot do it. The page stays as it was.
-- **Fetch offers it by itself** when a page is in a language that is none of the device's: a small glass pill over the bar, "Translate from Spanish".
+- **Fetch offers it by itself** when a page is in a language that is none of the device's: a small glass pill over the bar, "Translate". A screen reader also says from which language.
   - **A tap** does what Translate in the menu does. With nothing left to download it also starts at once, and the sheet shows how it goes. Otherwise the sheet says the size first, as ever **(default)**.
   - **It goes by itself** after ten seconds **(default)**, longer with a screen reader or by Android's own setting, and with its close button, another page or a translation.
   - **Each site is asked about once** until Fetch starts again, unless a page of it was translated: then its next page is offered too, until the original is asked for **(default)**.
   - **Its menu** has *Never for* the language and *Never for* the site. Both are kept, and undone in Settings › Translation, where a switch turns offers off.
   - **In a private tab** nothing of it is stored: a *Never* chosen there counts in private tabs, until private browsing ends **(default)**. Those chosen elsewhere count there too.
-  - **It is the first to give way.** It stands in the middle, or over the pane of its page, in a row above whatever else is over the bar, and stays over a small one. It isn't shown where the button to the page's
-    top needs that row, in a window too low for a second one, or while the bar is hidden.
+  - **It is the first to give way.** It stands beside Back and Forward, at the other end of their row on a phone and in the middle, or over the pane of its page, where there is room. If anything else is
+    in that row, or it is too short, as on a narrow phone, it goes to a row above. It stays over a small bar. It isn't shown where the button to the page's top needs that second row, in a window too low for one, or while the bar is hidden.
   - A page whose language is only a guess is not offered.
 - **It is for this page only.** Back to a page that is still open finds it translated. A link, a reload, a restored or suspended tab and a tab reopened after a restart show the page in its own language, and nothing is
   translated without being asked for **(default)**. Two pages in split view, and one in a floating window, are each translated by themselves: the menu acts on the one with the focus.
