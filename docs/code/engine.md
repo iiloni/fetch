@@ -117,6 +117,10 @@ private tabs. `content.js` darkens a page from its start and lets go of one that
 Unlike Dark Reader's, `detector.js` converts `oklch()`, `lab()`, `color()` and the like by arithmetic, not on a canvas (ADR 0006).
 `scripts/tests/dark_pages.test.mjs` and the end-to-end `DarkPagesTest` test it.
 
+**The device's theme.** `BrowserEngine.setDeviceTheme` (`LiveDeviceTheme`) is what pages are told otherwise. The activity gives it as it starts and with each change
+(`AppContainer.onConfigurationChanged`): GeckoView hears of a change only through a view that shows a page, so not while there is no activity. The end-to-end
+`DeviceThemeTest` tests it.
+
 **Link previews.** `BrowserEngine.setLinkPreviews` (`LinkPreviews`, off by default) turns them on. The helper tells each page over a port which links to report: none
 unless its session `setOffersLinkPreviews`, as tabs' do. A preview's `setKeepsTabLinks` instead: whatever the setting, its pages and their own
 frames report only links for a new tab. For the length of a tap on a link or its card, `watchOpen` in `links.js` also looks at what the page asks `window.open` for. A tap becomes `EngineEvent.LinkTapped` (`LinkTap`, with the link's place in the window).
