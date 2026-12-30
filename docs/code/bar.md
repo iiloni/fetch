@@ -159,10 +159,11 @@ the highlights. The engine's side is `PageFinder`.
 
 ## The button to the page's top
 
-- It shows with the full bar, or over a small one where that would have come back (`BarCollapse.isScrolledBack`), while `rememberIsFarDown` (`ui/browser/ToTop.kt`), which follows every scroll report but only changes state
+- It shows with the full bar, or beside a small one where that would have come back (`BarCollapse.isScrolledBack`), while `rememberIsFarDown` (`ui/browser/ToTop.kt`), which follows every scroll report but only changes state
   at a screen's height, says so.
 - `ToTopPill`, from `ToTopChrome`, is placed by `BrowserBar` over the full bar. The other pills move `toTopRoom` inwards for
   it, and it only shows as they have left its place. Without room for all (`toTopFits`), or on Back and Forward's side, it takes the row above. `ToTopChrome.side` and `paneFoot` are for split view.
+- Beside the mini-pill it is the outermost (`goesBesideMini`), placed by `Modifier.overTheBar` like the others, with its share in `miniPillMaxWidth`.
 - The ad blocker banner goes above it (`BarAnchor.toTopRow`). The toolbar height the engine is told leaves it out.
 - `EngineSession.scrollToTop` does the scrolling. `SelfScrollRepair` leaves the page alone until it is there.
 

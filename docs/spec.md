@@ -599,7 +599,8 @@ On a long page, a small round glass button takes it back to its top.
 
 - **It comes and goes with the bar** while the page is a screen or more down **(default)**: scrolling back up brings both, and scrolling down
   takes both away. With *Expand only on tap*, scrolling back up brings it
-  over the small bar, and it stays where it is as a tap expands that.
+  beside the small bar, outside a parked preview and a window's pill, and it rises with the bar as a tap expands that. Without room there it stays
+  as high as over the full bar **(default)**.
 - **It stands across from Back and Forward**, over the bar's other end. A parked preview and a window's pill there move
   inwards for it and back. Where they don't all fit, or it is on the side of Back and Forward, it has a row of its own above them.
 - **In split view** it acts on the page with the focus and stands over that pane, at the foot of the upper one of two. A floating window's own page

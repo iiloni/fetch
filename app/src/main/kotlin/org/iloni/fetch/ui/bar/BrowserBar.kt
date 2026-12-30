@@ -767,14 +767,22 @@ fun BrowserBar(
         val parkedWidth = remember(parked.peek?.session) { intArrayOf(0) }
         val takenByParked = if (parked.peek != null) MINI_PILL_HEIGHT + spacing.sm else 0.dp
         val takenByWindow = windowPillWidth(isMini = true, iconOnly = false) + spacing.sm
-        val isWindowIconOnly = !miniPillLeaves(maxWidth, miniBias, takenByParked + takenByWindow)
+        // Beside a small bar the button to the page's top is the outermost, or stays up where they leave it no room.
+        val toTopStepMini = MINI_PILL_HEIGHT + spacing.sm
+        val leastTaken =
+            takenByParked + if (window != null) windowPillWidth(isMini = true, iconOnly = true) + spacing.sm else 0.dp
+        val goesBesideMini =
+            isToTopAcross && !joinsNav && !toTopHasOwnRow && toTop.paneFoot == null &&
+                miniPillLeaves(maxWidth, miniBias, leastTaken + toTopStepMini)
+        val takenByToTop = if (isToTopShown && goesBesideMini) toTopStepMini else 0.dp
+        val isWindowIconOnly = !miniPillLeaves(maxWidth, miniBias, takenByParked + takenByWindow + takenByToTop)
         val besideMini =
             when {
                 window == null -> 0.dp
                 isWindowIconOnly -> windowPillWidth(isMini = true, iconOnly = true) + spacing.sm
                 else -> takenByWindow
             }
-        val miniMaxWidth = miniPillMaxWidth(maxWidth, miniBias, takenByParked + besideMini)
+        val miniMaxWidth = miniPillMaxWidth(maxWidth, miniBias, takenByParked + besideMini + takenByToTop)
         val miniSide by animateFractionAsState(if (isRightOfMini) 1f else 0f, motion.bar, label = "miniSide")
         val besideParked =
             (if (navigation.shown) spacing.touchTarget * floatingBeside + spacing.pillMargin else 0.dp) +
@@ -797,12 +805,12 @@ fun BrowserBar(
         // From left to right the two are in the same order over the bar and beside the mini-pill, so they never cross.
         val isParkedNearer = isRightOfMini == isParkedRight
         val parkedFromMini by animateDpAsState(
-            if (isParkedNearer) 0.dp else besideMini,
+            if (isParkedNearer) 0.dp else besideMini + takenByToTop,
             motion.bar(),
             label = "parkedFromMini",
         )
         val windowFromMini by animateDpAsState(
-            if (isParkedNearer) takenByParked else 0.dp,
+            if (isParkedNearer) takenByParked else takenByToTop,
             motion.bar(),
             label = "windowFromMini",
         )
@@ -910,6 +918,12 @@ fun BrowserBar(
                     }
             }
         }
+        val toTopFromMini by animateDpAsState(
+            if (isParkedNearer) takenByParked + besideMini else 0.dp,
+            motion.bar(),
+            label = "toTopFromMini",
+        )
+        val toTopWidth = remember { intArrayOf(0) }
         val bottomInsetPx = with(LocalDensity.current) { bottomInset.toPx() }
         ToTopPill(
             toTop.copy(shown = isToTopShown, paneFoot = toTop.paneFoot?.let { foot -> { foot() - bottomInsetPx } }),
@@ -918,12 +932,28 @@ fun BrowserBar(
                 lift =
                     barHeight + spacing.pillMargin +
                         if (toTopHasOwnRow) spacing.touchTarget + spacing.pillMargin else 0.dp,
+                goesBesideMini = goesBesideMini,
+                isMini = goesBesideMini && mode == BarMode.Collapsed && !alone,
+                glassAtRight = !isRightOfMini,
                 sharesRow = !toTopHasOwnRow && toTop.paneFoot == null && (window != null || parked.peek != null),
             ),
             // Not over a pill that is still on its way out of the place, or back into it.
-            room = { ((if (window != null) windowInward else parkedInward) / toTopStep * 2f - 1f).coerceIn(0f, 1f) },
+            room = {
+                val made =
+                    when {
+                        !placement.mini -> (if (window != null) windowInward else parkedInward) / toTopStep
+                        isParkedNearer -> 1f
+                        window != null -> windowFromMini / toTopStepMini
+                        else -> (parkedFromMini - besideMini) / toTopStepMini
+                    }
+                (made * 2f - 1f).coerceIn(0f, 1f)
+            },
             pulled = { if (expanded) 0f else minOf(swipes.offsetY, 0f) },
-            Modifier.align(Alignment.BottomCenter).width(navSpan),
+            if (goesBesideMini) {
+                Modifier.overTheBar(toTopWidth, spacing.touchTarget, { 0.dp }, { toTopFromMini })
+            } else {
+                Modifier.align(Alignment.BottomCenter).width(navSpan)
+            },
         )
         Box(
             modifier =

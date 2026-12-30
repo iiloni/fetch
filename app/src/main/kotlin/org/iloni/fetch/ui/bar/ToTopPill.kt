@@ -6,7 +6,10 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -14,10 +17,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
@@ -53,6 +59,12 @@ data class ToTopChrome(
 internal data class ToTopPlace(
     val onRight: Boolean,
     val lift: Dp,
+    /** Whether whoever places it takes it down beside a small bar, and up again: then it stands at no [lift] of its own. */
+    val goesBesideMini: Boolean = false,
+    /** It is there now, as high as that. */
+    val isMini: Boolean = false,
+    /** At which end of what can be touched the glass is, where that is the larger. */
+    val glassAtRight: Boolean = false,
     /** Whether other pills move inwards to make its place. */
     val sharesRow: Boolean = false,
 )
@@ -87,12 +99,57 @@ internal fun ToTopPill(
         val lift by animateDpAsState(stands.lift, motion.bar(), label = "toTopLift")
         val shape = FetchTheme.shapes.pill
         val label = stringResource(R.string.bar_to_top)
+        val size by animateDpAsState(
+            if (stands.isMini) MINI_PILL_HEIGHT else spacing.touchTarget,
+            motion.quick(),
+            label = "toTopSize",
+        )
+        val press = remember { MutableInteractionSource() }
+
+        fun GraphicsLayerScope.sink() {
+            translationY = if (motion.reducedMotion) 0f else away.value * spacing.touchTarget.toPx() / 2
+        }
+        val button =
+            @Composable { at: Modifier ->
+                Box(
+                    at
+                        .then(
+                            if (toTop.shown) {
+                                Modifier
+                                    .clickable(press, indication = null, role = Role.Button, onClick = toTop.onClick)
+                                    .semantics { contentDescription = label }
+                                    .testTag(TO_TOP_TAG)
+                            } else {
+                                Modifier.clearAndSetSemantics {}
+                            },
+                        ).size(spacing.touchTarget),
+                    contentAlignment =
+                        if (stands.glassAtRight) AbsoluteAlignment.BottomRight else AbsoluteAlignment.BottomLeft,
+                ) {
+                    Box(
+                        Modifier
+                            .fetchGlassFade {
+                                minOf(1f - away.value, if (stands.sharesRow) room() else 1f).coerceIn(0f, 1f)
+                            }.fetchGlass(FetchTheme.glass, shape)
+                            .clip(shape)
+                            .indication(press, LocalIndication.current)
+                            .size(size),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(FetchIcons.ToTop, null, Modifier.size(ICON), tint = FetchTheme.colors.content)
+                    }
+                }
+            }
+        if (stands.goesBesideMini) {
+            button(Modifier.graphicsLayer { sink() })
+            return@AnimatedVisibility
+        }
         Box(
             Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
-                    val sunk = if (motion.reducedMotion) 0f else away.value * spacing.touchTarget.toPx() / 2
-                    translationY = sunk + if (chrome.paneFoot == null) pulled() else 0f
+                    sink()
+                    if (chrome.paneFoot == null) translationY += pulled()
                 }.layout { measurable, constraints ->
                     val pill = measurable.measure(constraints)
                     val foot = chrome.paneFoot?.invoke() ?: 0f
@@ -100,26 +157,7 @@ internal fun ToTopPill(
                     layout(pill.width, pill.height + up) { pill.place(0, 0) }
                 },
         ) {
-            Box(
-                Modifier
-                    .align(BiasAbsoluteAlignment(if (stands.onRight) 1f else -1f, 1f))
-                    .fetchGlassFade { minOf(1f - away.value, if (stands.sharesRow) room() else 1f).coerceIn(0f, 1f) }
-                    .fetchGlass(FetchTheme.glass, shape)
-                    .clip(shape)
-                    .then(
-                        if (toTop.shown) {
-                            Modifier
-                                .clickable(role = Role.Button, onClick = toTop.onClick)
-                                .semantics { contentDescription = label }
-                                .testTag(TO_TOP_TAG)
-                        } else {
-                            Modifier.clearAndSetSemantics {}
-                        },
-                    ).size(spacing.touchTarget),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(FetchIcons.ToTop, null, Modifier.size(ICON), tint = FetchTheme.colors.content)
-            }
+            button(Modifier.align(BiasAbsoluteAlignment(if (stands.onRight) 1f else -1f, 1f)))
         }
     }
 }

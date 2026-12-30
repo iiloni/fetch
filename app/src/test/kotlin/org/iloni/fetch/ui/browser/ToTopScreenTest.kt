@@ -22,6 +22,7 @@ import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.CollapseStrategy
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
 import org.iloni.fetch.core.engine.testing.FakeEngineSession
@@ -103,7 +104,7 @@ class ToTopScreenTest {
 
     private fun rect(tag: String): Rect? =
         compose
-            .onAllNodesWithTag(tag)
+            .onAllNodesWithTag(tag, useUnmergedTree = true)
             .fetchSemanticsNodes()
             .singleOrNull()
             ?.let { Rect(it.positionInRoot, it.size.toSize()) }
@@ -187,7 +188,10 @@ class ToTopScreenTest {
         val page = page("One")
         page.scrollBackUp()
         compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).assertIsDisplayed()
+        val small = rect(BAR_TAG)!!
         val button = rect(TO_TOP_TAG)!!
+        assertEquals("as low as the small bar", small.bottom, button.bottom, 1f)
+        assertTrue("right beside it: $small $button", button.left - small.right in 1f..px(16))
         page.goTo(3_900)
         pass(LANDING_MS)
         assertFalse("down again", isOffered())
@@ -196,12 +200,17 @@ class ToTopScreenTest {
         assertTrue(isOffered())
         compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).performClick()
         pass(LANDING_MS)
-        assertEquals("it stays where it is as the bar expands", button, rect(TO_TOP_TAG))
+        assertTrue("over the full bar", rect(TO_TOP_TAG)!!.bottom < rect(BAR_TAG)!!.top)
     }
 
     @Test
-    fun aParkedPreviewStaysClearOfItAsTheSmallBarExpands() {
-        show(settings = BrowserSettings(expandOnlyOnTap = true))
+    fun aParkedPreviewStaysClearOfItAsTheSmallBarExpands() = staysClear(CollapseStrategy.Center)
+
+    @Test
+    fun andWithTheSmallBarAtTheSide() = staysClear(CollapseStrategy.Side)
+
+    private fun staysClear(strategy: CollapseStrategy) {
+        show(settings = BrowserSettings(collapseStrategy = strategy, expandOnlyOnTap = true))
         open("One")
         compose.runOnUiThread {
             controller.peekAt("https://preview.example/")
@@ -210,15 +219,25 @@ class ToTopScreenTest {
         }
         compose.waitForIdle()
         page("One").scrollBackUp()
-        val button = rect(TO_TOP_TAG)!!
-        assertFalse("beside the small bar", rect(PARKED_PILL_TAG)!!.overlaps(button))
+
+        fun check(at: String) {
+            // Of what can be touched, the glass has all but this around it.
+            val button = rect(TO_TOP_TAG)!!.deflate(px(4))
+            for (tag in listOf(PARKED_PILL_TAG, BAR_TAG)) {
+                val other = rect(tag)!!.deflate(px(4))
+                assertFalse("$at, $tag: $other $button", other.overlaps(button))
+            }
+        }
+        check("beside the small bar")
+        val screen = compose.activity.window.decorView.width
+        assertTrue("on screen", rect(TO_TOP_TAG)!!.left >= 0f && rect(TO_TOP_TAG)!!.right <= screen)
         compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).performClick()
         repeat(60) {
             compose.mainClock.advanceTimeByFrame()
             compose.waitForIdle()
-            val pill = rect(PARKED_PILL_TAG)!!
-            assertFalse("frame $it: $pill $button", pill.overlaps(button))
+            check("frame $it")
         }
+        assertTrue("over the full bar", rect(TO_TOP_TAG)!!.bottom < rect(BAR_TAG)!!.top)
     }
 
     @Test
