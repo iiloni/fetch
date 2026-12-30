@@ -270,6 +270,36 @@ class TranslationOfferScreenTest {
     }
 
     @Test
+    fun anOfferIsTakenForItsOwnPageAlone() {
+        show()
+        val page = open("uno")
+        tap(OFFER_TRANSLATE_TAG)
+        compose.onNodeWithTag(TRANSLATE_SIZE_TAG).assertIsDisplayed()
+        // Nothing is in the way of a translation any more, but this is another page, under the open sheet.
+        engine.translator.files["es"] = 31_000_000
+        page.goOn("https://uno.example/next")
+        compose.onNodeWithTag(TRANSLATE_START_TAG).assertIsDisplayed()
+        assertEquals(emptyList<LanguagePair>(), page.translations)
+        page.goOn("https://uno.example/")
+        assertEquals("nor back on the first", emptyList<LanguagePair>(), page.translations)
+    }
+
+    @Test
+    fun noOfferIsLeftOfASheetThatWasClosed() {
+        show()
+        val page = open("uno")
+        tap(OFFER_TRANSLATE_TAG)
+        act { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        pass(2_000)
+        compose.onNodeWithTag(TRANSLATE_SHEET_TAG).assertDoesNotExist()
+        engine.translator.files["es"] = 31_000_000
+        tap(MENU_BUTTON_TAG)
+        tap(MENU_TRANSLATE_TAG)
+        compose.onNodeWithTag(TRANSLATE_START_TAG).assertIsDisplayed()
+        assertEquals(emptyList<LanguagePair>(), page.translations)
+    }
+
+    @Test
     fun theMenusOwnEntryStillAsks() {
         engine.translator.files["es"] = 31_000_000
         show()

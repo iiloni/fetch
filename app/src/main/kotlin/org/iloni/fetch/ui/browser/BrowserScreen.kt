@@ -583,8 +583,11 @@ fun BrowserScreen(
         }
     }
 
-    // The user took the offer of a translation, which the sheet opens for.
-    var takesOffer by remember { mutableStateOf(false) }
+    // The address of the page whose offered translation the user took. It ends with that page, and with the sheet it opens.
+    var offerTakenFor by remember { mutableStateOf<String?>(null) }
+    if (offerTakenFor != null && (offerTakenFor != page.url || librarySheet != LibrarySheet.Translate)) {
+        offerTakenFor = null
+    }
 
     fun openSheet(
         sheet: LibrarySheet,
@@ -593,7 +596,7 @@ fun BrowserScreen(
     ) {
         sheetSearches = search
         sheetHeld = byHold
-        takesOffer = false
+        offerTakenFor = null
         librarySheet = sheet
         sheetParked = false
     }
@@ -2171,7 +2174,7 @@ fun BrowserScreen(
                             onTranslate = {
                                 offer?.onEnd?.invoke()
                                 pageActions[BarAction.Translate]?.onClick?.invoke()
-                                takesOffer = true
+                                offerTakenFor = page.url
                             },
                             onMore = { offerMenuOpen = true },
                             onDismiss = {
@@ -2378,7 +2381,7 @@ fun BrowserScreen(
                             it,
                             controller.translator,
                             page.url,
-                            isTakenUp = takesOffer,
+                            isTakenUp = offerTakenFor == page.url,
                             onOriginal = { controller.translationOffers.made(page.url, tabs.isPrivate) },
                         )
                     },
