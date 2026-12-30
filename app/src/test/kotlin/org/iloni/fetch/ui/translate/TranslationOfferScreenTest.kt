@@ -2,6 +2,7 @@ package org.iloni.fetch.ui.translate
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -9,9 +10,12 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -35,10 +39,8 @@ import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.BAR_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.bar.NAV_PILL_TAG
-import org.iloni.fetch.ui.bar.OFFER_DISMISS_TAG
-import org.iloni.fetch.ui.bar.OFFER_MORE_TAG
+import org.iloni.fetch.ui.bar.OFFER_NAME_TAG
 import org.iloni.fetch.ui.bar.OFFER_PILL_TAG
-import org.iloni.fetch.ui.bar.OFFER_TRANSLATE_TAG
 import org.iloni.fetch.ui.bar.PARKED_PILL_TAG
 import org.iloni.fetch.ui.bar.REOPEN_PILL_TAG
 import org.iloni.fetch.ui.bar.TO_TOP_TAG
@@ -59,6 +61,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.abs
 
 /** The offer to translate a page: when it is made, what it does, and what it leaves alone over the bar. */
 @RunWith(AndroidJUnit4::class)
@@ -166,6 +169,29 @@ class TranslationOfferScreenTest {
         pass()
     }
 
+    private fun hold() {
+        compose.onNodeWithTag(OFFER_PILL_TAG).performTouchInput { longClick() }
+        pass()
+    }
+
+    private fun swipe(by: Float) {
+        compose.onNodeWithTag(OFFER_PILL_TAG).performTouchInput {
+            swipe(center, center + Offset(by, 0f), durationMillis = 300)
+        }
+        pass()
+    }
+
+    private fun isNamed() = rect(OFFER_NAME_TAG) != null
+
+    private fun assertInRow(tag: String) =
+        assertEquals("in the row of $tag", rect(tag)!!.center.y, rect(OFFER_PILL_TAG)!!.center.y, 2f)
+
+    private fun parkPreview() {
+        controller.peekAt("https://preview.example/")
+        engine.session.finishLoading(title = "Preview")
+        controller.parkPeek()
+    }
+
     private fun assertClear(vararg tags: String) {
         val offer = rect(OFFER_PILL_TAG)!!
         val screen = compose.activity.window.decorView.width
@@ -185,7 +211,7 @@ class TranslationOfferScreenTest {
         open("uno")
         compose
             .onNodeWithTag(
-                OFFER_TRANSLATE_TAG,
+                OFFER_PILL_TAG,
             ).assertTextEquals("Translate")
             .assertContentDescriptionEquals("Translate from Spanish")
         pass(OFFER_MS)
@@ -236,7 +262,7 @@ class TranslationOfferScreenTest {
     fun aSiteThatWasTranslatedIsAskedAboutAgainUntilItsOriginalIsWanted() {
         show()
         val page = open("uno")
-        tap(OFFER_TRANSLATE_TAG)
+        tap(OFFER_PILL_TAG)
         page.beTranslated()
         assertFalse("translated", isOffered())
         page.goOn("https://uno.example/next")
@@ -256,7 +282,7 @@ class TranslationOfferScreenTest {
     fun aTapSaysWhatHasToBeDownloadedFirst() {
         show()
         val page = open("uno")
-        tap(OFFER_TRANSLATE_TAG)
+        tap(OFFER_PILL_TAG)
         compose.onNodeWithTag(TRANSLATE_SHEET_TAG).assertIsDisplayed()
         compose.onNodeWithTag(TRANSLATE_SIZE_TAG).assertTextContains("31 MB", substring = true)
         assertEquals(emptyList<LanguagePair>(), page.translations)
@@ -268,7 +294,7 @@ class TranslationOfferScreenTest {
         engine.translator.files["es"] = 31_000_000
         show()
         val page = open("uno")
-        tap(OFFER_TRANSLATE_TAG)
+        tap(OFFER_PILL_TAG)
         assertEquals(listOf(LanguagePair("es", "en")), page.translations)
         compose.onNodeWithTag(TRANSLATE_PROGRESS_TAG).assertIsDisplayed()
         tap(TRANSLATE_CANCEL_TAG)
@@ -279,7 +305,7 @@ class TranslationOfferScreenTest {
     fun anOfferIsTakenForItsOwnPageAlone() {
         show()
         val page = open("uno")
-        tap(OFFER_TRANSLATE_TAG)
+        tap(OFFER_PILL_TAG)
         compose.onNodeWithTag(TRANSLATE_SIZE_TAG).assertIsDisplayed()
         // Nothing is in the way of a translation any more, but this is another page, under the open sheet.
         engine.translator.files["es"] = 31_000_000
@@ -294,7 +320,7 @@ class TranslationOfferScreenTest {
     fun noOfferIsLeftOfASheetThatWasClosed() {
         show()
         val page = open("uno")
-        tap(OFFER_TRANSLATE_TAG)
+        tap(OFFER_PILL_TAG)
         act { compose.activity.onBackPressedDispatcher.onBackPressed() }
         pass(2_000)
         compose.onNodeWithTag(TRANSLATE_SHEET_TAG).assertDoesNotExist()
@@ -320,7 +346,9 @@ class TranslationOfferScreenTest {
     fun itCanBeSentAway() {
         show()
         val page = open("uno")
-        tap(OFFER_DISMISS_TAG)
+        swipe(20f)
+        assertTrue("too short", isOffered())
+        swipe(-250f)
         assertFalse(isOffered())
         page.goOn("https://uno.example/next")
         assertFalse(isOffered())
@@ -335,7 +363,7 @@ class TranslationOfferScreenTest {
     fun neverForALanguageOrASite() {
         show()
         open("uno")
-        tap(OFFER_MORE_TAG)
+        hold()
         pass(OFFER_EXPLORING_MS)
         assertTrue("it waits for its menu", isOffered())
         tap(OFFER_NEVER_SITE_TAG)
@@ -343,7 +371,7 @@ class TranslationOfferScreenTest {
         assertEquals(setOf("https://uno.example"), repository.current.value.translationOffers.neverSites)
 
         open("dos")
-        tap(OFFER_MORE_TAG)
+        hold()
         tap(OFFER_NEVER_LANGUAGE_TAG)
         assertEquals(setOf("es"), repository.current.value.translationOffers.neverLanguages)
         open("tres")
@@ -356,7 +384,7 @@ class TranslationOfferScreenTest {
     fun nothingOfAPrivateTabIsStored() {
         show()
         open("uno", isPrivate = true)
-        tap(OFFER_MORE_TAG)
+        hold()
         tap(OFFER_NEVER_LANGUAGE_TAG)
         open("dos", isPrivate = true)
         assertFalse("it counts there", isOffered())
@@ -382,95 +410,125 @@ class TranslationOfferScreenTest {
     // Where
 
     @Test
-    fun itStandsBesideBackAndForward() {
+    fun itStandsAcrossFromBackAndForward() {
         show()
         open("uno")
         assertClear(NAV_PILL_TAG, BAR_TAG)
-        assertEquals("in their row", rect(NAV_PILL_TAG)!!.center.y, rect(OFFER_PILL_TAG)!!.center.y, 2f)
+        assertInRow(NAV_PILL_TAG)
         assertEquals("at the bar's end", rect(BAR_TAG)!!.right, rect(OFFER_PILL_TAG)!!.right, 2f)
+        assertTrue(isNamed())
+    }
+
+    // With real text where its width matters, which is next to nothing without it.
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w320dp-h640dp")
+    fun aNarrowPhoneHasRoomForItsNameToo() {
+        show(WindowGeometry(widthDp = 320f, heightDp = 640f))
+        open("uno")
+        assertClear(NAV_PILL_TAG, BAR_TAG)
+        assertInRow(NAV_PILL_TAG)
+        assertTrue(isNamed())
     }
 
     @Test
-    fun itGoesUpForWhatElseNeedsThatRow() {
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun itIsTheIconAloneNextToATabToReopenAndSaysItAgainAfterwards() {
         show()
         open("gone", "en")
         open("uno")
         act { controller.closeTab(id("gone")) }
         assertClear(NAV_PILL_TAG, REOPEN_PILL_TAG, BAR_TAG)
-        assertTrue("above them", rect(OFFER_PILL_TAG)!!.bottom <= rect(NAV_PILL_TAG)!!.top)
+        assertInRow(REOPEN_PILL_TAG)
+        assertFalse(isNamed())
+        pass(5_000)
+        assertNull(rect(REOPEN_PILL_TAG))
+        assertTrue(isNamed())
     }
 
-    /** With real text, which is next to nothing wide without it. */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun realTextFitsBesideThemToo() {
+    fun aParkedPreviewMovesOverForItAndBack() {
         show()
         open("uno")
-        assertClear(NAV_PILL_TAG, BAR_TAG)
-        assertEquals("in their row", rect(NAV_PILL_TAG)!!.center.y, rect(OFFER_PILL_TAG)!!.center.y, 2f)
+        act { parkPreview() }
+        assertClear(NAV_PILL_TAG, PARKED_PILL_TAG, BAR_TAG)
+        assertInRow(PARKED_PILL_TAG)
+        assertTrue("further in", rect(PARKED_PILL_TAG)!!.right < rect(OFFER_PILL_TAG)!!.left)
+        swipe(250f)
+        assertFalse(isOffered())
+        assertEquals("back at the end", rect(BAR_TAG)!!.right, rect(PARKED_PILL_TAG)!!.right, 2f)
     }
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "w320dp-h640dp")
-    fun itGoesUpOnANarrowPhone() {
-        show(WindowGeometry(widthDp = 320f, heightDp = 640f))
-        open("uno")
-        assertClear(NAV_PILL_TAG, BAR_TAG)
-        assertTrue("above them", rect(OFFER_PILL_TAG)!!.bottom <= rect(NAV_PILL_TAG)!!.top)
-    }
-
-    @Test
-    fun itIsClearOfAllThatCanStandThere() {
+    fun itMovesOverForAWindowsPillAndTheButtonToTheTop() {
         show()
         open("one", "en")
-        open("two", "en")
-        open("gone", "en")
         val page = open("uno")
         act {
             controller.floatTab(id("one"), ScreenSide.Left)
-            controller.peekAt("https://preview.example/")
-            engine.session.finishLoading(title = "Preview")
-            controller.parkPeek()
-            controller.closeTab(id("gone"))
-            // The window has taken the focus.
             controller.selectTab(id("uno"))
         }
-        assertClear(NAV_PILL_TAG, PARKED_PILL_TAG, WINDOW_PILL_TAG, REOPEN_PILL_TAG, BAR_TAG)
+        assertClear(NAV_PILL_TAG, WINDOW_PILL_TAG, BAR_TAG)
+        assertInRow(WINDOW_PILL_TAG)
         for (y in listOf(1_500, 3_000, 4_000, 3_850)) act { page.scrollTo(y) }
-        if (isOffered()) assertClear(NAV_PILL_TAG, PARKED_PILL_TAG, WINDOW_PILL_TAG, TO_TOP_TAG, BAR_TAG)
+        assertClear(NAV_PILL_TAG, WINDOW_PILL_TAG, TO_TOP_TAG, BAR_TAG)
+        assertInRow(TO_TOP_TAG)
     }
 
     @Test
-    fun itStaysOverTheSmallBar() {
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun withNoRoomLeftItWaitsForIt() {
+        show()
+        open("one", "en")
+        open("gone", "en")
+        open("uno")
+        act {
+            controller.floatTab(id("one"), ScreenSide.Left)
+            parkPreview()
+            controller.closeTab(id("gone"))
+            controller.selectTab(id("uno"))
+        }
+        assertNotNull(rect(REOPEN_PILL_TAG))
+        assertFalse(isOffered())
+        pass(5_000)
+        assertNull(rect(REOPEN_PILL_TAG))
+        assertClear(NAV_PILL_TAG, PARKED_PILL_TAG, WINDOW_PILL_TAG, BAR_TAG)
+    }
+
+    @Test
+    fun itGoesDownBesideTheSmallBar() {
         show(settings = BrowserSettings(expandOnlyOnTap = true))
         val page = open("uno")
-        for (y in listOf(1_500, 3_000, 4_000, 3_850)) {
-            compose.runOnUiThread { page.scrollTo(y) }
-            pass(300)
-        }
-        assertClear(BAR_TAG, TO_TOP_TAG)
+        act { parkPreview() }
+        for (y in listOf(1_500, 3_000, 4_000)) act { page.scrollTo(y) }
+
+        // Their glass is as high as the mini-pill, and what can be touched around it larger.
+        fun apart(tag: String) = abs(rect(tag)!!.center.x - rect(OFFER_PILL_TAG)!!.center.x)
+        assertTrue(apart(PARKED_PILL_TAG) >= px(44) - 1)
+        assertFalse("the icon alone", isNamed())
+        assertEquals("at its foot", rect(PARKED_PILL_TAG)!!.bottom, rect(OFFER_PILL_TAG)!!.bottom, 1f)
+        act { page.scrollTo(3_850) }
+        for (tag in listOf(PARKED_PILL_TAG, TO_TOP_TAG)) assertTrue(tag, apart(tag) >= px(44) - 1)
     }
 
     @Test
     @Config(qualifiers = "w914dp-h411dp-land")
-    fun itGivesWayWhereThereIsNoRoomForASecondRow() {
+    fun aPhoneOnItsSideHasItToo() {
         show(WindowGeometry(widthDp = 914f, heightDp = 411f))
-        open("gone", "en")
         open("uno")
         assertClear(NAV_PILL_TAG, BAR_TAG)
-        act { controller.closeTab(id("gone")) }
-        assertNotNull(rect(REOPEN_PILL_TAG))
-        assertFalse(isOffered())
+        assertInRow(NAV_PILL_TAG)
     }
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp")
-    fun unfoldedItIsOverThePaneOfItsPage() {
+    fun unfoldedItIsForThePageWithTheFocus() {
         show(UNFOLDED)
         open("uno")
         assertClear(NAV_PILL_TAG, BAR_TAG)
-        assertEquals("in the middle", px(640), rect(OFFER_PILL_TAG)!!.center.x, 2f)
         open("two", "en")
         act {
             val (one, two) = listOf("uno", "two").map(::id)
@@ -480,7 +538,6 @@ class TranslationOfferScreenTest {
         assertFalse("not for the page without the focus", isOffered())
         act { controller.selectTab(id("uno")) }
         assertClear(NAV_PILL_TAG, BAR_TAG)
-        assertTrue("at the left, where that page is", rect(OFFER_PILL_TAG)!!.right < px(640))
     }
 
     // Settings

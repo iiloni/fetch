@@ -6,27 +6,32 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -37,45 +42,46 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.R
-import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
-import org.iloni.fetch.core.design.animateFractionAsState
 import org.iloni.fetch.core.design.fetchGlass
 import org.iloni.fetch.core.design.fetchGlassFade
 import org.iloni.fetch.core.engine.languageName
 import org.iloni.fetch.ui.icons.FetchIcons
+import kotlin.math.roundToInt
 
 /** The offer to translate a page from its [language], a BCP 47 tag; without one there is none. */
 @Immutable
 data class TranslationOfferChrome(
     val language: String? = null,
     val onTranslate: () -> Unit = {},
-    /** Opens what else there is to say to it. */
-    val onMore: () -> Unit = {},
     val onDismiss: () -> Unit = {},
-    /** The side of the page's pane, of two beside each other; null for the middle. */
-    val side: ScreenSide? = null,
+    /** What holding the pill does. */
+    val hold: GestureAction? = null,
+    /** What assistive technology is offered beside the tap, before sending it away. */
+    val moreActions: List<GestureAction> = emptyList(),
 )
 
 /**
- * [TranslationOfferChrome] on a small glass pill, [lift] above the foot of what holds it: what a tap does, a button for more
- * and one to send it away. It rises into its place and sinks out of it, or only fades with reduced motion, and takes no taps on
- * its way out. [bias] is where it is across its room, from -1 at the left to 1 at the right. [pulled] is how far a drag has the bar's pill, which it goes along with, and [onPlace] is told where it is.
+ * [TranslationOfferChrome] on a glass pill in the row over the bar (spec: Page translation), in its [place]: the icon, and what
+ * a tap does where there is room to say it. Held, it does its [TranslationOfferChrome.hold], and a swipe to a side sends it away.
+ * It rises out of the bar and sinks back into it, no more in sight than it has [room] for, from 0 to 1, while a pill beside it
+ * moves over. [onPlace] is told where its glass is.
  */
 @Composable
 internal fun TranslationOfferPill(
     offer: TranslationOfferChrome,
-    lift: Dp,
-    bias: Float,
-    pulled: () -> Float,
+    place: ParkedPlace,
+    room: () -> Float,
     onPlace: (Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -88,72 +94,112 @@ internal fun TranslationOfferPill(
         enter = EnterTransition.None,
         exit = ExitTransition.None,
     ) {
-        // What it said and where, for its way out.
-        val (language, height, across) =
-            rememberLast(offer.language?.let { Triple(it, lift, bias) })
-                ?: return@AnimatedVisibility
+        // What it said, for its way out.
+        val language = rememberLast(offer.language) ?: return@AnimatedVisibility
         val away =
             transition.animateFloat({ motion.bar(FetchMotion.FRACTION_THRESHOLD) }, label = "offer") { state ->
                 if (state == EnterExitState.Visible) 0f else 1f
             }
-        val bottom by animateDpAsState(height, motion.bar(), label = "offerLift")
-        val place by animateFractionAsState(across, motion.bar, label = "offerPlace")
+        val sweep = rememberPillSweep(offer.onDismiss)
+        LaunchedEffect(isShown) { if (isShown) sweep.reset() }
         val name =
             stringResource(R.string.translate_offer, languageName(language, LocalConfiguration.current.locales[0]))
-        val shape = FetchTheme.shapes.pill
-        Box(Modifier.fillMaxWidth(), contentAlignment = BiasAbsoluteAlignment(place, 1f)) {
-            Row(
-                modifier =
-                    Modifier
-                        .padding(bottom = bottom.coerceAtLeast(0.dp))
-                        .graphicsLayer {
-                            val sunk = if (motion.reducedMotion) 0f else away.value * spacing.touchTarget.toPx() / 2
-                            translationY = sunk + pulled()
-                        }.onGloballyPositioned { if (isShown) onPlace(it.boundsInRoot()) }
-                        .fetchGlassFade { (1f - away.value).coerceIn(0f, 1f) }
-                        .fetchGlass(FetchTheme.glass, shape)
-                        .clip(shape)
-                        .height(spacing.touchTarget)
-                        .then(if (isShown) Modifier.testTag(OFFER_PILL_TAG) else Modifier.clearAndSetSemantics {}),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    modifier =
+        val dismiss = GestureAction(stringResource(R.string.translate_offer_dismiss), offer.onDismiss)
+        val actions = (offer.moreActions + dismiss).mapNotNull { it.accessibilityAction() }
+        val press = remember { MutableInteractionSource() }
+        Box(
+            Modifier
+                .graphicsLayer {
+                    translationX = sweep.aside(size.width, away.value, motion.reducedMotion)
+                    translationY =
+                        if (motion.reducedMotion || sweep.swept != 0f) 0f else away.value * spacing.touchTarget.toPx()
+                }.then(
+                    if (isShown) {
                         Modifier
-                            .weight(1f, fill = false)
-                            .fillMaxHeight()
-                            .clickable(enabled = isShown, role = Role.Button, onClick = offer.onTranslate)
-                            .semantics {
-                                liveRegion = LiveRegionMode.Polite
+                            .then(sweep.modifier)
+                            .combinedClickable(
+                                interactionSource = press,
+                                indication = null,
+                                role = Role.Button,
+                                onLongClickLabel = offer.hold?.label,
+                                onLongClick = offer.hold?.onPerform,
+                                onClick = offer.onTranslate,
+                            ).semantics(mergeDescendants = true) {
                                 contentDescription = name
-                            }.padding(start = spacing.lg, end = spacing.xs)
-                            .testTag(OFFER_TRANSLATE_TAG),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-                ) {
-                    Icon(FetchIcons.Translate, null, Modifier.size(ICON), tint = FetchTheme.colors.accent)
-                    Text(
-                        text = stringResource(R.string.translate_short),
-                        style = FetchTheme.typography.label,
-                        color = FetchTheme.colors.content,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                OfferButton(FetchIcons.More, R.string.translate_offer_more, isShown, offer.onMore, OFFER_MORE_TAG)
-                OfferButton(
-                    FetchIcons.Close,
-                    R.string.translate_offer_dismiss,
-                    isShown,
-                    offer.onDismiss,
-                    OFFER_DISMISS_TAG,
-                )
-            }
+                                liveRegion = LiveRegionMode.Polite
+                                customActions = actions
+                            }.testTag(OFFER_PILL_TAG)
+                    } else {
+                        Modifier.clearAndSetSemantics {}
+                    },
+                ).height(spacing.touchTarget)
+                .widthIn(min = spacing.touchTarget),
+            contentAlignment =
+                remember(place) {
+                    Alignment { size, space, _ ->
+                        val x = (space.width - size.width) * place.glassAt()
+                        IntOffset(x.roundToInt(), space.height - size.height)
+                    }
+                },
+        ) {
+            OfferGlass(
+                place,
+                Modifier
+                    .onGloballyPositioned { if (isShown) onPlace(it.boundsInRoot()) }
+                    .fetchGlassFade { minOf(1f - away.value, room()).coerceIn(0f, 1f) * sweep.sight() }
+                    .fetchGlass(FetchTheme.glass, FetchTheme.shapes.pill)
+                    .clip(FetchTheme.shapes.pill)
+                    .indication(press, LocalIndication.current),
+            )
         }
     }
 }
 
-/** How wide the pill is with all that it says, in the user's font size. */
+/** What is on the glass: the icon, and beside it what a tap does. */
+@Composable
+private fun OfferGlass(
+    place: ParkedPlace,
+    modifier: Modifier = Modifier,
+) {
+    val motion = FetchTheme.motion
+    val spacing = FetchTheme.spacing
+    val isNamed = !place.iconOnly && !place.isMini
+    val height by animateDpAsState(
+        if (place.isMini) MINI_PILL_HEIGHT else spacing.touchTarget,
+        motion.quick(),
+        "offerHeight",
+    )
+    val inset = (height - ICON) / 2
+    val apart by animateDpAsState(if (isNamed) spacing.sm else inset, motion.quick(), "offerApart")
+    Row(
+        modifier.height(height).widthIn(min = height, max = place.maxWidth),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            FetchIcons.Translate,
+            contentDescription = null,
+            Modifier.padding(start = inset, end = apart).size(ICON),
+            tint = FetchTheme.colors.accent,
+        )
+        AnimatedVisibility(
+            visible = isNamed,
+            modifier = Modifier.weight(1f, fill = false),
+            enter = fadeIn(motion.quick()) + expandHorizontally(motion.pane(), Alignment.Start),
+            exit = fadeOut(motion.quick()) + shrinkHorizontally(motion.quick(), Alignment.Start),
+        ) {
+            Text(
+                text = stringResource(R.string.translate_short),
+                style = FetchTheme.typography.label,
+                color = FetchTheme.colors.content,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = spacing.lg).testTag(OFFER_NAME_TAG),
+            )
+        }
+    }
+}
+
+/** How wide the pill is over the full bar with what it says, in the user's font size. */
 @Composable
 internal fun translationOfferWidth(): Dp {
     val spacing = FetchTheme.spacing
@@ -164,37 +210,11 @@ internal fun translationOfferWidth(): Dp {
             maxLines = 1,
         )
     val said = with(LocalDensity.current) { text.size.width.toDp() }
-    return spacing.lg + ICON + spacing.sm + said + spacing.xs + spacing.touchTarget * 2
-}
-
-@Composable
-private fun OfferButton(
-    icon: ImageVector,
-    label: Int,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    tag: String,
-) {
-    val name = stringResource(label)
-    Box(
-        Modifier
-            .size(FetchTheme.spacing.touchTarget)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = name }
-            .testTag(tag),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, null, Modifier.size(ICON), tint = FetchTheme.colors.content) }
+    // A pixel more than it takes, so that no rounding cuts it.
+    return (spacing.touchTarget + ICON) / 2 + spacing.sm + said + spacing.lg + 1.dp
 }
 
 private val ICON = 20.dp
 
-/** With less room than this there is none for its two buttons and enough of what it says. */
-internal val OFFER_LEAST = 200.dp
-
-/** In a lower window than this a second row over the bar would take too much of the page. */
-internal val OFFER_ABOVE_FROM = 440.dp
-
 const val OFFER_PILL_TAG = "bar_translate_offer"
-const val OFFER_TRANSLATE_TAG = "bar_translate_offer_translate"
-const val OFFER_MORE_TAG = "bar_translate_offer_more"
-const val OFFER_DISMISS_TAG = "bar_translate_offer_dismiss"
+const val OFFER_NAME_TAG = "bar_translate_offer_name"

@@ -169,9 +169,11 @@ the highlights. The engine's side is `PageFinder`.
 
 ## The offer of a translation
 
-- `TranslationOfferPill`, from `TranslationOfferChrome`, is beside Back and Forward if `translationOfferWidth` fits there, and otherwise in a row above all the pills over the bar. None makes room for it: another pill on this strip has to count in `isRowShared` in `BrowserBar`.
-- It is the one to give way: `BarAnchor.offerRow` is 0 while it has no room, which also stops its time. The ad blocker banner goes above it. The toolbar height the engine is told leaves it out.
-- Its menu is a `PeekMenu` over `BarAnchor.offerBounds`. The rest is in [translate.md](translate.md).
+- `TranslationOfferPill`, from `TranslationOfferChrome`, has its place in the row between a window's pill and `ParkedPill`, and beside the mini-pill, both by `Modifier.overTheBar`.
+- It takes what the others leave (`offerSpace` in `BrowserBar`): its name, the icon alone, or nothing (`BarAnchor.showsOffer`), which also stops its time. Another pill on this strip has to count there.
+- `ParkedPill` and `ReopenPill` leave it `offerRoom`, and the mini-pill `takenByOffer`. The toolbar height the engine is told leaves it out.
+- `PillSweep` is the swipe that sends it or a parked preview away.
+- Its hold opens a `PeekMenu` over `BarAnchor.offerBounds`. The rest is in [translate.md](translate.md).
 
 ## The menu
 

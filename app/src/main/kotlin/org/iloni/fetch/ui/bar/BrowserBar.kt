@@ -287,8 +287,8 @@ class BarAnchor {
     /** In which row over the bar the button to the page's top is, from 1; 0 without one there. */
     internal var toTopRow: Int by mutableIntStateOf(0)
 
-    /** In which row over the bar the offer of a translation is, from 1; 0 without one, or while there is no room for it. */
-    internal var offerRow: Int by mutableIntStateOf(0)
+    /** Whether the offer of a translation is there: it is not without one, or while there is no room for it. */
+    internal var showsOffer: Boolean by mutableStateOf(false)
 
     /** Where it is, in the root's pixels. */
     internal var offerBounds: Rect by mutableStateOf(Rect.Zero)
@@ -707,12 +707,34 @@ fun BrowserBar(
                 (if (window != null) windowRoom else 0.dp) +
                 if (reopen.tab != null) REOPEN_ICONS else 0.dp
         val toTopHasOwnRow =
-            if (isToTopAcross) !toTopFits else floatingBeside > 0 || reopen.tab != null || parked.peek != null
+            if (isToTopAcross) {
+                !toTopFits
+            } else {
+                floatingBeside > 0 || reopen.tab != null || parked.peek != null ||
+                    (joinsNav && offer.language != null)
+            }
         val toTopRoom =
             if (isToTopShown && toTop.paneFoot == null && isToTopAcross && toTopFits) toTopStep else 0.dp
         val navSide by animateFractionAsState(if (navOnLeft) -1f else 1f, motion.bar, label = "navSide")
         val navLift by animateDpAsState(barHeight + spacing.pillMargin, motion.bar(), label = "navLift")
         val navSpan = morphAcrossTiers(if (expanded) maxWidth else compactWidth, tier, motion.bar())
+        // The offer of a translation has what the others leave of the row, once each has its name: it says less for them, or goes.
+        val besideBack = if (navigation.shown) spacing.touchTarget * floatingBeside + spacing.pillMargin else 0.dp
+        val besideParked = besideBack + if (reopen.tab != null) REOPEN_ROOM else 0.dp
+        val offerSpace =
+            (if (joinsNav) navSpan / 2 else navSpan) - besideParked - toTopRoom -
+                (if (isToTopShown && !isToTopAcross && !toTopHasOwnRow) toTopStep else 0.dp) -
+                (if (window != null) windowRoom else 0.dp) -
+                when {
+                    parked.peek == null -> 0.dp
+                    window != null -> PARKED_MIN + spacing.sm
+                    else -> PARKED_NAME_FROM + spacing.sm
+                }
+        val offerNamed = translationOfferWidth()
+        val isOfferIconOnly = offerSpace < offerNamed + spacing.sm
+        val fitsOffer = offer.language != null && offerSpace >= spacing.touchTarget + spacing.sm
+        val offerRoom =
+            if (fitsOffer) (if (isOfferIconOnly) spacing.touchTarget else offerNamed) + spacing.sm else 0.dp
         Box(
             modifier =
                 Modifier
@@ -731,7 +753,7 @@ fun BrowserBar(
             val besideNav by animateDpAsState(navWidth, motion.bar(), label = "besideNav")
             val reopenRoom =
                 navSpan - navWidth - (if (parked.peek != null) PARKED_MIN + spacing.sm else 0.dp) -
-                    (if (window != null) windowRoom else 0.dp) - toTopRoom
+                    (if (window != null) windowRoom else 0.dp) - toTopRoom - offerRoom
             ReopenPill(
                 if (inPlace) reopen else reopen.copy(tab = null),
                 Modifier
@@ -739,7 +761,7 @@ fun BrowserBar(
                     .absoluteOffset { IntOffset((-navSide * besideNav.toPx()).roundToInt(), 0) }
                     .widthIn(max = reopenRoom)
                     .onGloballyPositioned { anchor?.reopenBounds = it.boundsInRoot() },
-                iconOnly = (window != null || toTopRoom > 0.dp) && reopenRoom < REOPEN_NAME_FROM,
+                iconOnly = (window != null || toTopRoom > 0.dp || offerRoom > 0.dp) && reopenRoom < REOPEN_NAME_FROM,
             )
             NavigationPill(
                 visible = navigates,
@@ -790,20 +812,26 @@ fun BrowserBar(
                 isWindowIconOnly -> windowPillWidth(isMini = true, iconOnly = true) + spacing.sm
                 else -> takenByWindow
             }
-        val miniMaxWidth = miniPillMaxWidth(maxWidth, miniBias, takenByParked + besideMini + takenByToTop)
+        val takenByOthers = takenByParked + besideMini + takenByToTop
+        val offerStepMini = MINI_PILL_HEIGHT + spacing.sm
+        val fitsOfferMini =
+            offer.language != null && miniPillLeaves(maxWidth, miniBias, takenByOthers + offerStepMini)
+        val takenByOffer = if (fitsOfferMini) offerStepMini else 0.dp
+        val miniMaxWidth = miniPillMaxWidth(maxWidth, miniBias, takenByOthers + takenByOffer)
         val miniSide by animateFractionAsState(if (isRightOfMini) 1f else 0f, motion.bar, label = "miniSide")
-        val besideParked =
-            (if (navigation.shown) spacing.touchTarget * floatingBeside + spacing.pillMargin else 0.dp) +
-                if (reopen.tab != null) REOPEN_ROOM else 0.dp
         val parkedRoom =
-            (if (joinsNav) navSpan / 2 else navSpan) - besideParked - toTopRoom -
+            (if (joinsNav) navSpan / 2 else navSpan) - besideParked - toTopRoom - offerRoom -
                 if (window != null) windowRoom else 0.dp
-        val parkedInward by animateDpAsState(
+        // From the end of the row inwards: the button to the top, a window's pill, the offer, a parked preview.
+        val offerPlace =
             when {
                 joinsNav -> besideParked
                 window != null -> windowRoom + toTopRoom
                 else -> toTopRoom
-            },
+            }
+        val offerInward by animateDpAsState(offerPlace, motion.bar(), label = "offerInward")
+        val parkedInward by animateDpAsState(
+            offerPlace + offerRoom,
             motion.bar(),
             label = "parkedInward",
         )
@@ -813,12 +841,17 @@ fun BrowserBar(
         // From left to right the two are in the same order over the bar and beside the mini-pill, so they never cross.
         val isParkedNearer = isRightOfMini == isParkedRight
         val parkedFromMini by animateDpAsState(
-            if (isParkedNearer) 0.dp else besideMini + takenByToTop,
+            if (isParkedNearer) 0.dp else besideMini + takenByToTop + takenByOffer,
             motion.bar(),
             label = "parkedFromMini",
         )
+        val offerFromMini by animateDpAsState(
+            if (isParkedNearer) takenByParked else besideMini + takenByToTop,
+            motion.bar(),
+            label = "offerFromMini",
+        )
         val windowFromMini by animateDpAsState(
-            if (isParkedNearer) takenByParked else takenByToTop,
+            if (isParkedNearer) takenByParked + takenByOffer else takenByToTop,
             motion.bar(),
             label = "windowFromMini",
         )
@@ -887,6 +920,31 @@ fun BrowserBar(
             ),
             Modifier.overTheBar(parkedWidth, spacing.touchTarget, { parkedInward }, { parkedFromMini }),
         )
+        val offerWidth = remember { intArrayOf(0) }
+        val showsOffer = isBrowsing && !hidden && if (mode == BarMode.Collapsed && !alone) fitsOfferMini else fitsOffer
+        if (anchor != null) SideEffect { anchor.showsOffer = showsOffer }
+        TranslationOfferPill(
+            if (showsOffer) offer else offer.copy(language = null),
+            ParkedPlace(
+                onRight = isParkedRight,
+                isRightOfMini = isRightOfMini,
+                isMini = mode == BarMode.Collapsed && !alone,
+                iconOnly = isOfferIconOnly,
+                maxWidth = offerNamed,
+                beside = parkedDown,
+            ),
+            // Not over a preview's pill that is still on its way out of the place, or back into it.
+            room = {
+                when {
+                    parked.peek == null -> 1f
+                    !placement.mini -> madeWay(parkedInward - offerInward, spacing.touchTarget + spacing.sm)
+                    isParkedNearer -> 1f
+                    else -> madeWay(parkedFromMini - offerFromMini, offerStepMini)
+                }
+            },
+            onPlace = { anchor?.offerBounds = it },
+            Modifier.overTheBar(offerWidth, spacing.touchTarget, { offerInward }, { offerFromMini }),
+        )
         val windowWidth = remember { intArrayOf(0) }
         val windowPlace =
             WindowPlace(
@@ -897,14 +955,12 @@ fun BrowserBar(
         WindowPill(
             window?.let { if (isBrowsing && !hidden) it else it.copy(shown = false) },
             windowPlace,
-            // Not over a preview's pill that is still on its way out of the place, or back into it.
+            // Not over a pill that is still on its way out of the place, or back into it.
             room = {
-                if (parked.peek ==
-                    null
-                ) {
-                    1f
-                } else {
-                    ((parkedInward - windowInward) / windowRoom * 2f - 1f).coerceIn(0f, 1f)
+                when {
+                    fitsOffer -> madeWay(offerInward - windowInward, windowRoom)
+                    parked.peek != null -> madeWay(parkedInward - windowInward, windowRoom)
+                    else -> 1f
                 }
             },
             Modifier.overTheBar(
@@ -927,7 +983,7 @@ fun BrowserBar(
             }
         }
         val toTopFromMini by animateDpAsState(
-            if (isParkedNearer) takenByParked + besideMini else 0.dp,
+            if (isParkedNearer) takenByParked + takenByOffer + besideMini else 0.dp,
             motion.bar(),
             label = "toTopFromMini",
         )
@@ -943,18 +999,38 @@ fun BrowserBar(
                 goesBesideMini = goesBesideMini,
                 isMini = goesBesideMini && mode == BarMode.Collapsed && !alone,
                 glassAtRight = !isRightOfMini,
-                sharesRow = !toTopHasOwnRow && toTop.paneFoot == null && (window != null || parked.peek != null),
+                sharesRow =
+                    !toTopHasOwnRow && toTop.paneFoot == null && (window != null || parked.peek != null || fitsOffer),
             ),
             // Not over a pill that is still on its way out of the place, or back into it.
             room = {
-                val made =
-                    when {
-                        !placement.mini -> (if (window != null) windowInward else parkedInward) / toTopStep
-                        isParkedNearer -> 1f
-                        window != null -> windowFromMini / toTopStepMini
-                        else -> (parkedFromMini - besideMini) / toTopStepMini
+                when {
+                    !placement.mini -> {
+                        val next =
+                            when {
+                                window != null -> windowInward
+                                fitsOffer -> offerInward
+                                else -> parkedInward
+                            }
+                        madeWay(next, toTopStep)
                     }
-                (made * 2f - 1f).coerceIn(0f, 1f)
+
+                    isParkedNearer -> {
+                        1f
+                    }
+
+                    window != null -> {
+                        madeWay(windowFromMini, toTopStepMini)
+                    }
+
+                    fitsOfferMini -> {
+                        madeWay(offerFromMini, toTopStepMini)
+                    }
+
+                    else -> {
+                        madeWay(parkedFromMini, toTopStepMini)
+                    }
+                }
             },
             pulled = { if (expanded) 0f else minOf(swipes.offsetY, 0f) },
             if (goesBesideMini) {
@@ -962,63 +1038,6 @@ fun BrowserBar(
             } else {
                 Modifier.align(Alignment.BottomCenter).width(navSpan)
             },
-        )
-        // Beside Back and Forward if it has their row to itself with them, or else over all that stands there.
-        val isRowShared =
-            if (mode == BarMode.Browsing) {
-                reopen.tab != null || (parked.peek != null && parked.shown) || window?.shown == true ||
-                    (isToTopShown && toTop.paneFoot == null && !toTopHasOwnRow)
-            } else {
-                isToTopShown && toTop.paneFoot == null && !goesBesideMini && !toTopHasOwnRow
-            }
-        val offerSide =
-            when (navigation.clearOf) {
-                ScreenSide.Left -> ScreenSide.Right
-                ScreenSide.Right -> ScreenSide.Left
-                null -> offer.side
-            }
-        val offerRoom = if (offerSide == null) navSpan else navSpan / 2
-        // What they take of its room, which is nothing in the other half.
-        val offerBesideNav =
-            if (mode == BarMode.Browsing && navigation.shown && floatingBeside > 0 &&
-                (offerSide == null || (offerSide == ScreenSide.Left) == navOnLeft)
-            ) {
-                spacing.touchTarget * floatingBeside + spacing.pillMargin
-            } else {
-                0.dp
-            }
-        val offerWidth = translationOfferWidth()
-        val offerRow =
-            when {
-                offer.language == null || !isBrowsing || offScreen || offerRoom < OFFER_LEAST -> 0
-                !isRowShared && (offerBesideNav == 0.dp || offerWidth <= offerRoom - offerBesideNav) -> 1
-                isToTopShown && toTop.paneFoot == null && toTopHasOwnRow -> 0
-                maxHeight < OFFER_ABOVE_FROM -> 0
-                else -> 2
-            }
-        // At the end across from them on a phone, and elsewhere in the middle unless they reach that far. It keeps to that in the row above.
-        val offerBias =
-            when {
-                offerBesideNav == 0.dp || (expanded && (offerRoom - offerWidth) / 2 >= offerBesideNav) -> 0f
-                navOnLeft -> 1f
-                else -> -1f
-            }
-        if (anchor != null) SideEffect { anchor.offerRow = offerRow }
-        TranslationOfferPill(
-            if (offerRow > 0) offer else offer.copy(language = null),
-            lift = barHeight + spacing.pillMargin + (spacing.touchTarget + spacing.pillMargin) * (offerRow - 1),
-            bias = offerBias,
-            pulled = { if (expanded) 0f else minOf(swipes.offsetY, 0f) },
-            onPlace = { anchor?.offerBounds = it },
-            modifier =
-                Modifier
-                    .align(
-                        when (offerSide) {
-                            ScreenSide.Left -> AbsoluteAlignment.BottomLeft
-                            ScreenSide.Right -> AbsoluteAlignment.BottomRight
-                            null -> Alignment.BottomCenter
-                        },
-                    ).width(offerRoom),
         )
         Box(
             modifier =
@@ -1385,6 +1404,13 @@ private val URL_PILL_MIN = 240.dp
 private val URL_PILL_MAX = 320.dp
 private val COMPACT_PILL_MAX = 560.dp
 private val EDITOR_MAX = 640.dp
+
+/** How much of a pill can be in sight, from 0 to 1, where another has moved [by] of the [step] that makes its place. */
+private fun madeWay(
+    by: Dp,
+    step: Dp,
+): Float = (by / step * 2f - 1f).coerceIn(0f, 1f)
+
 internal val MINI_PILL_HEIGHT = 36.dp
 internal val MINI_PILL_MIN = 96.dp
 internal val MINI_PILL_MAX = 240.dp

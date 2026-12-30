@@ -11,9 +11,6 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -24,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -32,10 +28,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +41,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -66,7 +59,6 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
 import org.iloni.fetch.R
 import org.iloni.fetch.browser.LinkPeek
 import org.iloni.fetch.core.design.FetchMotion
@@ -76,10 +68,7 @@ import org.iloni.fetch.core.design.fetchGlassFade
 import org.iloni.fetch.ui.FaviconPlate
 import org.iloni.fetch.ui.library.displayUrl
 import org.iloni.fetch.ui.peek.PeekDock
-import org.iloni.fetch.ui.window.FloatingWindow
-import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlin.math.sign
 
 /** The preview put aside over the bar; without a [peek] there is none. */
 @Immutable
@@ -140,22 +129,14 @@ internal fun ParkedPill(
     val peek = last ?: return
     val motion = FetchTheme.motion
     val spacing = FetchTheme.spacing
-    val haptics = FetchTheme.haptics
-    val density = LocalDensity.current
     val dock = parked.dock
     val isShown = parked.shown && parked.peek != null
     // There from the first frame, as after a recreation; otherwise it comes in.
     val away = remember { Animatable(if (isShown) 0f else 1f) }
-    val swipe = remember { Animatable(0f) }
-    // Which way it was swiped off, to go on that way.
-    var swept by remember { mutableFloatStateOf(0f) }
-    val scope = rememberCoroutineScope()
+    val sweep = rememberPillSweep(parked.onClose)
     val isGone = parked.peek == null
     LaunchedEffect(isShown, isGone) {
-        if (isShown) {
-            swept = 0f
-            swipe.snapTo(0f)
-        }
+        if (isShown) sweep.reset()
         away.animateTo(if (isShown) 0f else 1f, motion.bar(FetchMotion.FRACTION_THRESHOLD))
         if (isGone) last = null
     }
@@ -180,9 +161,6 @@ internal fun ParkedPill(
     val asking = stringResource(R.string.peek_parked_asking)
     val actions =
         (parked.moreActions + GestureAction(closeLabel, parked.onClose)).mapNotNull { it.accessibilityAction() }
-    var aimed by remember { mutableStateOf(false) }
-    val far = with(density) { FloatingWindow.DISMISS_DISTANCE.toPx() }
-    val fast = with(density) { FloatingWindow.DISMISS_VELOCITY.toPx() }
     val shape = FetchTheme.shapes.pill
     val hold = parked.hold
     Box(
@@ -194,37 +172,13 @@ internal fun ParkedPill(
             }.graphicsLayer {
                 val docking = dock?.share != null
                 val gone = if (docking) 0f else away.value
-                translationX = swipe.value + if (motion.reducedMotion) 0f else swept * gone * size.width
-                translationY = if (motion.reducedMotion || swept != 0f) 0f else gone * spacing.touchTarget.toPx()
+                translationX = sweep.aside(size.width, gone, motion.reducedMotion)
+                translationY = if (motion.reducedMotion || sweep.swept != 0f) 0f else gone * spacing.touchTarget.toPx()
             }.then(
                 if (isShown) {
                     Modifier
-                        // It can be swiped from the very edge of the screen, where that is otherwise Back.
-                        .systemGestureExclusion()
-                        .draggable(
-                            state =
-                                rememberDraggableState { by ->
-                                    val at = swipe.value + by
-                                    val aims = abs(at) > far
-                                    if (aims && !aimed) haptics.pillSnap()
-                                    aimed = aims
-                                    scope.launch { swipe.snapTo(at) }
-                                },
-                            orientation = Orientation.Horizontal,
-                            onDragStarted = { aimed = false },
-                            onDragStopped = { velocity ->
-                                val at = swipe.value
-                                val onward = velocity * at >= 0f
-                                val flicked = abs(velocity) > fast && at != 0f
-                                if (onward && (abs(at) > far || flicked)) {
-                                    if (!aimed) haptics.pillSnap()
-                                    swept = at.sign
-                                    parked.onClose()
-                                } else {
-                                    swipe.animateTo(0f, motion.quick(), velocity)
-                                }
-                            },
-                        ).combinedClickable(
+                        .then(sweep.modifier)
+                        .combinedClickable(
                             interactionSource = press,
                             indication = null,
                             onClickLabel = openLabel,
@@ -254,9 +208,8 @@ internal fun ParkedPill(
         Box(
             Modifier
                 .fetchGlassFade {
-                    val swiped = if (swept != 0f) 0f else (abs(swipe.value) / far / SWIPE_FADE_REACH).coerceIn(0f, 1f)
                     val there = dock?.share?.invoke() ?: (1f - away.value).coerceIn(0f, 1f)
-                    there * (1f - swiped * SWIPE_FADE)
+                    there * sweep.sight()
                 }.onSizeChanged {
                     placed.size = it
                     // Once it has a place: before that, its holder is about to say so.
@@ -375,10 +328,6 @@ internal val REOPEN_ROOM = 172.dp
 private val ICON_SIZE = 24.dp
 private val DOT_SIZE = 8.dp
 private val DOT_INSET = 6.dp
-
-/** How much of it fades as it is swiped, over this many times the way that closes it. */
-private const val SWIPE_FADE = 0.5f
-private const val SWIPE_FADE_REACH = 2f
 
 const val PARKED_PILL_TAG = "bar_parked"
 const val PARKED_ASKING_TAG = "bar_parked_asking"

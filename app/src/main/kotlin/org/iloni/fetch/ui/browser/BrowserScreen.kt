@@ -2007,7 +2007,7 @@ fun BrowserScreen(
                     url = page.url.takeIf { page.isOnWeb && page.hasPage },
                     isPrivate = tabs.isPrivate,
                     settings = storedSettings?.translationOffers,
-                    isInSight = barAnchor.offerRow > 0,
+                    isInSight = barAnchor.showsOffer,
                     isHeld = offerMenuOpen,
                 )
             val offerShown = offer != null && chromeAtRest && !switcherPull.isHeld
@@ -2188,25 +2188,21 @@ fun BrowserScreen(
                                 pageActions[BarAction.Translate]?.onClick?.invoke()
                                 offerTakenFor = page.url
                             },
-                            onMore = { offerMenuOpen = true },
-                            onDismiss = {
-                                offer?.onEnd?.invoke()
-                            },
-                            side =
-                                toTopPane?.takeIf { splitRoom.axis == SplitAxis.Across }?.let {
-                                    if (it == SplitSlot.First) ScreenSide.Left else ScreenSide.Right
-                                },
+                            onDismiss = { offer?.onEnd?.invoke() },
+                            hold =
+                                GestureAction(stringResource(R.string.translate_offer_more)) { offerMenuOpen = true },
+                            moreActions = offerItems.orEmpty().map { GestureAction(it.label, it.onClick) },
                         ),
                 )
             }
-            // Above Back / Forward, a closed tab's pill, a parked preview, a window's pill and the button to the page's top while
+            // Above Back / Forward, a closed tab's pill, a parked preview, a window's pill, the offer of a translation and the button to the page's top while
             // they show, so they never overlap.
             val pillShown =
                 navigationShown || reopenable != null ||
-                    ((parkedShown || windowAtTop?.shown == true) && mode == BarMode.Browsing)
+                    ((parkedShown || windowAtTop?.shown == true || barAnchor.showsOffer) && mode == BarMode.Browsing)
             val bannerLift by animateDpAsState(
                 (FetchTheme.spacing.touchTarget + FetchTheme.spacing.pillMargin) *
-                    maxOf(if (pillShown) 1 else 0, barAnchor.toTopRow, barAnchor.offerRow),
+                    maxOf(if (pillShown) 1 else 0, barAnchor.toTopRow),
                 FetchTheme.motion.bar(),
                 label = "bannerLift",
             )

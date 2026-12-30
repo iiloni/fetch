@@ -1021,12 +1021,13 @@ One tab of a set can stand in a window over the page, live, and be put away at t
   translated (a PDF), or a device that cannot do it. The page stays as it was.
 - **Fetch offers it by itself** when a page is in a language that is none of the device's: a small glass pill over the bar, "Translate". A screen reader also says from which language.
   - **A tap** does what Translate in the menu does. With nothing left to download it also starts at once, and the sheet shows how it goes. Otherwise the sheet says the size first, as ever **(default)**.
-  - **It goes by itself** after ten seconds **(default)**, longer with a screen reader or by Android's own setting, and with its close button, another page or a translation.
+  - **It goes by itself** after ten seconds **(default)**, longer with a screen reader or by Android's own setting, and with a swipe to a side, another page or a translation.
   - **Each site is asked about once** until Fetch starts again, unless a page of it was translated: then its next page is offered too, until the original is asked for **(default)**.
-  - **Its menu** has *Never for* the language and *Never for* the site. Both are kept, and undone in Settings › Translation, where a switch turns offers off.
+  - **Holding it** opens a small menu over it, with *Never for* the language and *Never for* the site. A screen reader has them as actions of the pill. Both are kept, and undone in Settings › Translation, where a switch turns offers off.
   - **In a private tab** nothing of it is stored: a *Never* chosen there counts in private tabs, until private browsing ends **(default)**. Those chosen elsewhere count there too.
-  - **It is the first to give way.** It stands beside Back and Forward, at the other end of their row on a phone and in the middle, or over the pane of its page, where there is room. If anything else is
-    in that row, or it is too short, as on a narrow phone, it goes to a row above. It stays over a small bar. It isn't shown where the button to the page's top needs that second row, in a window too low for one, or while the bar is hidden.
+  - **It is one of the pills over the bar**, in the row of Back and Forward and across from them, like a parked preview's, which moves inwards for it. A [window at the top](#floating-tabs) and the button to the page's top have the end of the row.
+  - **It gives way to them**: it is the icon alone where the others leave too little room for its name, and isn't there where they leave none. Its time stands still meanwhile **(default)**.
+  - **Over a collapsed bar** it is the icon alone beside the mini-pill, as a parked preview is.
   - A page whose language is only a guess is not offered.
 - **It is for this page only.** Back to a page that is still open finds it translated. A link, a reload, a restored or suspended tab and a tab reopened after a restart show the page in its own language, and nothing is
   translated without being asked for **(default)**. Two pages in split view, and one in a floating window, are each translated by themselves: the menu acts on the one with the focus.
