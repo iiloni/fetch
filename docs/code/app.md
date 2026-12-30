@@ -88,6 +88,6 @@ page prompts (by the asking session's). GeckoView does the same for private page
 - `RecentsCover` (`ui/`, held by `MainActivity`) does two things, as the card is a picture only once Fetch has left the screen:
   - **The picture:** `setRecentsScreenshotEnabled(false)`, from Android 13. The task's background color is the card then, and what Fetch comes back
     from; without one it is near white in any theme.
-  - **The live window,** which is in the card while the switcher was opened from Fetch: a plain color over every window of Fetch's, dialogs included.
+  - **The live window,** which is in the card while the switcher was opened from Fetch: a plain color over every window of Fetch's, dialogs included, with "Private tab" on the main one (`CoverDrawable`).
     The sign for it is `onTopResumedActivityChanged(false)` with no pause after it. A share sheet, a permission's dialog and the home screen do pause Fetch,
     and the notification shade does neither. Seen on Android 16's own launcher (`RecentsTest`); another maker's may differ.

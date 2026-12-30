@@ -1056,7 +1056,8 @@ One tab of a set can stand in a window over the page, live, and be put away at t
   floating window, a preview, a sheet or Settings over it), in the tab switcher while it lists the private tabs, and in the Downloads sheet or the
   question before a download when they name a private tab's file, also over a regular tab **(default)**.
   - Opened from Fetch, the app switcher has the live page in the card, which Android can't leave out. Fetch covers it
-    a moment after the gesture begins, so the page is seen as it starts to shrink.
+    a moment after the gesture begins, so the page is seen as it starts to shrink. The cover says "Private tab". Android draws the
+    card itself once Fetch has left the screen, and takes only a color for it.
   - Screenshots, recording and casting stay possible: only the app switcher is meant.
   - In Android's split screen the live window is not covered, and on Android 12, which can't leave out the picture alone, one taken on the
     way to the home screen still shows the page **(default)**.

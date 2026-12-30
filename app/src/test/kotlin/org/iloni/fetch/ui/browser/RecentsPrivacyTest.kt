@@ -1,11 +1,19 @@
 package org.iloni.fetch.ui.browser
 
 import android.app.Activity
+import android.graphics.Canvas
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.get
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +33,7 @@ import org.iloni.fetch.downloads.TestFileTypes
 import org.iloni.fetch.testing.FakeSettingsRepository
 import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.tier.WindowGeometry
+import org.iloni.fetch.ui.CoverDrawable
 import org.iloni.fetch.ui.RecentsCover
 import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
@@ -38,6 +47,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowActivity
@@ -213,6 +223,26 @@ class RecentsPrivacyTest {
         assertTrue(cover.isCovering)
         compose.runOnUiThread { cover.onTopResumedChanged(true) }
         assertFalse(cover.isCovering)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theCoverSaysWhatItIsAndFillsAWindowThatHasGrown() {
+        lateinit var label: TextLayoutResult
+        compose.setContent { label = rememberTextMeasurer().measure("Private tab", TextStyle(color = Color.Black)) }
+        compose.waitForIdle()
+        val view = View(compose.activity)
+        val drawable = CoverDrawable(view, android.graphics.Color.WHITE, label)
+        drawable.setBounds(0, 0, 10, 10)
+        view.layout(0, 0, 600, 400)
+        val drawn = createBitmap(600, 400).also { drawable.draw(Canvas(it)) }
+
+        val text =
+            (0 until 600).flatMap { x -> (0 until 400).map { y -> x to y } }.filter { (x, y) ->
+                drawn[x, y] != android.graphics.Color.WHITE
+            }
+        assertTrue(text.isNotEmpty())
+        assertTrue(text.all { (x, y) -> x in 150..450 && y in 150..250 })
     }
 
     /** A share sheet or a permission's dialog: the page stays in sight behind it. */

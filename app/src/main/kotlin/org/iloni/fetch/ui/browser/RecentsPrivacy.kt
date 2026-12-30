@@ -6,6 +6,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -14,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.DownloadRequest
 import org.iloni.fetch.downloads.FetchDownloadManager
@@ -57,8 +60,12 @@ internal fun RecentsPrivacy(
         )
     val privateColor = FetchTheme.colors.privateSurface.toArgb()
     val background = FetchTheme.colors.background.toArgb()
-    DisposableEffect(cover, hides, privateColor) {
-        if (hides) cover.hide(privateColor)
+    val text = stringResource(R.string.new_tab_private_title)
+    val style = FetchTheme.typography.title.copy(color = FetchTheme.colors.content)
+    val measurer = rememberTextMeasurer()
+    val label = remember(measurer, text, style) { measurer.measure(text, style) }
+    DisposableEffect(cover, hides, privateColor, label) {
+        if (hides) cover.hide(privateColor, label)
         onDispose {}
     }
     LaunchedEffect(cover, hides, background) {

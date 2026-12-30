@@ -1,13 +1,20 @@
 package org.iloni.fetch.ui
 
 import android.app.ActivityManager.TaskDescription
-import android.graphics.drawable.ColorDrawable
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
 import android.os.Build
 import android.view.View
 import android.view.inspector.WindowInspector
 import androidx.activity.ComponentActivity
 import androidx.annotation.ColorInt
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextPainter
+import androidx.core.graphics.withTranslation
 import androidx.lifecycle.Lifecycle
+import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 
 /**
  * Keeps what [hide] is called for out of Fetch's card in Android's app switcher, until [show].
@@ -15,14 +22,15 @@ import androidx.lifecycle.Lifecycle
  * The card is one of two things. Once Fetch has left the screen it is a picture, which Android is asked not to take (from
  * Android 13; before, there is only `FLAG_SECURE`, which also blocks the user's own screenshots). But opened from
  * Fetch, the switcher has Fetch's live window in the card for as long as it is there, and no way to leave that out.
- * So Fetch then draws a plain color over all it shows.
+ * So Fetch then draws a plain color over all it shows, and says what it is.
  */
 class RecentsCover(
     private val activity: ComponentActivity,
 ) {
     @ColorInt
     private var color: Int? = null
-    private val covered = mutableListOf<Pair<View, ColorDrawable>>()
+    private var label: TextLayoutResult? = null
+    private val covered = mutableListOf<Pair<View, Drawable>>()
     private val coverIfStillResumed =
         Runnable { if (activity.lifecycle.currentState == Lifecycle.State.RESUMED) cover() }
 
@@ -33,11 +41,13 @@ class RecentsCover(
         activity.addOnMultiWindowModeChangedListener { if (it.isInMultiWindowMode) uncover() }
     }
 
-    /** The card is a plain [color] from now on. */
+    /** The card is a plain [color] from now on, with [label] in its middle where Fetch draws it: Android's own has no text. */
     fun hide(
         @ColorInt color: Int,
+        label: TextLayoutResult? = null,
     ) {
         this.color = color
+        this.label = label
         tellAndroid(isPictured = false, color)
     }
 
@@ -69,7 +79,8 @@ class RecentsCover(
         uncover()
         // Dialogs and menus have windows of their own.
         for (view in WindowInspector.getGlobalWindowViews()) {
-            val drawable = ColorDrawable(color).apply { setBounds(0, 0, view.width, view.height) }
+            val drawable = CoverDrawable(view, color, label.takeIf { view === activity.window.decorView })
+            drawable.setBounds(0, 0, view.width, view.height)
             view.overlay.add(drawable)
             covered += view to drawable
         }
@@ -94,4 +105,26 @@ class RecentsCover(
         /** Longer than Android takes to pause an activity that another one has come over. */
         const val PAUSE_FOLLOWS_MS = 50L
     }
+}
+
+/** All of [view] in [color], at whatever size it has by then (a phone can be unfolded meanwhile), with [label] in the middle. */
+internal class CoverDrawable(
+    private val view: View,
+    @ColorInt private val color: Int,
+    private val label: TextLayoutResult?,
+) : Drawable() {
+    override fun draw(canvas: Canvas) {
+        canvas.drawColor(color)
+        val label = label ?: return
+        canvas.withTranslation((view.width - label.size.width) / 2f, (view.height - label.size.height) / 2f) {
+            TextPainter.paint(ComposeCanvas(this), label)
+        }
+    }
+
+    override fun setAlpha(alpha: Int) = Unit
+
+    override fun setColorFilter(filter: ColorFilter?) = Unit
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.OPAQUE
 }

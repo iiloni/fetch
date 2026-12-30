@@ -40,6 +40,7 @@ class RecentsTest {
         openSwitcher(PURPLE)
         fetch.await("the private page is covered") { !shows(PURPLE) }
         fetch.staysTrue("the private page is covered", durationMs = 1_000) { !shows(PURPLE) }
+        fetch.await("the card says what it is") { middleHasText() }
         backByTheCard(PURPLE)
 
         // From the home screen, it is what Android kept.
@@ -74,6 +75,14 @@ class RecentsTest {
         val screen = pixels()
         return (0 until screen.height step STEP).any { y ->
             (0 until screen.width step STEP).any { x -> screen.getPixel(x, y).isCloseTo(color) }
+        }
+    }
+
+    /** Whether something light is written on the dark card, around the screen's middle, where the card is. */
+    private fun middleHasText(): Boolean {
+        val screen = pixels()
+        return (screen.height * 2 / 5 until screen.height * 3 / 5).any { y ->
+            (screen.width * 2 / 5 until screen.width * 3 / 5).any { x -> screen.getPixel(x, y).isPale() }
         }
     }
 
