@@ -60,7 +60,7 @@ import org.iloni.fetch.ui.sites.SiteDataListState
  * rest of the app follows the same repository, so a new theme, search engine or Tracking
  * Protection level applies without a restart. [onOpenLink] opens the About section's link
  * in a tab. The app icon is switched through [appIcons], where Android keeps the choice.
- * [foldsBetweenTiers], [updatesContent], [sitesContent] and [siteDataContent] go to [SettingsScreen].
+ * [foldsBetweenTiers], [updatesContent], [translationContent], [sitesContent] and [siteDataContent] go to [SettingsScreen].
  * [isPrivate] is whether the browser underneath shows private tabs, where the keyboard must not learn what
  * is typed here either.
  */
@@ -78,6 +78,7 @@ fun SettingsHost(
     tier: LayoutTier = LayoutTier.Compact,
     foldsBetweenTiers: Boolean = false,
     updatesContent: (@Composable () -> Unit)? = null,
+    translationContent: (@Composable () -> Unit)? = null,
     sitesContent: (@Composable () -> Unit)? = null,
     siteDataContent: (@Composable (SiteDataListState) -> Unit)? = null,
     openPage: SettingsPage = SettingsPage.First,
@@ -239,6 +240,7 @@ fun SettingsHost(
                             else -> AdBlockerCheck.None
                         },
                     updatesContent = updatesContent,
+                    translationContent = translationContent,
                     sitesContent = sitesContent,
                     siteDataContent = siteDataContent,
                     modifier = screen,

@@ -4,8 +4,10 @@ import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -389,7 +391,7 @@ class OverflowMenuScreenTest {
             MENU_FIND_TAG,
         )
         assertSideBySide(MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
-        assertSideBySide(MENU_SPLIT_TAG, MENU_FLOATING_TAG, MENU_SITE_TAG, MENU_SETTINGS_TAG)
+        assertSideBySide(MENU_SPLIT_TAG, MENU_FLOATING_TAG, MENU_TRANSLATE_TAG, MENU_SITE_TAG, MENU_SETTINGS_TAG)
         assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
         assertSideBySide(*TAB_TAGS)
         val down =
@@ -542,7 +544,7 @@ class OverflowMenuScreenTest {
         openMenu()
         for (tag in PAGE_TAGS) compose.onNodeWithTag(tag).assertIsDisplayed()
         assertSideBySide(MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
-        assertSideBySide(MENU_SPLIT_TAG, MENU_FLOATING_TAG, MENU_SITE_TAG, MENU_SETTINGS_TAG)
+        assertSideBySide(MENU_SPLIT_TAG, MENU_FLOATING_TAG, MENU_TRANSLATE_TAG, MENU_SITE_TAG, MENU_SETTINGS_TAG)
         assertTrue(bounds(MENU_DARK_PAGE_TAG).right <= bounds(MENU_SPLIT_TAG).left)
         assertTrue(bounds(MENU_SITE_TAG).top < bounds(MENU_DARK_PAGE_TAG).bottom)
         assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
@@ -550,27 +552,34 @@ class OverflowMenuScreenTest {
         assertTrue("none of it scrolled off", bounds(MENU_DESKTOP_TAG).top >= bounds(MENU_RELOAD_TAG).bottom)
     }
 
+    /** Where [name] is, which is there in full. */
+    private fun placeOf(
+        icons: SemanticsMatcher,
+        name: String,
+    ): Rect {
+        val node = compose.onAllNodes(icons and hasText(name), useUnmergedTree = true).fetchSemanticsNodes().last()
+        val results = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action!!(results)
+        val laidOut = results.single()
+        assertFalse("$name is cut off", laidOut.isLineEllipsized(0) || laidOut.lineCount > 1)
+        return node.boundsInRoot
+    }
+
     /** Each name under an icon is there in full, and clear of the next one. */
     private fun assertNamesFit(
         window: WindowGeometry,
         vararg names: String,
+        /** What shares another line. */
+        others: List<String> = emptyList(),
     ) {
         show(withHooks = true, window = window, hasConsole = names.any { it.endsWith("onsole") })
         load("https://example.com/")
         openMenu()
         val icons = hasAnyAncestor(hasTestTag(MENU_TAG))
-        val placed =
-            names.map { name ->
-                val nodes = compose.onAllNodes(icons and hasText(name), useUnmergedTree = true)
-                val node = nodes.fetchSemanticsNodes().last()
-                val results = mutableListOf<TextLayoutResult>()
-                node.config[SemanticsActions.GetTextLayoutResult].action!!(results)
-                val laidOut = results.single()
-                assertFalse("$name is cut off", laidOut.isLineEllipsized(0) || laidOut.lineCount > 1)
-                node.boundsInRoot
-            }
-        placed.zipWithNext { a, b -> assertTrue("$a $b", a.right < b.left) }
-        assertSideBySide(MENU_SPLIT_TAG, MENU_FLOATING_TAG, MENU_SITE_TAG, MENU_SETTINGS_TAG)
+        val lines = listOf(names.toList(), others)
+        val placed = lines.map { line -> line.map { placeOf(icons, it) } }
+        for (line in placed) line.zipWithNext { a, b -> assertTrue("$a $b", a.right < b.left) }
+        assertSideBySide(MENU_SPLIT_TAG, MENU_FLOATING_TAG, MENU_TRANSLATE_TAG, MENU_SITE_TAG, MENU_SETTINGS_TAG)
         // Read out in full, however short.
         compose.onNodeWithTag(MENU_SITE_TAG).assert(hasText("Site settings") or hasContentDescription("Site settings"))
     }
@@ -578,23 +587,23 @@ class OverflowMenuScreenTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun withTheConsoleEveryNameFitsOnAPhone() =
-        assertNamesFit(PHONE, "Split view", "Float", "Site settings", "Dev console", "Settings")
+        assertNamesFit(PHONE, "Split", "Float", "Translate", "Site", "Console", "Settings")
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun withoutItTheyFitToo() = assertNamesFit(PHONE, "Split view", "Float", "Site settings", "Settings")
+    fun withoutItTheyFitToo() = assertNamesFit(PHONE, "Split view", "Float", "Translate", "Site settings", "Settings")
 
     @Test
     @Config(qualifiers = "w360dp-h780dp")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun onANarrowerPhoneTheyAreShorterBesideTheConsole() =
-        assertNamesFit(WindowGeometry(360f, 780f), "Split view", "Float", "Site", "Console", "Settings")
+        assertNamesFit(WindowGeometry(360f, 780f), "Split", "Float", "Translate", "Site", "Console", "Settings")
 
     @Test
     @Config(qualifiers = "w320dp-h640dp")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun onTheNarrowestPhoneTheyFitAsWell() =
-        assertNamesFit(WindowGeometry(320f, 640f), "Split view", "Float", "Site", "Console", "Settings")
+        assertNamesFit(WindowGeometry(320f, 640f), "Split", "Float", "Translate", "Site", "Console", "Settings")
 
     @Test
     @Config(qualifiers = "w914dp-h363dp")
@@ -604,32 +613,40 @@ class OverflowMenuScreenTest {
             WindowGeometry(914f, 363f),
             "Desktop site",
             "Dark page",
-            "Split view",
+            "Split",
             "Float",
-            "Site settings",
+            "Translate",
+            "Site",
             "Settings",
         )
 
     @Test
     @Config(qualifiers = "w914dp-h363dp")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun onItsSideTheyFitBesideTheConsoleToo() =
+    fun onItsSideSixIconsHaveALineOfTheirOwn() =
         assertNamesFit(
             WindowGeometry(914f, 363f),
-            "Desktop site",
-            "Dark page",
-            "Split view",
+            "Split",
             "Float",
+            "Translate",
             "Site",
             "Console",
             "Settings",
+            others = listOf("Desktop site", "Dark page", "Bookmarks", "History", "Downloads"),
         )
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun onTheNarrowestPhoneTheyFitWithoutTheConsole() =
+        assertNamesFit(WindowGeometry(320f, 640f), "Split", "Float", "Translate", "Site", "Settings")
 
     @Test
     fun whatIsLeftOverIsSharedEvenly() {
         assertEquals("all as wide as each other", listOf(50, 50), shareWidth(100, listOf(30, 50)))
         assertEquals(listOf(70, 30), shareWidth(100, listOf(60, 20)))
         assertEquals("too little for all", listOf(75, 25), shareWidth(100, listOf(150, 50)))
+        assertEquals("but for a finger", listOf(60, 40), shareWidth(100, listOf(80, 40), least = 40))
     }
 
     @Test

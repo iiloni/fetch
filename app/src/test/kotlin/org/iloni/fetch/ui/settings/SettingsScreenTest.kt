@@ -1230,10 +1230,17 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun theFirstSectionStartsWithToolbarAndEndsWithSearch() {
+    fun theFirstSectionStartsWithToolbarAndEndsWithTranslation() {
         tier = LayoutTier.Expanded
         show()
-        val listed = listOf(SettingsPage.Toolbar, SettingsPage.Links, SettingsPage.Appearance, SettingsPage.Search)
+        val listed =
+            listOf(
+                SettingsPage.Toolbar,
+                SettingsPage.Links,
+                SettingsPage.Appearance,
+                SettingsPage.Search,
+                SettingsPage.Translation,
+            )
         val rest = SettingsPage.entries.filter { it.section != SettingsSection.Browsing && it.parent == null }
         val tops =
             (listed + rest).map {
@@ -1279,6 +1286,8 @@ class SettingsScreenTest {
     }
 
     @Test
+    // Tall enough that there is something of the page above the picker.
+    @Config(qualifiers = "w411dp-h1100dp")
     fun aTapBesideThePickerPutsItAwayAndDoesNothingElse() {
         settings.current.value = BrowserSettings(searchEngineId = SearchEngines.DuckDuckGo.id)
         show()

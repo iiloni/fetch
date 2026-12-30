@@ -19,6 +19,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
@@ -581,7 +582,8 @@ class BarEditorScreenTest {
         hold().assertTextContains("Off")
 
         compose.onNodeWithTag(barEditorTierTag(LayoutTier.Compact)).performScrollTo().performClick()
-        compose.onNodeWithTag(BAR_EDITOR_RESET_TAG).performScrollTo().performClick()
+        // Not by a touch: just scrolled into view, it is still under the dock.
+        compose.onNodeWithTag(BAR_EDITOR_RESET_TAG).performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(BarForm.Pill.defaultButtons, stored())
         assertEquals(ButtonHold.Off, gestures.buttonHold(BarAction.Reload))
     }
