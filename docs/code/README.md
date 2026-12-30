@@ -5,7 +5,7 @@ product should do is in [the spec](../spec.md) and the reasons are in [the decis
 
 | Map | Covers |
 | --- | --- |
-| [app.md](app.md) | Starting up, the activity and its splash, themes, the app icon, tiers, system Back, the keyboard in private browsing |
+| [app.md](app.md) | Starting up, the activity and its splash, themes, the app icon, tiers, system Back, the keyboard and the app switcher in private browsing |
 | [pages.md](pages.md) | Showing a page: covers, tab switches, sliding between tabs, the status bar, blurred edges, Site tint, pulling down |
 | [bar.md](bar.md) | The bar in all its forms, the tab strip, buttons, gestures, what goes on beside the page, suggestions, find, collapse, the menu, Back and Forward, Reopen tab |
 | [tabs.md](tabs.md) | `BrowserController`: tabs, groups, saving, reopening, pictures, suspending; the tab switcher and the new tab page |
