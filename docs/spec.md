@@ -1007,7 +1007,7 @@ One tab of a set can stand in a window over the page, live, and be put away at t
 ## Page translation
 
 **Translate** in the menu turns the page on screen into another language, in place and on the device: the page's text is sent nowhere
-([ADR 0001](decisions/0001-engine-geckoview.md)). It opens a sheet over the page, at its side in the Expanded tier.
+([ADR 0001](decisions/0001-engine-geckoview.md)). The user can choose [Google Translate](#with-google-translate) for it instead. It opens a sheet over the page, at its side in the Expanded tier.
 
 - **From and To** start out as the page's own language and the last one translated to, or the first of the device's languages, that is another one. Both can be changed, from a list by name
   **(default)**. A page in a language Fetch cannot translate, or that says nothing of its own, leaves From to the user.
@@ -1029,11 +1029,25 @@ One tab of a set can stand in a window over the page, live, and be put away at t
   - **It gives way to them**: it is the icon alone where the others leave too little room for its name, and isn't there where they leave none. Its time stands still meanwhile **(default)**.
   - **Over a collapsed bar** it is the icon alone beside the mini-pill, as a parked preview is.
   - A page whose language is only a guess is not offered.
+  - **With Google Translate chosen** a tap opens its sheet, which says what Google learns, and nothing is sent before its button is tapped. Google's copies are not offered, nor is a site that was translated that way, until Fetch starts again **(default)**.
 - **It is for this page only.** Back to a page that is still open finds it translated. A link, a reload, a restored or suspended tab and a tab reopened after a restart show the page in its own language, and nothing is
   translated without being asked for **(default)**. Two pages in split view, and one in a floating window, are each translated by themselves: the menu acts on the one with the focus.
 - **Find in page** looks through what the page shows: the translation where it was scrolled to, and the original further down.
 - **Private tabs** translate too. Neither the page nor the languages chosen are remembered. A language downloaded there stays, as it says nothing of the page but its language **(default)**.
-- **Settings › Translation** lists the downloaded languages with their sizes, each to be deleted. Clear browsing data leaves them alone **(default)**.
+- **Settings › Translation** has the choice of what translates pages, **On your device** **(default)** or **Google Translate**, and lists the downloaded languages with their sizes, each to be deleted.
+  Clear browsing data leaves them alone **(default)**.
+
+### With Google Translate
+
+Translate then opens Google's translated copy of the page in the tab ([ADR 0010](decisions/0010-google-translate.md)). It is free and needs no account or download.
+
+- **The sheet says what it means** before anything is sent: Google gets the page's address and loads the page itself, so pages behind a sign-in don't work. Only To is to be chosen, from Google's
+  languages: Google makes out the page's own. It starts out as above, and both ways of translating go on from the same last language.
+- **A private tab, or an address on the user's own network** (localhost, private addresses, `.local`, names without a dot), is pointed out in the sheet, with **Translate on this device** first and **Send to Google anyway** below it.
+- **Never sent** are addresses that aren't `http` or `https`, and a user name and password in the address. What follows the `#` is not part of what is sent either, but the copy's scripts can read it.
+- **The way back** is Back, or **Show original** in the same place as above, also after following links in the copy, which stay with Google. Another language can be chosen there as well.
+- **The copy is a page of Google's.** The address bar, sharing, bookmarks, history, site settings and a tab opened again have its `translate.goog` address **(default)**.
+- **If Google can't open the page,** its own page says so, and Back and Show original lead back. If Google can't be reached at all, a short message says that and the page loads again by itself **(default)**.
 
 ## Engine and privacy
 
@@ -1240,6 +1254,7 @@ Only what v1 needs, beside the engine's privacy and site settings:
   is for the phone's screen alone.
 - **Customize toolbar**: the bar's buttons, for each of its forms, what holding each of them does, and the layout, `One row`
   **(default)** or `Two rows` (see *Responsive tiers*). A foldable has one layout for the phone's bar and one for the unfolded one, under its Phone / Unfolded switch.
+- **Translate pages with**: `On your device` **(default)** or `Google Translate` (see *Page translation*).
 - **Translation**: the downloaded languages and their sizes, to delete them, whether Fetch offers translations, on by default **(default)**, and the languages and sites it never does for (see *Page translation*).
 - **Search engine**, from a built-in list: Google **(default)**, DuckDuckGo, Startpage,
   Kagi, Brave Search and Ecosia. No custom engines in v1.

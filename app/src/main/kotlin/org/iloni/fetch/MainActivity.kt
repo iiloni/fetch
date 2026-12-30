@@ -59,6 +59,7 @@ import org.iloni.fetch.ui.splash.SplashExit
 import org.iloni.fetch.ui.splash.SplashHandoff
 import org.iloni.fetch.ui.translate.TranslationOfferPage
 import org.iloni.fetch.ui.translate.TranslationPageHost
+import org.iloni.fetch.ui.translate.TranslationServiceHost
 import org.iloni.fetch.ui.updates.UpdatePromptHost
 import org.iloni.fetch.ui.updates.UpdatesHost
 
@@ -182,6 +183,7 @@ class MainActivity : ComponentActivity() {
                             UpdatesHost(container.updater, installed = container.about, onOpenLink = ::openFromSettings)
                         },
                         translationContent = {
+                            TranslationServiceHost(container.settings)
                             TranslationPageHost(container.browser.translator)
                             TranslationOfferPage(container.settings)
                         },

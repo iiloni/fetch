@@ -197,6 +197,11 @@ class BrowserController(
      */
     val windowCalls: SharedFlow<WindowCall> = mutableWindowCalls.asSharedFlow()
 
+    private val mutableGoogleFailures = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Google could not be reached to translate the page on screen, which is coming back. */
+    val googleFailures: SharedFlow<Unit> = mutableGoogleFailures.asSharedFlow()
+
     /** The tabs' pictures, for the tab switcher to show. */
     val tabThumbnails: TabThumbnailStore get() = thumbnails
 
@@ -1363,6 +1368,59 @@ class BrowserController(
         return back
     }
 
+    // Google's translated copies of pages
+
+    /**
+     * Has Google translate the page of [session] to [language]: the tab goes on to Google's copy of it, from which Back
+     * leads to the page. This sends the page's address to Google, so the user has asked for just that. False where there is
+     * no web page.
+     */
+    fun translateWithGoogle(
+        session: EngineSession,
+        language: String,
+    ): Boolean {
+        val liveTab = live.values.firstOrNull { it.session === session } ?: return false
+        val page = session.state.value.url
+        val address = GoogleTranslate.addressFor(page, language) ?: return false
+        liveTab.googleCopy = GoogleCopy(page)
+        session.loadInSiteMode(session.isPrivate, address)
+        if (!session.isPrivate) scope.launch { translator.noteTarget(language) }
+        return true
+    }
+
+    /**
+     * Shows the page that [session] has Google's copy of: a step back, if that is all there is between them, which finds
+     * the page as it was. Otherwise its address is the word of a page, and loads as a link does.
+     */
+    fun showOriginalOfGoogle(session: EngineSession) {
+        val state = session.state.value
+        val original = GoogleTranslate.originalOf(state.url) ?: return
+        val copy = live.values.firstOrNull { it.session === session }?.googleCopy
+        if (state.hasPage && state.canGoBack && copy?.isRightAfterItsPage(state.url) == true) {
+            session.goBack()
+        } else {
+            session.loadInSiteMode(session.isPrivate, original) { loadLink(original, from = null) }
+        }
+    }
+
+    /**
+     * A copy that could not even be asked for leaves nothing on screen, and the page before it is gone, but still the one the
+     * engine's history is at. So that is loaded again, and the user told.
+     */
+    private fun followGoogleCopy(
+        tabId: String,
+        liveTab: LiveTab,
+        page: EngineSessionState,
+    ) {
+        val copy = liveTab.googleCopy ?: return
+        val hasFailed = copy.isStillAt(page.url) && copy.url != null && page.isAwaited && !page.isLoading
+        if (copy.isStillAt(page.url) && !hasFailed) return
+        liveTab.googleCopy = null
+        if (!hasFailed) return
+        if (mutableTabs.value.isOnScreen(tabId)) mutableGoogleFailures.tryEmit(Unit)
+        scope.launch { liveTab.session.reload() }
+    }
+
     // Links for other apps
 
     /**
@@ -1546,8 +1604,28 @@ class BrowserController(
                 !hasShownPage && before == null &&
                     session.state.value.run { !hasPainted && !canGoBack && !canGoForward }
 
+        /** The copy that Google was last asked for, until the tab goes on from it. */
+        var googleCopy: GoogleCopy? = null
+
         /** What brings the tab back later: nothing for a new tab page that was never used, which has none before it. */
         fun stateToSave(): String? = if (before == null && session.state.value.isUnused) null else session.saveState()
+    }
+
+    /** Google's copy that the page at [before] was left for, itself perhaps one. It is on its way until it has a [url]. */
+    private class GoogleCopy(
+        private val before: String,
+    ) {
+        var url: String? = null
+            private set
+
+        /** The tab shows [page] now. Any step from the copy, even within it, is one more in the history. */
+        fun isStillAt(page: String): Boolean {
+            if (url == null && page != before && GoogleTranslate.originalOf(page) != null) url = page
+            return page == (url ?: before)
+        }
+
+        /** Whether a step back from [page] leads to the original, and not to a copy in another language. */
+        fun isRightAfterItsPage(page: String): Boolean = page == url && GoogleTranslate.originalOf(before) == null
     }
 
     /** A page that another took the place of in its tab ([replacePage]). */
@@ -1701,6 +1779,7 @@ class BrowserController(
         // A session reports nothing until its first page; the tab keeps what it knew.
         if (page.url.isEmpty()) return
         if (page.hasPainted) live[tabId]?.hasShownPage = true
+        live[tabId]?.let { followGoogleCopy(tabId, it, page) }
         followSiteMode(tabId, isPrivate, page)
         val before = mutableTabs.value.find(tabId) ?: return
         if (before.url != page.url || before.title != page.title) {

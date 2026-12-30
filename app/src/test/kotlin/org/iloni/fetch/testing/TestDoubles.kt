@@ -39,6 +39,7 @@ import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.data.settings.TranslationOfferSettings
+import org.iloni.fetch.core.data.settings.TranslationService
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.data.sites.SiteOverride
 import org.iloni.fetch.core.data.sites.SiteOverrideRepository
@@ -121,6 +122,10 @@ class FakeSettingsRepository(
 
     override suspend fun setPreviewExpansion(expansion: PreviewExpansion) {
         current.update { it.copy(previewExpansion = expansion) }
+    }
+
+    override suspend fun setTranslationService(service: TranslationService) {
+        current.update { it.copy(translationService = service) }
     }
 
     override suspend fun setFloatedPage(choice: FloatedPageChoice) {

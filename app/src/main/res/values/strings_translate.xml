@@ -35,10 +35,28 @@
     <string name="translate_problem_page">This page can’t be translated.</string>
     <string name="translate_problem_failed">Couldn’t translate this page.</string>
 
+    <!-- With Google Translate instead -->
+    <string name="translate_google_note">Google gets this page’s address and loads the page itself. Pages behind a sign-in don’t work, and links you follow there go through Google too.</string>
+    <string name="translate_google_private">This is a private tab. Google would learn which page you have open in it.</string>
+    <string name="translate_google_local">This address looks like one on your own network. Google would learn it, and most likely can’t open the page.</string>
+    <string name="translate_google_start">Translate with Google</string>
+    <string name="translate_google_anyway">Send to Google anyway</string>
+    <string name="translate_google_device">Translate on this device</string>
+    <string name="translate_google_done">This is Google’s translated copy of the page.</string>
+    <string name="translate_google_failed">Google couldn’t translate this page.</string>
+    <string name="translate_google_unreachable">Couldn’t reach Google Translate</string>
+    <string name="translate_google_offline">You’re offline. Google Translate needs a connection.</string>
+
     <!-- Its page in Settings -->
+    <string name="translation_service">Translate pages with</string>
+    <string name="translation_service_device">On your device</string>
+    <string name="translation_service_device_detail">The page isn’t sent anywhere</string>
+    <string name="translation_service_google">Google Translate</string>
+    <string name="translation_service_google_detail">Google gets the page’s address</string>
+    <string name="translation_service_footer">With Google Translate, Google learns the address of each page you translate and loads the page itself. Pages behind a sign-in don’t work, and some interactive pages break. Fetch asks again in private tabs and for addresses on your own network.</string>
     <string name="settings_page_translation">Translation</string>
     <string name="translation_languages">Downloaded languages</string>
-    <string name="translation_languages_footer">Fetch translates pages on your device. It downloads a language the first time you translate from or to it.</string>
+    <string name="translation_languages_footer">To translate on your device, Fetch downloads a language the first time you translate from or to it.</string>
     <string name="translation_none">No languages downloaded</string>
     <string name="translation_reading">Loading languages…</string>
     <string name="translation_delete">Delete</string>

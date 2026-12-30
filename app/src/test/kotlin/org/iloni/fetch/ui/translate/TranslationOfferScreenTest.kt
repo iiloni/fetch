@@ -18,15 +18,18 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import androidx.core.net.toUri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.GoogleTranslate
 import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.TranslationOfferSettings
+import org.iloni.fetch.core.data.settings.TranslationService
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.LanguagePair
 import org.iloni.fetch.core.engine.PageTranslation
@@ -405,6 +408,60 @@ class TranslationOfferScreenTest {
         show(settings = BrowserSettings(translationOffers = TranslationOfferSettings(enabled = false)))
         open("uno")
         assertFalse(isOffered())
+    }
+
+    // With Google Translate
+
+    private val google = BrowserSettings(translationService = TranslationService.Google)
+
+    @Test
+    fun withGoogleATapSendsNothingButSaysWhatItMeans() {
+        engine.translator.files["es"] = 31_000_000
+        show(settings = google)
+        val page = open("uno")
+        val before = page.loadedUrls.toList()
+        tap(OFFER_PILL_TAG)
+        pass(5_000)
+        compose.onNodeWithTag(TRANSLATE_GOOGLE_TAG).assertIsDisplayed()
+        assertEquals("nothing is sent", before, page.loadedUrls)
+        assertEquals("nor translated here", emptyList<LanguagePair>(), page.translations)
+
+        tap(TRANSLATE_START_TAG)
+        assertEquals(
+            "translate.google.com",
+            page.loadedUrls
+                .last()
+                .toUri()
+                .host,
+        )
+    }
+
+    @Test
+    fun withGoogleAPrivateTabIsWarnedOfFirst() {
+        engine.translator.files["es"] = 31_000_000
+        show(settings = google)
+        val page = open("uno", isPrivate = true)
+        val before = page.loadedUrls.toList()
+        tap(OFFER_PILL_TAG)
+        compose.onNodeWithTag(translateCautionTag(GoogleTranslate.Caution.PrivateTab)).assertIsDisplayed()
+        tap(TRANSLATE_DEVICE_TAG)
+        assertEquals("the device has it", listOf(LanguagePair("es", "en")), page.translations)
+        assertEquals("nothing is sent", before, page.loadedUrls)
+    }
+
+    @Test
+    fun googlesCopyIsNotOfferedNorThePageAfterIt() {
+        show(settings = google)
+        val page = open("uno")
+        page.goOn("https://uno-example.translate.goog/?_x_tr_sl=auto&_x_tr_tl=en")
+        assertFalse("the copy", isOffered())
+        tap(MENU_BUTTON_TAG)
+        tap(MENU_TRANSLATE_TAG)
+        tap(TRANSLATE_ORIGINAL_TAG)
+        page.goOn("https://uno.example/")
+        assertFalse("the page the user asked for", isOffered())
+        page.goOn("https://dos.example/")
+        assertTrue("another site", isOffered())
     }
 
     // Where

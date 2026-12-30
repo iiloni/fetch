@@ -94,6 +94,7 @@ import org.iloni.fetch.appContainer
 import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.browser.AppLinkRequest
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.GoogleTranslate
 import org.iloni.fetch.browser.LinkPeek
 import org.iloni.fetch.browser.PeekPlace
 import org.iloni.fetch.browser.ReopenPlace
@@ -252,6 +253,7 @@ import org.iloni.fetch.ui.tabs.rememberNewTabEntrance
 import org.iloni.fetch.ui.tabs.rememberSwitcherPull
 import org.iloni.fetch.ui.tabs.rememberTabPicker
 import org.iloni.fetch.ui.tabs.rememberTabSelection
+import org.iloni.fetch.ui.translate.GoogleFailureNotice
 import org.iloni.fetch.ui.translate.TranslatablePage
 import org.iloni.fetch.ui.translate.TranslationFailureNotice
 import org.iloni.fetch.ui.translate.TranslationOfferMenu
@@ -590,6 +592,10 @@ fun BrowserScreen(
     if (offerTakenFor != null && (offerTakenFor != page.url || librarySheet != LibrarySheet.Translate)) {
         offerTakenFor = null
     }
+
+    // The user has met Google's copy of the page at this address, or is about to: the page itself needs no offer any more.
+    fun notOfferedAgain(url: String) =
+        controller.translationOffers.made(GoogleTranslate.originalOf(url) ?: url, tabs.isPrivate)
 
     fun openSheet(
         sheet: LibrarySheet,
@@ -1785,8 +1791,9 @@ fun BrowserScreen(
                     watched = !page.isBlank && (menu.isPresent || BarAction.PinPage in pinned),
                 )
             val lastClosed by controller.reopenable.collectAsStateWithLifecycle()
-            val isTranslated = rememberIsTranslated(session)
+            val isTranslated = rememberIsTranslated(session) || GoogleTranslate.originalOf(page.url) != null
             TranslationFailureNotice(session, sheetOpen = sheetOpen && librarySheet == LibrarySheet.Translate)
+            GoogleFailureNotice(controller.googleFailures)
             val pageActions =
                 pageActions(
                     page = page,
@@ -2004,7 +2011,11 @@ fun BrowserScreen(
                 rememberTranslationOffer(
                     offers = controller.translationOffers,
                     session = session,
-                    url = page.url.takeIf { page.isOnWeb && page.hasPage },
+                    // A copy of Google's says it is in the original's language.
+                    url =
+                        page.url.takeIf {
+                            page.isOnWeb && page.hasPage && GoogleTranslate.originalOf(it) == null
+                        },
                     isPrivate = tabs.isPrivate,
                     settings = storedSettings?.translationOffers,
                     isInSight = barAnchor.showsOffer,
@@ -2386,11 +2397,20 @@ fun BrowserScreen(
                 translatable =
                     session?.takeIf { page.isOnWeb }?.let {
                         TranslatablePage(
-                            it,
-                            controller.translator,
-                            page.url,
+                            session = it,
+                            translator = controller.translator,
+                            url = page.url,
                             isTakenUp = offerTakenFor == page.url,
                             onOriginal = { controller.translationOffers.made(page.url, tabs.isPrivate) },
+                            service = browserSettings.translationService,
+                            onGoogle = { language ->
+                                notOfferedAgain(page.url)
+                                controller.translateWithGoogle(it, language)
+                            },
+                            onGoogleOriginal = {
+                                notOfferedAgain(page.url)
+                                controller.showOriginalOfGoogle(it)
+                            },
                         )
                     },
                 isPrivate = tabs.isPrivate,

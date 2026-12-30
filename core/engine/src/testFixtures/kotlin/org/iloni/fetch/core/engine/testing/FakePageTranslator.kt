@@ -27,6 +27,18 @@ class FakePageTranslator : PageTranslator {
         return known
     }
 
+    /** The languages noted with [noteTarget], in order. */
+    val noted = mutableListOf<String>()
+
+    override suspend fun preferredTargets(): List<String> {
+        failIfAsked()
+        return known.preferred
+    }
+
+    override suspend fun noteTarget(language: String) {
+        noted += language
+    }
+
     override suspend fun downloadSize(pair: LanguagePair): Long {
         failIfAsked()
         return listOf(pair.from, pair.to).count { it != "en" && it !in files } * SIZE
