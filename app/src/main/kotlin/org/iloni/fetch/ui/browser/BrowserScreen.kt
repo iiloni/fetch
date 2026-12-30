@@ -2108,7 +2108,9 @@ fun BrowserScreen(
                     window = windowAtTop,
                     toTop =
                         ToTopChrome(
-                            shown = isFarDown && chromeAtRest && !stagePage.isBlank && !switcherPull.isHeld,
+                            shown =
+                                isFarDown && collapse.isScrolledBack && chromeAtRest && !stagePage.isBlank &&
+                                    !switcherPull.isHeld,
                             onClick = { stageSession?.scrollToTop(smooth = !reducedMotion) },
                             side =
                                 toTopPane?.takeIf { splitRoom.axis == SplitAxis.Across }?.let {

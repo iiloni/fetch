@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -180,14 +181,44 @@ class ToTopScreenTest {
     }
 
     @Test
-    fun withExpandOnlyOnTapItComesWithTheTap() {
+    fun itComesOverASmallBarThatOnlyATapExpands() {
         show(settings = BrowserSettings(expandOnlyOnTap = true))
         open("One")
-        page("One").scrollBackUp()
-        assertFalse(isOffered())
-        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).performClick()
+        val page = page("One")
+        page.scrollBackUp()
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).assertIsDisplayed()
+        val button = rect(TO_TOP_TAG)!!
+        page.goTo(3_900)
+        pass(LANDING_MS)
+        assertFalse("down again", isOffered())
+        page.goTo(3_850)
         pass(LANDING_MS)
         assertTrue(isOffered())
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).performClick()
+        pass(LANDING_MS)
+        assertEquals("it stays where it is as the bar expands", button, rect(TO_TOP_TAG))
+    }
+
+    @Test
+    fun aParkedPreviewStaysClearOfItAsTheSmallBarExpands() {
+        show(settings = BrowserSettings(expandOnlyOnTap = true))
+        open("One")
+        compose.runOnUiThread {
+            controller.peekAt("https://preview.example/")
+            engine.session.finishLoading(title = "Preview")
+            controller.parkPeek()
+        }
+        compose.waitForIdle()
+        page("One").scrollBackUp()
+        val button = rect(TO_TOP_TAG)!!
+        assertFalse("beside the small bar", rect(PARKED_PILL_TAG)!!.overlaps(button))
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).performClick()
+        repeat(60) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            val pill = rect(PARKED_PILL_TAG)!!
+            assertFalse("frame $it: $pill $button", pill.overlaps(button))
+        }
     }
 
     @Test

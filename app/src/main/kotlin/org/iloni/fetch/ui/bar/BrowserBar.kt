@@ -685,7 +685,7 @@ fun BrowserBar(
         val windowRoom = windowPillWidth(isMini = false, iconOnly = false) + spacing.sm
         val floatingBeside =
             listOf(BarAction.Back, BarAction.Forward).count { it !in shownButtons || it in room.yielding }
-        val isToTopShown = toTop.shown && mode == BarMode.Browsing && !hidden
+        val isToTopShown = toTop.shown && (mode == BarMode.Browsing || mode == BarMode.Collapsed) && !hidden
         // Beside a window at a side there is only the place that Back and Forward have.
         val isToTopRight =
             if (navigation.clearOf != null) !navOnLeft else toTop.side?.let { it == ScreenSide.Right } ?: isParkedRight

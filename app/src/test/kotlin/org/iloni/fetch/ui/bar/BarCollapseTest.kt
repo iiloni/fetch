@@ -42,6 +42,26 @@ class BarCollapseTest {
     }
 
     @Test
+    fun aBarThatOnlyATapExpandsStillTellsOfTheWayBackUp() {
+        val onTap = ScrollCollapsePolicy.of(CollapseStrategy.Center, expandOnlyOnTap = true)
+        val collapse = BarCollapse()
+        assertTrue(collapse.isScrolledBack)
+        val writes =
+            writesDuring {
+                for (y in 20..3_000 step 8) collapse.scrolledTo(y, onTap)
+                assertFalse(collapse.isScrolledBack)
+                for (y in 3_000 downTo 2_000 step 4) collapse.scrolledTo(y, onTap)
+                assertTrue(collapse.isScrolledBack)
+                assertTrue("and stays small", collapse.collapsed)
+            }
+        assertEquals("one each way", 2, writes)
+        for (y in 2_008..2_100 step 8) collapse.scrolledTo(y, onTap)
+        assertFalse(collapse.isScrolledBack)
+        collapse.expand()
+        assertTrue(collapse.isScrolledBack)
+    }
+
+    @Test
     fun expandAndResetShowTheBarAndKeepCounting() {
         val collapse = BarCollapse()
         collapse.scrolledTo(500, policy)
