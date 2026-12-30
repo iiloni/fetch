@@ -149,6 +149,7 @@ import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.HoldTooltip
 import org.iloni.fetch.ui.HoldTooltipState
 import org.iloni.fetch.ui.LocalFavicons
+import org.iloni.fetch.ui.RecentsCover
 import org.iloni.fetch.ui.bar.AddressLabel
 import org.iloni.fetch.ui.bar.AddressSlide
 import org.iloni.fetch.ui.bar.AddressStandIn
@@ -281,7 +282,7 @@ import kotlin.math.roundToInt
  * back its ad blocker banner. The bar has controls for the media [media] follows and shows
  * the [downloads]' progress, and [downloadNotices] as they start and end.
  * [images] saves, copies and shares images held in a page. A cold start's [splash] is told when the first screen is settled,
- * and hands its icon to the new tab page's wordmark.
+ * and hands its icon to the new tab page's wordmark. [recentsCover] is told when private browsing shows.
  */
 @Composable
 fun BrowserScreen(
@@ -303,6 +304,7 @@ fun BrowserScreen(
     onOpenSettings: ((SettingsPage) -> Unit)? = null,
     covered: Boolean = false,
     splash: SplashHandoff? = null,
+    recentsCover: RecentsCover? = null,
 ) {
     val tabs by controller.tabs.collectAsStateWithLifecycle()
     val session by controller.session.collectAsStateWithLifecycle()
@@ -1389,6 +1391,16 @@ fun BrowserScreen(
             right = neighborChrome(if (nextIsRight) 1 else -1),
             offset = addressOffset,
         )
+
+    recentsCover?.let {
+        RecentsPrivacy(
+            cover = it,
+            isPrivate = tabs.isPrivate,
+            listsPrivateTabs = switcherOpen && switcherShowsPrivate,
+            listsDownloads = sheetOpen && librarySheet == LibrarySheet.Downloads,
+            downloads = downloads,
+        )
+    }
 
     CompositionLocalProvider(
         LocalFavicons provides controller.favicons,

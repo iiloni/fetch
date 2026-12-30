@@ -1051,6 +1051,16 @@ One tab of a set can stand in a window over the page, live, and be put away at t
   the sheets, a private group's name and the dialogs of private pages, as the engine asks for the
   pages' own fields. It is only a request, which a keyboard app may ignore, so Fetch does not
   promise it **(default)**.
+- **Android's app switcher never keeps private browsing.** While it shows, Fetch's card there is a plain color in the theme's
+  private shade, and a regular tab keeps its picture. Private browsing shows in a private tab and all that goes with it (split view, a
+  floating window, a preview, a sheet or Settings over it), in the tab switcher while it lists the private tabs, and in the Downloads sheet or the
+  question before a download when they name a private tab's file, also over a regular tab **(default)**.
+  - Opened from Fetch, the app switcher has the live page in the card, which Android can't leave out. Fetch covers it
+    a moment after the gesture begins, so the page is seen as it starts to shrink. The cover says "Private tab". Android draws the
+    card itself once Fetch has left the screen, and takes only a color for it.
+  - Screenshots, recording and casting stay possible: only the app switcher is meant.
+  - In Android's split screen the live window is not covered, and on Android 12, which can't leave out the picture alone, one taken on the
+    way to the home screen still shows the page **(default)**.
 - **Background tabs** are suspended when Android asks for memory back or Fetch leaves the
   screen, and reopen where they were when next shown. The active tab and tabs with media never
   are **(default)**. A page that opened a window stays open as long as the window does, so that a sign-in finds it again
