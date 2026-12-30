@@ -436,6 +436,13 @@ class FakeEngineSession(
         visibleToolbarHeight = heightPx.coerceIn(0, dynamicToolbarMaxHeight)
     }
 
+    /** Whether each [scrollToTop] so far was to be smooth. The page itself goes nowhere until the test [scrollTo]s it. */
+    val scrollsToTop = mutableListOf<Boolean>()
+
+    override fun scrollToTop(smooth: Boolean) {
+        scrollsToTop += smooth
+    }
+
     override fun exitFullScreen() {
         mutableState.update { it.copy(isFullScreen = false) }
     }

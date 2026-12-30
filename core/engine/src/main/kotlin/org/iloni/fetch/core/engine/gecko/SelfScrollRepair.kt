@@ -29,6 +29,18 @@ internal class SelfScrollRepair(
     /** Whether the page has moved by itself and is still to be realigned. */
     private var isDue = false
 
+    /** The app has sent the page to its top, and it is still on its way. */
+    private var isGoingToTop = false
+
+    /**
+     * The app sends the page to its top, where there is nothing to put right. Realigned on its way, whose reports can be far apart
+     * on a slow device, it would stop there.
+     */
+    fun onSentToTop() {
+        stop()
+        isGoingToTop = lastY != 0
+    }
+
     /** A finger went [down] on the page, or left it. */
     fun onTouch(down: Boolean) {
         isTouched = down
@@ -53,6 +65,10 @@ internal class SelfScrollRepair(
         // Also said of a page that is there already, and that is all that comes of realigning it.
         if (scrollY == lastY) return
         lastY = scrollY
+        if (isGoingToTop) {
+            isGoingToTop = scrollY != 0
+            return
+        }
         val byUser = userMovedAt?.let { now() - it < USER_MS } == true
         if (isTouched || byUser) return
         isDue = true
@@ -83,6 +99,7 @@ internal class SelfScrollRepair(
 
     private fun stop() {
         repair?.cancel()
+        isGoingToTop = false
         isDue = false
     }
 

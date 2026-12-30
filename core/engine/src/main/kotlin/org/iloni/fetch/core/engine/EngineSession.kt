@@ -152,6 +152,11 @@ interface EngineSession : AutoCloseable {
      */
     fun setVisibleToolbarHeight(heightPx: Int)
 
+    /**
+     * Scrolls the page to its top, for the user: [scroll] follows as if they had done it. It gets there at once unless [smooth].
+     */
+    fun scrollToTop(smooth: Boolean = true)
+
     /** Leaves page-requested fullscreen (a video, a game). */
     fun exitFullScreen()
 

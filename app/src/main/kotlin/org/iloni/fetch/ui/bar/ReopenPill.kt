@@ -120,6 +120,9 @@ internal fun ReopenPill(
 
 /** With less room than this, its label would be cut to nothing. */
 internal val REOPEN_NAME_FROM = 120.dp
+
+/** What it takes as two icons, with room beside it. */
+internal val REOPEN_ICONS = 84.dp
 private val ARROW = 18.dp
 
 const val REOPEN_PILL_TAG = "bar_reopen"

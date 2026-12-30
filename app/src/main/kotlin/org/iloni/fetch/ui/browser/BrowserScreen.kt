@@ -173,6 +173,7 @@ import org.iloni.fetch.ui.bar.StripTabMenu
 import org.iloni.fetch.ui.bar.StripTabMenuState
 import org.iloni.fetch.ui.bar.TabStripGroup
 import org.iloni.fetch.ui.bar.TabStripItem
+import org.iloni.fetch.ui.bar.ToTopChrome
 import org.iloni.fetch.ui.bar.WindowChrome
 import org.iloni.fetch.ui.bar.addressLabel
 import org.iloni.fetch.ui.bar.addressStandIn
@@ -486,6 +487,7 @@ fun BrowserScreen(
             }
         }
     }
+    val isFarDown = rememberIsFarDown(stageSession, screen = window.heightDp.roundToInt())
     // The window leaves it to the bar to say whose page it has.
     LaunchedEffect(windowHasFocus) {
         if (windowHasFocus && browserSettings.collapseStrategy == CollapseStrategy.Hide) collapse.expand()
@@ -1970,6 +1972,9 @@ fun BrowserScreen(
                         null
                     }
                 }
+            val reducedMotion = FetchTheme.motion.reducedMotion
+            // Of two pages it is over the one it scrolls.
+            val toTopPane = focusedPane?.takeIf { split != null && !splitView.isMaximized }
             // Drawn afresh once the saved tabs are back, so the bar opens on them rather than
             // sliding over from the empty strip before them. Not under the user's typing, though.
             val barInUse = remember(tabs.isRestored) { editing || finding }
@@ -2107,14 +2112,33 @@ fun BrowserScreen(
                             moreActions = parkedItems.dropLast(1).map { GestureAction(it.label, it.onClick) },
                         ),
                     window = windowAtTop,
+                    toTop =
+                        ToTopChrome(
+                            shown =
+                                isFarDown && collapse.isScrolledBack && chromeAtRest && !stagePage.isBlank &&
+                                    !switcherPull.isHeld,
+                            onClick = { stageSession?.scrollToTop(smooth = !reducedMotion) },
+                            side =
+                                toTopPane?.takeIf { splitRoom.axis == SplitAxis.Across }?.let {
+                                    if (it == SplitSlot.First) ScreenSide.Left else ScreenSide.Right
+                                },
+                            paneFoot =
+                                {
+                                    val area = splitView.area
+                                    area.height -
+                                        area.bounds(PanePose.pane(SplitSlot.First, splitView.liveRatio)).bottom
+                                }.takeIf { toTopPane == SplitSlot.First && splitRoom.axis == SplitAxis.Down },
+                        ),
                 )
             }
-            // Above Back / Forward, a closed tab's pill, a parked preview and a window's pill while they show, so they never overlap.
+            // Above Back / Forward, a closed tab's pill, a parked preview, a window's pill and the button to the page's top while
+            // they show, so they never overlap.
             val pillShown =
                 navigationShown || reopenable != null ||
                     ((parkedShown || windowAtTop?.shown == true) && mode == BarMode.Browsing)
             val bannerLift by animateDpAsState(
-                if (pillShown) FetchTheme.spacing.touchTarget + FetchTheme.spacing.pillMargin else 0.dp,
+                (FetchTheme.spacing.touchTarget + FetchTheme.spacing.pillMargin) *
+                    maxOf(if (pillShown) 1 else 0, barAnchor.toTopRow),
                 FetchTheme.motion.bar(),
                 label = "bannerLift",
             )

@@ -593,6 +593,24 @@ it in any other way.
 its top, until the page is scrolled down and up again. A page at its top may have nowhere to scroll, so there a drag down on the
 page (24 dp), or a turn of the wheel, brings a hidden bar back, even if the page takes the touch for itself **(default)**.
 
+### Scroll to top
+
+On a long page, a small round glass button takes it back to its top.
+
+- **It comes and goes with the bar** while the page is a screen or more down **(default)**: scrolling back up brings both, and scrolling down
+  takes both away. With *Expand only on tap*, scrolling back up brings it
+  beside the small bar, outside a parked preview and a window's pill, and it rises with the bar as a tap expands that. Without room there it stays
+  as high as over the full bar **(default)**.
+- **It stands across from Back and Forward**, over the bar's other end. A parked preview and a window's pill there move
+  inwards for it and back. Where they don't all fit, or it is on the side of Back and Forward, it has a row of its own above them.
+- **In split view** it acts on the page with the focus and stands over that pane, at the foot of the upper one of two. A floating window's own page
+  has none; with a window at a side, the button is at the other.
+- **A tap scrolls smoothly**, however long the page is, and at once with reduced motion. The bar is back at the top, and pulling down refreshes as ever.
+- **It is out of the way** on typing, in Find in page, with the page's keyboard, in the menu, sheets, tab switcher and Settings, and in fullscreen.
+- **The page is not laid out anew** for it: what is fixed to the page's foot may be under it.
+- Pages that scroll only a part of themselves have none, as the engine does not say where they are.
+- There is no setting for it **(default)**.
+
 ### Tab switcher
 
 A **grid** of tab cards, anchored to the bottom so the newest tabs and the New tab control
