@@ -51,6 +51,15 @@ enum class PreviewExpansion {
     val other: PreviewExpansion get() = if (this == NewTab) CurrentTab else NewTab
 }
 
+/** What translates a page (spec: Page translation). */
+enum class TranslationService {
+    /** The engine's own translator, which sends the page nowhere. */
+    Device,
+
+    /** Google's site, which is sent the page's address and shows a translated copy of it. */
+    Google,
+}
+
 /** What a page that was alone on a phone's screen floats over (spec: Floating tabs). */
 enum class FloatedPageChoice {
     /** The tab the user picks among the others. */
@@ -91,6 +100,7 @@ data class BrowserSettings(
     val siteTint: Boolean = false,
     val linkPreviews: LinkPreviewMode = LinkPreviewMode.Off,
     val previewExpansion: PreviewExpansion = PreviewExpansion.NewTab,
+    val translationService: TranslationService = TranslationService.Device,
     /** Counts only on a phone's screen: a large one always shows the tab before. */
     val floatedPage: FloatedPageChoice = FloatedPageChoice.ChooseTab,
     /** Where a floating tab's window last stood at a side, null until one has. Remembered, not a choice in Settings. */
@@ -144,6 +154,8 @@ interface SettingsRepository {
 
     suspend fun setPreviewExpansion(expansion: PreviewExpansion)
 
+    suspend fun setTranslationService(service: TranslationService)
+
     suspend fun setFloatedPage(choice: FloatedPageChoice)
 
     suspend fun setFloatingSide(side: FloatingSide)
@@ -192,6 +204,7 @@ internal class DataStoreSettingsRepository(
                     siteTint = prefs[SITE_TINT] ?: defaults.siteTint,
                     linkPreviews = prefs[LINK_PREVIEWS].toEnum(defaults.linkPreviews),
                     previewExpansion = prefs[PREVIEW_EXPANSION].toEnum(defaults.previewExpansion),
+                    translationService = prefs[TRANSLATION_SERVICE].toEnum(defaults.translationService),
                     floatedPage = prefs[FLOATED_PAGE].toEnum(defaults.floatedPage),
                     floatingSide = FloatingSide.entries.firstOrNull { it.name == prefs[FLOATING_SIDE] },
                     developerMode = prefs[DEVELOPER_MODE] ?: defaults.developerMode,
@@ -257,6 +270,10 @@ internal class DataStoreSettingsRepository(
 
     override suspend fun setPreviewExpansion(expansion: PreviewExpansion) {
         store.edit { it[PREVIEW_EXPANSION] = expansion.name }
+    }
+
+    override suspend fun setTranslationService(service: TranslationService) {
+        store.edit { it[TRANSLATION_SERVICE] = service.name }
     }
 
     override suspend fun setFloatedPage(choice: FloatedPageChoice) {
@@ -341,6 +358,7 @@ internal class DataStoreSettingsRepository(
         val SITE_TINT = booleanPreferencesKey("site_tint")
         val LINK_PREVIEWS = stringPreferencesKey("link_previews")
         val PREVIEW_EXPANSION = stringPreferencesKey("preview_expansion")
+        val TRANSLATION_SERVICE = stringPreferencesKey("translation_service")
         val FLOATED_PAGE = stringPreferencesKey("floated_page")
         val FLOATING_SIDE = stringPreferencesKey("floating_side")
         val DEVELOPER_MODE = booleanPreferencesKey("developer_mode")
