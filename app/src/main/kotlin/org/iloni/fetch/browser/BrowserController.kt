@@ -206,6 +206,9 @@ class BrowserController(
     /** What translates pages, for the sheet that asks for it. */
     val translator: PageTranslator get() = engine.translator
 
+    /** Which sites' pages a translation was offered for already. */
+    internal val translationOffers = TranslationOffers()
+
     /** What pages log, for the dev console. */
     val devConsole: DevConsoleBridge get() = engine.devConsole
 
@@ -2053,6 +2056,7 @@ class BrowserController(
         listOf(desktopChoices, darkChoices, cameraChoices, microphoneChoices).forEach { it.endPrivateBrowsing() }
         favicons.clearPrivate()
         links.endPrivateBrowsing()
+        translationOffers.endPrivateBrowsing()
     }
 
     // Suspending background tabs

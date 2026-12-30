@@ -60,6 +60,9 @@ internal class TranslationTracker(
 
     private var engine = EngineTranslation()
 
+    /** The first the engine says of a page's language is what the page or enough of its text does. A guess comes after. */
+    private var firstTold: EngineTranslation? = null
+
     /** [engine] is about the page on its way, or the one here if none is. */
     private var isEngineCurrent = true
 
@@ -101,8 +104,18 @@ internal class TranslationTracker(
     fun onEngine(told: EngineTranslation) {
         engine = told
         isEngineCurrent = true
+        // A page begins without one.
+        if (told.pageLanguage == null) {
+            firstTold = null
+        } else if (firstTold == null) {
+            firstTold = told
+        }
         mutableState.update {
-            it.copy(pageLanguage = told.pageLanguage, isPageLanguageKnown = told.isPageLanguageKnown)
+            it.copy(
+                pageLanguage = told.pageLanguage,
+                isPageLanguageKnown = told.isPageLanguageKnown,
+                certainLanguage = certainLanguage(),
+            )
         }
         if (told.pair != null) {
             if (told.pair == calledOff) return undo()
@@ -139,12 +152,24 @@ internal class TranslationTracker(
         }
         turn++
         asked = null
-        if (!isEngineCurrent) engine = EngineTranslation()
+        if (!isEngineCurrent) {
+            engine = EngineTranslation()
+            firstTold = null
+        }
         isEngineCurrent = true
         mutableState.value =
-            PageTranslation(pageLanguage = engine.pageLanguage, isPageLanguageKnown = engine.isPageLanguageKnown)
+            PageTranslation(
+                pageLanguage = engine.pageLanguage,
+                isPageLanguageKnown = engine.isPageLanguageKnown,
+                certainLanguage = certainLanguage(),
+            )
         if (engine.pair != null && !isLettingGo) show(engine)
     }
+
+    private fun certainLanguage(): String? =
+        engine.pageLanguage?.takeIf {
+            engine.isPageLanguageKnown && firstTold?.isPageLanguageKnown == true && firstTold?.pageLanguage == it
+        }
 
     /** There is no page any more. */
     fun onPageLost() {

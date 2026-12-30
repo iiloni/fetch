@@ -78,6 +78,10 @@ class TranslatablePage(
     val translator: PageTranslator,
     /** A choice of languages is for the page at this address. */
     val url: String,
+    /** The user took an offer of it: it starts by itself, unless there is something to download, which has to be said first. */
+    val isTakenUp: Boolean = false,
+    /** The user would rather have the page as it was. */
+    val onOriginal: () -> Unit = {},
 )
 
 /** What there is to choose from: null of both while it is being asked for. */
@@ -122,6 +126,13 @@ internal fun TranslateSheet(
     val to = pickedTo ?: translation.pair?.to ?: known?.targetFor(from ?: translation.pageLanguage)
     val pair = if (from != null && to != null && from != to) LanguagePair(from, to) else null
     val size = rememberDownloadSize(page.translator, pair.takeIf { known != null }, translation)
+
+    var startsItself by rememberSaveable(page.url, page.isTakenUp) { mutableStateOf(page.isTakenUp) }
+    LaunchedEffect(startsItself, pair, size, translation.isOn) {
+        if (!startsItself || pair == null || size.isAsking) return@LaunchedEffect
+        startsItself = false
+        if (size.bytes == 0L && !translation.isOn) session.translate(pair)
+    }
 
     val haptics = FetchTheme.haptics
     val done by rememberUpdatedState(onDone)
@@ -170,10 +181,14 @@ internal fun TranslateSheet(
                 to = to,
                 pair = pair,
                 size = size,
-                onPick = { picking = it },
+                onPick = {
+                    startsItself = false
+                    picking = it
+                },
                 onRetry = { tries++ },
                 onTranslate = session::translate,
                 onOriginal = {
+                    page.onOriginal()
                     session.showOriginal()
                     if (translation.stage == Stage.Translated) onDone()
                 },

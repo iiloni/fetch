@@ -167,6 +167,12 @@ the highlights. The engine's side is `PageFinder`.
 - The ad blocker banner goes above it (`BarAnchor.toTopRow`). The toolbar height the engine is told leaves it out.
 - `EngineSession.scrollToTop` does the scrolling. `SelfScrollRepair` leaves the page alone until it is there.
 
+## The offer of a translation
+
+- `TranslationOfferPill`, from `TranslationOfferChrome`, is in a row above all the pills over the bar (`isRowTaken` in `BrowserBar`), so none makes room for it. Another pill on this strip has to count there.
+- It is the one to give way: `BarAnchor.offerRow` is 0 while it has no room, which also stops its time. The ad blocker banner goes above it. The toolbar height the engine is told leaves it out.
+- Its menu is a `PeekMenu` over `BarAnchor.offerBounds`. The rest is in [translate.md](translate.md).
+
 ## The menu
 
 - `OverflowMenu` opens just above the bar's pill with its end over the menu button, which `BarAnchor` follows in either tier and on

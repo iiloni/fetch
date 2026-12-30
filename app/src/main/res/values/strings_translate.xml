@@ -47,4 +47,22 @@
     <!-- A size, such as 31 MB -->
     <string name="translation_delete_body">This frees %1$s. Fetch downloads it again when you next need it.</string>
     <string name="translation_delete_failed">Couldn’t delete %1$s</string>
+
+    <!-- Offering to translate a page: a pill over the bar, its menu and its part of the page in Settings -->
+    <!-- A language's name -->
+    <string name="translate_offer">Translate from %1$s</string>
+    <string name="translate_offer_dismiss">Don’t translate</string>
+    <string name="translate_offer_more">When to offer translations</string>
+    <!-- A language's name -->
+    <string name="translate_offer_never_language">Never for %1$s</string>
+    <!-- A site, such as example.com -->
+    <string name="translate_offer_never_site">Never for %1$s</string>
+    <string name="translate_offers">Offers</string>
+    <string name="translate_offers_switch">Offer to translate pages</string>
+    <string name="translate_offers_detail">When a page is in a language that isn’t one of your device’s</string>
+    <string name="translate_offers_never">Never offer for</string>
+    <string name="translate_offers_never_footer">Tap one to have translations offered for it again.</string>
+    <string name="translate_offers_language">Language</string>
+    <string name="translate_offers_site">Site</string>
+    <string name="translate_offers_again">Offer again</string>
 </resources>

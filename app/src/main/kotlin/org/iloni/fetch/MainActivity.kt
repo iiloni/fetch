@@ -56,6 +56,7 @@ import org.iloni.fetch.ui.sites.SitesPageHost
 import org.iloni.fetch.ui.splash.AndroidSplashLayer
 import org.iloni.fetch.ui.splash.SplashExit
 import org.iloni.fetch.ui.splash.SplashHandoff
+import org.iloni.fetch.ui.translate.TranslationOfferPage
 import org.iloni.fetch.ui.translate.TranslationPageHost
 import org.iloni.fetch.ui.updates.UpdatePromptHost
 import org.iloni.fetch.ui.updates.UpdatesHost
@@ -174,7 +175,10 @@ class MainActivity : ComponentActivity() {
                         updatesContent = {
                             UpdatesHost(container.updater, installed = container.about, onOpenLink = ::openFromSettings)
                         },
-                        translationContent = { TranslationPageHost(container.browser.translator) },
+                        translationContent = {
+                            TranslationPageHost(container.browser.translator)
+                            TranslationOfferPage(container.settings)
+                        },
                         sitesContent = { SitesPageHost(container.browser.siteSettings) },
                         siteDataContent = { state -> SiteDataListHost(container.browser.siteData, state) },
                         openPage = settingsOpenPage,

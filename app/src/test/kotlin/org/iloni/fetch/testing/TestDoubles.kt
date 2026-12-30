@@ -38,6 +38,7 @@ import org.iloni.fetch.core.data.settings.SearchEngine
 import org.iloni.fetch.core.data.settings.SettingsRepository
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
+import org.iloni.fetch.core.data.settings.TranslationOfferSettings
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.data.sites.SiteOverride
 import org.iloni.fetch.core.data.sites.SiteOverrideRepository
@@ -159,6 +160,10 @@ class FakeSettingsRepository(
 
     override suspend fun changeGestures(change: (BarGestures) -> BarGestures) {
         current.update { it.copy(gestures = change(it.gestures)) }
+    }
+
+    override suspend fun changeTranslationOffers(change: (TranslationOfferSettings) -> TranslationOfferSettings) {
+        current.update { it.copy(translationOffers = change(it.translationOffers)) }
     }
 }
 

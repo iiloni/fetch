@@ -287,6 +287,12 @@ class BarAnchor {
     /** In which row over the bar the button to the page's top is, from 1; 0 without one there. */
     internal var toTopRow: Int by mutableIntStateOf(0)
 
+    /** In which row over the bar the offer of a translation is, from 1; 0 without one, or while there is no room for it. */
+    internal var offerRow: Int by mutableIntStateOf(0)
+
+    /** Where it is, in the root's pixels. */
+    internal var offerBounds: Rect by mutableStateOf(Rect.Zero)
+
     /** Where the tab strip rests, in the root's pixels, or [Rect.Zero] while there is none. */
     var stripBounds: Rect by mutableStateOf(Rect.Zero)
         internal set
@@ -412,7 +418,8 @@ internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
  * [reopen] offers a closed tab beside the Back / Forward pill, or in its place where there is none, and [parked] is
  * a preview put aside, across from both. That one stays as the bar collapses, and so does the pill of a [window] at the
  * top of the screen, at the end of the row, which leaves the preview's only its icon. [toTop] stands across from Back and
- * Forward too, at the very end, and these move inwards for it, or in a row of its own above where that has no room.
+ * Forward too, at the very end, and these move inwards for it, or in a row of its own above where that has no room. The
+ * [offer] of a translation stands over all of them, and only while that leaves it room.
  */
 @Composable
 fun BrowserBar(
@@ -444,6 +451,7 @@ fun BrowserBar(
     parked: ParkedChrome = ParkedChrome(),
     window: WindowChrome? = null,
     toTop: ToTopChrome = ToTopChrome(),
+    offer: TranslationOfferChrome = TranslationOfferChrome(),
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
@@ -954,6 +962,46 @@ fun BrowserBar(
             } else {
                 Modifier.align(Alignment.BottomCenter).width(navSpan)
             },
+        )
+        // Over whatever stands above the bar just now, never beside it. The button to the page's top has that row where it is short of room.
+        val isRowTaken =
+            if (mode == BarMode.Browsing) {
+                (floatingBeside > 0 && navigation.shown) || reopen.tab != null ||
+                    (parked.peek != null && parked.shown) || window?.shown == true ||
+                    (isToTopShown && toTop.paneFoot == null)
+            } else {
+                isToTopShown && toTop.paneFoot == null && !goesBesideMini
+            }
+        val offerSide =
+            when (navigation.clearOf) {
+                ScreenSide.Left -> ScreenSide.Right
+                ScreenSide.Right -> ScreenSide.Left
+                null -> offer.side
+            }
+        val offerRoom = if (offerSide == null) navSpan else navSpan / 2
+        val offerRow =
+            when {
+                offer.language == null || !isBrowsing || offScreen || offerRoom < OFFER_LEAST -> 0
+                isToTopShown && toTop.paneFoot == null && toTopHasOwnRow -> 0
+                !isRowTaken -> 1
+                maxHeight < OFFER_ABOVE_FROM -> 0
+                else -> 2
+            }
+        if (anchor != null) SideEffect { anchor.offerRow = offerRow }
+        TranslationOfferPill(
+            if (offerRow > 0) offer else offer.copy(language = null),
+            lift = barHeight + spacing.pillMargin + (spacing.touchTarget + spacing.pillMargin) * (offerRow - 1),
+            pulled = { if (expanded) 0f else minOf(swipes.offsetY, 0f) },
+            onPlace = { anchor?.offerBounds = it },
+            modifier =
+                Modifier
+                    .align(
+                        when (offerSide) {
+                            ScreenSide.Left -> AbsoluteAlignment.BottomLeft
+                            ScreenSide.Right -> AbsoluteAlignment.BottomRight
+                            null -> Alignment.BottomCenter
+                        },
+                    ).width(offerRoom),
         )
         Box(
             modifier =

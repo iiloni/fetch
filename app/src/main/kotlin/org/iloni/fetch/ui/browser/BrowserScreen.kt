@@ -174,6 +174,7 @@ import org.iloni.fetch.ui.bar.StripTabMenuState
 import org.iloni.fetch.ui.bar.TabStripGroup
 import org.iloni.fetch.ui.bar.TabStripItem
 import org.iloni.fetch.ui.bar.ToTopChrome
+import org.iloni.fetch.ui.bar.TranslationOfferChrome
 import org.iloni.fetch.ui.bar.WindowChrome
 import org.iloni.fetch.ui.bar.addressLabel
 import org.iloni.fetch.ui.bar.addressStandIn
@@ -252,7 +253,10 @@ import org.iloni.fetch.ui.tabs.rememberTabPicker
 import org.iloni.fetch.ui.tabs.rememberTabSelection
 import org.iloni.fetch.ui.translate.TranslatablePage
 import org.iloni.fetch.ui.translate.TranslationFailureNotice
+import org.iloni.fetch.ui.translate.TranslationOfferMenu
 import org.iloni.fetch.ui.translate.rememberIsTranslated
+import org.iloni.fetch.ui.translate.rememberTranslationOffer
+import org.iloni.fetch.ui.translate.translationOfferItems
 import org.iloni.fetch.ui.window.EdgePark
 import org.iloni.fetch.ui.window.PARK_HANDLE_DEPTH
 import org.iloni.fetch.ui.window.edge
@@ -332,6 +336,8 @@ fun BrowserScreen(
     var parkedMenu by remember { mutableStateOf<LinkPeek?>(null) }
     // The closed tab whose pill was held, for the choice of where it comes back.
     var reopenMenu by remember { mutableStateOf<String?>(null) }
+    // The menu of the offer to translate the page.
+    var offerMenuOpen by remember { mutableStateOf(false) }
     // The tab in the floating window that was a preview just now, for as long as that has yet to turn into the window.
     var floatedPeek by remember { mutableStateOf<String?>(null) }
     val appIcon by appIcons.current.collectAsStateWithLifecycle()
@@ -577,6 +583,9 @@ fun BrowserScreen(
         }
     }
 
+    // The user took the offer of a translation, which the sheet opens for.
+    var takesOffer by remember { mutableStateOf(false) }
+
     fun openSheet(
         sheet: LibrarySheet,
         search: Boolean = false,
@@ -584,6 +593,7 @@ fun BrowserScreen(
     ) {
         sheetSearches = search
         sheetHeld = byHold
+        takesOffer = false
         librarySheet = sheet
         sheetParked = false
     }
@@ -1250,6 +1260,7 @@ fun BrowserScreen(
             tabPicker.drop()
             parkedMenu = null
             reopenMenu = null
+            offerMenuOpen = false
             switcherVisit++
         }
     }
@@ -1263,6 +1274,7 @@ fun BrowserScreen(
                     !isCovered &&
                     (librarySheet == null || sheetParked) &&
                     editedGroup == null && !selectionMenuOpen && parkedMenu == null && reopenMenu == null &&
+                    !offerMenuOpen &&
                     controller.linkMenu.value == null && controller.peek.value == null &&
                     controller.pendingAppLink.value == null &&
                     controller.session.value.let {
@@ -1972,6 +1984,30 @@ fun BrowserScreen(
                         null
                     }
                 }
+            val offerSettings = rememberLibraryWriter()
+            val offer =
+                rememberTranslationOffer(
+                    offers = controller.translationOffers,
+                    session = session,
+                    url = page.url.takeIf { page.isOnWeb && page.hasPage },
+                    isPrivate = tabs.isPrivate,
+                    settings = storedSettings?.translationOffers,
+                    isInSight = barAnchor.offerRow > 0,
+                    isHeld = offerMenuOpen,
+                )
+            val offerShown = offer != null && chromeAtRest && !switcherPull.isHeld
+            if (offerMenuOpen && !offerShown) offerMenuOpen = false
+            val offerItems =
+                offer?.let {
+                    translationOfferItems(it) { change ->
+                        haptics.confirm()
+                        if (tabs.isPrivate) {
+                            controller.translationOffers.changePrivate(change)
+                        } else {
+                            offerSettings { settings.changeTranslationOffers(change) }
+                        }
+                    }
+                }
             val reducedMotion = FetchTheme.motion.reducedMotion
             // Of two pages it is over the one it scrolls.
             val toTopPane = focusedPane?.takeIf { split != null && !splitView.isMaximized }
@@ -2129,6 +2165,23 @@ fun BrowserScreen(
                                         area.bounds(PanePose.pane(SplitSlot.First, splitView.liveRatio)).bottom
                                 }.takeIf { toTopPane == SplitSlot.First && splitRoom.axis == SplitAxis.Down },
                         ),
+                    offer =
+                        TranslationOfferChrome(
+                            language = offer?.takeIf { offerShown }?.language,
+                            onTranslate = {
+                                offer?.onEnd?.invoke()
+                                pageActions[BarAction.Translate]?.onClick?.invoke()
+                                takesOffer = true
+                            },
+                            onMore = { offerMenuOpen = true },
+                            onDismiss = {
+                                offer?.onEnd?.invoke()
+                            },
+                            side =
+                                toTopPane?.takeIf { splitRoom.axis == SplitAxis.Across }?.let {
+                                    if (it == SplitSlot.First) ScreenSide.Left else ScreenSide.Right
+                                },
+                        ),
                 )
             }
             // Above Back / Forward, a closed tab's pill, a parked preview, a window's pill and the button to the page's top while
@@ -2138,7 +2191,7 @@ fun BrowserScreen(
                     ((parkedShown || windowAtTop?.shown == true) && mode == BarMode.Browsing)
             val bannerLift by animateDpAsState(
                 (FetchTheme.spacing.touchTarget + FetchTheme.spacing.pillMargin) *
-                    maxOf(if (pillShown) 1 else 0, barAnchor.toTopRow),
+                    maxOf(if (pillShown) 1 else 0, barAnchor.toTopRow, barAnchor.offerRow),
                 FetchTheme.motion.bar(),
                 label = "bannerLift",
             )
@@ -2169,6 +2222,13 @@ fun BrowserScreen(
                 items = reopenItems,
                 anchor = { barAnchor.reopenBounds.translate(-tabDrag.origin) },
                 onDismiss = { reopenMenu = null },
+            )
+            TranslationOfferMenu(
+                open = offerMenuOpen,
+                url = page.url,
+                items = offerItems.orEmpty(),
+                anchor = { barAnchor.offerBounds.translate(-tabDrag.origin) },
+                onDismiss = { offerMenuOpen = false },
             )
             val write = rememberLibraryWriter()
             val resources = LocalResources.current
@@ -2313,7 +2373,15 @@ fun BrowserScreen(
                         )
                     },
                 translatable =
-                    session?.takeIf { page.isOnWeb }?.let { TranslatablePage(it, controller.translator, page.url) },
+                    session?.takeIf { page.isOnWeb }?.let {
+                        TranslatablePage(
+                            it,
+                            controller.translator,
+                            page.url,
+                            isTakenUp = takesOffer,
+                            onOriginal = { controller.translationOffers.made(page.url, tabs.isPrivate) },
+                        )
+                    },
                 isPrivate = tabs.isPrivate,
                 back = sheetBack,
                 takesBack = !covered,
