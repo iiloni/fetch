@@ -183,7 +183,10 @@ class TranslationTrackerTest {
     fun anotherLanguageLoadsThePageAgainAndGoesOn() {
         translated()
         tracker.translate(TO_GERMAN)
-        // The engine lets go of the first, answers, and loads the page.
+        // The engine tells of the first once more, lets go of it, answers, and loads the page.
+        tell(TO_ENGLISH, isReady = true)
+        assertEquals(TO_GERMAN, state.pair)
+        assertEquals(Stage.Preparing, state.stage)
         tell()
         assertEquals(Stage.Preparing, state.stage)
         load(meanwhile = {})
@@ -197,6 +200,70 @@ class TranslationTrackerTest {
     }
 
     @Test
+    fun anotherLanguageCalledOffIsUndoneWhenItComes() {
+        translated()
+        tracker.translate(TO_GERMAN)
+        tell(TO_ENGLISH, isReady = true)
+        tell()
+        tracker.showOriginal()
+        assertEquals(1, restores)
+        // The engine goes on with it all the same, and is told again.
+        load(meanwhile = { tell(TO_GERMAN) })
+        assertEquals(Stage.Original, state.stage)
+        assertEquals(2, restores)
+        tell(TO_GERMAN, isReady = true)
+        assertEquals("nothing late brings it back", Stage.Original, state.stage)
+        tell()
+        load()
+        assertEquals(PageTranslation("es", isPageLanguageKnown = true), state)
+
+        answer = CompletableDeferred()
+        translated(TO_GERMAN)
+        assertEquals("asked for again, it is wanted", Stage.Translated, state.stage)
+        assertEquals(2, restores)
+    }
+
+    @Test
+    fun aLanguageChosenAfterOneCalledOffTakesItsPlace() {
+        translated()
+        tracker.translate(TO_GERMAN)
+        tell()
+        tracker.showOriginal()
+        load(meanwhile = {})
+        answer = CompletableDeferred()
+        tracker.translate(TO_FRENCH)
+        tell(TO_GERMAN)
+        assertEquals(listOf(TO_ENGLISH, TO_GERMAN, TO_FRENCH, TO_FRENCH), asked)
+        assertEquals(TO_FRENCH, state.pair)
+        tell()
+        load(meanwhile = { tell(TO_FRENCH, isReady = true, isVisible = true) })
+        assertEquals(Stage.Translated, state.stage)
+        assertEquals(TO_FRENCH, state.pair)
+    }
+
+    @Test
+    fun theOriginalStaysWhileTheEngineLetsGo() {
+        translated()
+        tracker.showOriginal()
+        tell(TO_ENGLISH, isReady = true)
+        assertEquals(Stage.Original, state.stage)
+        tell()
+        load()
+        assertEquals(Stage.Original, state.stage)
+    }
+
+    @Test
+    fun aReasonFoundLateIsNotTheNextPages() {
+        val size = CompletableDeferred<Boolean>()
+        missing = { size.await() }
+        tracker.translate(TO_ENGLISH)
+        answer.completeExceptionally(TranslationsException(TranslationsException.ERROR_COULD_NOT_TRANSLATE))
+        load()
+        size.complete(true)
+        assertEquals(PageTranslation("es", isPageLanguageKnown = true), state)
+    }
+
+    @Test
     fun aPageThatIsLostTakesItsTranslationAlong() {
         translated()
         tracker.translate(TO_GERMAN)
@@ -207,5 +274,6 @@ class TranslationTrackerTest {
     private companion object {
         val TO_ENGLISH = LanguagePair("es", "en")
         val TO_GERMAN = LanguagePair("es", "de")
+        val TO_FRENCH = LanguagePair("es", "fr")
     }
 }

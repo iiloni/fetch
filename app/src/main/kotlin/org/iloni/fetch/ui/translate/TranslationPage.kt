@@ -28,7 +28,6 @@ import org.iloni.fetch.core.engine.DownloadedLanguage
 import org.iloni.fetch.core.engine.PageTranslator
 import org.iloni.fetch.core.engine.TranslationException
 import org.iloni.fetch.core.engine.TranslationProblem
-import org.iloni.fetch.core.engine.languageName
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.LibraryIconRow
 import org.iloni.fetch.ui.library.rememberLibraryWriter
@@ -38,6 +37,7 @@ import org.iloni.fetch.ui.prompts.PromptDialog
 import org.iloni.fetch.ui.settings.SettingsActionRow
 import org.iloni.fetch.ui.settings.SettingsDivider
 import org.iloni.fetch.ui.settings.SettingsGroup
+import java.util.Locale
 
 /** Settings' Translation page: the languages [translator] has downloaded with the room they take, each to be deleted. */
 @Composable
@@ -55,7 +55,7 @@ fun TranslationPageHost(
     var asking by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(translator, reads) {
         try {
-            languages = translator.downloaded().sortedBy { languageName(it.language, locale) }
+            languages = translator.downloaded().inOrder(locale)
             problem = null
         } catch (error: TranslationException) {
             languages = null
@@ -125,6 +125,12 @@ fun TranslationPageHost(
             },
         )
     }
+}
+
+/** By name, as the sheet has them. */
+private fun List<DownloadedLanguage>.inOrder(locale: Locale): List<DownloadedLanguage> {
+    val order = map { it.language }.byName(locale).map { it.first }
+    return sortedBy { order.indexOf(it.language) }
 }
 
 @Composable

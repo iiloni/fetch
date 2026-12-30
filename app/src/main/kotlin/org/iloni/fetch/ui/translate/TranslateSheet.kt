@@ -121,8 +121,7 @@ internal fun TranslateSheet(
     val from = pickedFrom ?: translation.pair?.from ?: known?.sourceFor(translation.pageLanguage)
     val to = pickedTo ?: translation.pair?.to ?: known?.targetFor(from ?: translation.pageLanguage)
     val pair = if (from != null && to != null && from != to) LanguagePair(from, to) else null
-    // Asked again after a failure, which may have left part of it.
-    val size = rememberDownloadSize(page.translator, pair.takeIf { known != null }, translation.problem)
+    val size = rememberDownloadSize(page.translator, pair.takeIf { known != null }, translation)
 
     val haptics = FetchTheme.haptics
     val done by rememberUpdatedState(onDone)
@@ -473,10 +472,14 @@ private data class DownloadSize(
 private fun rememberDownloadSize(
     translator: PageTranslator,
     pair: LanguagePair?,
-    problem: TranslationProblem?,
+    translation: PageTranslation,
 ): DownloadSize {
     var size by remember { mutableStateOf(DownloadSize()) }
-    LaunchedEffect(translator, pair, problem) {
+    val isWorking = translation.isWorking
+    // Asked again after a translation, which has downloaded it, or part of it if it failed or was called off.
+    LaunchedEffect(translator, pair, translation.problem, isWorking) {
+        // Meanwhile it is what there was to download.
+        if (isWorking && size.pair == pair) return@LaunchedEffect
         size =
             DownloadSize(
                 pair,

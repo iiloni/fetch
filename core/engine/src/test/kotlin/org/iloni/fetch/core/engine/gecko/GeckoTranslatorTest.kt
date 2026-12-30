@@ -1,6 +1,9 @@
 package org.iloni.fetch.core.engine.gecko
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.iloni.fetch.core.engine.DownloadedLanguage
 import org.iloni.fetch.core.engine.LanguagePair
@@ -49,32 +52,69 @@ class GeckoTranslatorTest {
     @Test
     fun inEnglishThereIsNoOther() = assertNull(ownLanguage(listOf("en", "es"), listOf(ModelState("es", 60, false))))
 
+    private var stored: String? = null
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val recent =
+        RecentTargets(CoroutineScope(UnconfinedTestDispatcher()), read = { stored }, write = { stored = it })
+
     @Test
     fun aPrivateTranslationPutsTheLastLanguagesBack() =
         runTest {
-            var stored: String? = "de"
-            val recent = RecentTargets(read = { stored }, write = { stored = it })
-            recent.hold()
+            stored = "de"
+            recent.hold(TO_HEBREW)
+            // The one before, which a page loaded again for this one still has.
+            recent.putBack(LanguagePair("es", "en"))
             stored = "de,he"
-            recent.putBack(isLast = false)
-            assertEquals("de", stored)
-            // The engine notes it again once it has loaded the page anew.
-            stored = "de,he"
-            recent.putBack(isLast = true)
+            recent.putBack(TO_HEBREW)
             assertEquals("de", stored)
 
-            stored = "de,fr"
-            recent.putBack(isLast = true)
-            assertEquals("what regular browsing did since stays", "de,fr", stored)
+            stored = "de,he"
+            recent.putBack()
+            assertEquals("what regular browsing did since stays", "de,he", stored)
         }
 
     @Test
-    fun andForgetsThemIfTheyCannotBeRead() =
+    fun whatRegularBrowsingAddsMeanwhileStays() =
         runTest {
-            var stored: String? = "de"
-            val recent = RecentTargets(read = { error("no answer") }, write = { stored = it })
-            recent.hold()
-            recent.putBack(isLast = true)
+            stored = "de"
+            recent.hold(TO_HEBREW)
+            stored = "de,he,fr"
+            recent.putBack()
+            assertEquals("de,fr", stored)
+        }
+
+    @Test
+    fun oneLanguageAfterAnotherLeavesNeither() =
+        runTest {
+            recent.hold(TO_HEBREW)
+            recent.hold(LanguagePair("es", "fr"))
+            // The first was called off, and came all the same.
+            stored = "he"
+            recent.putBack(TO_HEBREW)
+            assertNull(stored)
+            stored = "fr"
+            recent.putBack(LanguagePair("es", "fr"))
             assertNull(stored)
         }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun andForgetsThemIfTheyCannotBeRead() =
+        runTest {
+            stored = "de"
+            val recent =
+                RecentTargets(
+                    CoroutineScope(UnconfinedTestDispatcher()),
+                    read = { error("no answer") },
+                    write = { stored = it },
+                )
+            recent.hold(TO_HEBREW)
+            recent.putBack()
+            assertNull(stored)
+        }
+
+    private companion object {
+        val TO_HEBREW = LanguagePair("es", "he")
+    }
 }

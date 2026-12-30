@@ -259,6 +259,18 @@ class TranslateScreenTest {
     }
 
     @Test
+    fun whatWasDownloadedBeforeItWasCanceledIsNotAskedForAgain() {
+        val session = showPage()
+        openSheet()
+        node(TRANSLATE_START_TAG).performClick()
+        translator.files["es"] = 31_000_000
+        session.reach(Stage.Translating)
+        node(TRANSLATE_CANCEL_TAG).performClick()
+        node(TRANSLATE_SIZE_TAG).assertDoesNotExist()
+        node(TRANSLATE_START_TAG).assertTextEquals("Translate")
+    }
+
+    @Test
     fun aNewTabPageHasNothingToTranslate() {
         showPage()
         compose.runOnIdle { controller.openNewTabPage(isPrivate = false) }
@@ -289,6 +301,15 @@ class TranslateScreenTest {
         node(TRANSLATION_CONFIRM_TAG).performClick()
         node(downloadedLanguageTag("es")).assertDoesNotExist()
         assertEquals(setOf("de"), translator.files.keys)
+    }
+
+    @Test
+    @Config(qualifiers = "cs")
+    fun settingsHasThemInTheOrderOfADictionary() {
+        translator.files += mapOf("tr" to 1L, "es" to 1L)
+        showSettings()
+        val tops = listOf("es", "tr").map { node(downloadedLanguageTag(it)).fetchSemanticsNode().boundsInRoot.top }
+        assertTrue("Španělština before Turečtina: $tops", tops[0] < tops[1])
     }
 
     @Test

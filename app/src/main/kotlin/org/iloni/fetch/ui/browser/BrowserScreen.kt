@@ -1757,7 +1757,7 @@ fun BrowserScreen(
                 )
             val lastClosed by controller.reopenable.collectAsStateWithLifecycle()
             val isTranslated = rememberIsTranslated(session)
-            TranslationFailureNotice(session, sheetOpen = librarySheet == LibrarySheet.Translate)
+            TranslationFailureNotice(session, sheetOpen = sheetOpen && librarySheet == LibrarySheet.Translate)
             val pageActions =
                 pageActions(
                     page = page,

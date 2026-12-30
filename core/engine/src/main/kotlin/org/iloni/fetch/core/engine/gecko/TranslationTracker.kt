@@ -46,6 +46,15 @@ internal class TranslationTracker(
     /** The page is translated already, so that the engine loads it again before it translates it to [asked]. */
     private var isReloading = false
 
+    /** What the engine will translate the page to once it has loaded it again, whatever is asked of it until then. */
+    private var awaited: LanguagePair? = null
+
+    /** An [awaited] translation that the user has called off since, to be undone when it comes. */
+    private var calledOff: LanguagePair? = null
+
+    /** The engine is about to drop the translation it has, and may tell of it once more before it does. */
+    private var isLettingGo = false
+
     /** Counts what was asked and the pages, so that a late answer is told from the latest one. */
     private var turn = 0
 
@@ -57,6 +66,9 @@ internal class TranslationTracker(
     fun translate(pair: LanguagePair) {
         val mine = ++turn
         isReloading = engine.pair != null
+        isLettingGo = isReloading
+        awaited = pair.takeIf { isReloading }
+        if (calledOff == pair) calledOff = null
         asked = pair
         mutableState.update { it.copy(stage = Stage.Preparing, pair = pair, problem = null) }
         scope.launch {
@@ -67,7 +79,9 @@ internal class TranslationTracker(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (mine == turn) fail(problemOf(error) ?: whyFailed(pair))
+                val problem = problemOf(error) ?: whyFailed(pair)
+                // Another page may have come while it was found out.
+                if (mine == turn) fail(problem)
             }
         }
     }
@@ -77,6 +91,9 @@ internal class TranslationTracker(
         turn++
         asked = null
         isReloading = false
+        isLettingGo = engine.pair != null
+        calledOff = awaited ?: calledOff
+        awaited = null
         mutableState.update { it.copy(stage = Stage.Original, pair = null, problem = null) }
         scope.launch { restore() }
     }
@@ -87,11 +104,26 @@ internal class TranslationTracker(
         mutableState.update {
             it.copy(pageLanguage = told.pageLanguage, isPageLanguageKnown = told.isPageLanguageKnown)
         }
+        if (told.pair != null) {
+            if (told.pair == calledOff) return undo()
+            if (isLettingGo) return
+            awaited = null
+        }
+        isLettingGo = false
         when {
             told.hasFailed -> onFailed()
             told.pair != null -> show(told)
             asked == null -> mutableState.update { it.copy(stage = Stage.Original, pair = null) }
         }
+    }
+
+    /** The engine went on with what was [calledOff]. */
+    private fun undo() {
+        calledOff = null
+        val next = asked
+        if (next != null) return translate(next)
+        isLettingGo = true
+        scope.launch { restore() }
     }
 
     /** A page is on its way, though it may yet come to nothing, as a download does. */
@@ -111,7 +143,7 @@ internal class TranslationTracker(
         isEngineCurrent = true
         mutableState.value =
             PageTranslation(pageLanguage = engine.pageLanguage, isPageLanguageKnown = engine.isPageLanguageKnown)
-        if (engine.pair != null) show(engine)
+        if (engine.pair != null && !isLettingGo) show(engine)
     }
 
     /** There is no page any more. */

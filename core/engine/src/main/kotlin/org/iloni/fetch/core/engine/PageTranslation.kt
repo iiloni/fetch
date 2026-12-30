@@ -63,13 +63,16 @@ class TranslationException(
     cause: Throwable? = null,
 ) : Exception("Translation failed: $problem", cause)
 
-/** The languages that can be translated [from] and [to], and the user's own among the latter, the likeliest first. */
+/**
+ * The languages that can be translated [from] and [to], and which the user is likely to want among the latter, the likeliest
+ * first: the last ones translated to, then the device's.
+ */
 data class TranslationLanguages(
     val from: List<String>,
     val to: List<String>,
     val preferred: List<String> = emptyList(),
 ) {
-    /** What to translate a page in [language] to, unless the user says otherwise: their first language but the page's. */
+    /** What to translate a page in [language] to, unless the user says otherwise: the likeliest but the page's own. */
     fun targetFor(language: String?): String? =
         preferred.firstNotNullOfOrNull { wanted ->
             closestLanguage(wanted, to)?.takeUnless { language != null && isSameLanguage(it, language) }

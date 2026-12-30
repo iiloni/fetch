@@ -2,6 +2,12 @@ package org.iloni.fetch.core.engine.gecko
 
 import android.util.Log
 import androidx.annotation.OptIn
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.iloni.fetch.core.engine.DownloadedLanguage
 import org.iloni.fetch.core.engine.LanguagePair
 import org.iloni.fetch.core.engine.PageTranslator
@@ -160,29 +166,62 @@ internal suspend fun downloadedLanguages(
 }
 
 /**
- * Gecko notes the last languages translated to in its preferences, which are a file. For a private tab this puts back
- * what was there: [hold] before a translation, [putBack] after it.
+ * Gecko notes the last languages translated to in its preferences, which are a file. For a private tab this takes out what
+ * its translations added: [hold] before one, [putBack] once Gecko has noted it. The [scope] outlives the tab, which may be
+ * closed right then.
  */
 internal class RecentTargets(
+    private val scope: CoroutineScope,
     private val read: suspend () -> String?,
     private val write: suspend (String?) -> Unit,
 ) {
-    private var held = false
+    private val turns = Mutex()
+    private var held: LanguagePair? = null
     private var before: String? = null
+    private val targets = mutableSetOf<String>()
 
-    suspend fun hold() {
-        if (held) return
-        // Unread, it is emptied after: that forgets a choice of regular browsing's, and keeps none of this one's.
-        before = tryTo { read() }
-        held = true
+    suspend fun hold(pair: LanguagePair) =
+        turns.withLock {
+            if (held == null) before = tryTo { read() }
+            held = pair
+            targets += pair.to
+        }
+
+    /**
+     * Gecko tells of a translation right before it notes its language, so by the time it is asked here, it has. [told] is
+     * the one it told of, or null if no more comes of any.
+     */
+    fun putBack(told: LanguagePair? = null) {
+        scope.launch {
+            turns.withLock {
+                if (held == null) return@withLock
+                tryTo { takeOut() }
+                if (told == null || told == held) {
+                    held = null
+                    targets.clear()
+                }
+            }
+        }
     }
 
-    /** With [isLast] there is no more to come of this translation. */
-    suspend fun putBack(isLast: Boolean) {
-        if (!held) return
-        if (isLast) held = false
-        tryTo { write(before) }
+    private suspend fun takeOut() {
+        val now =
+            try {
+                read()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // Unread, it is emptied: that forgets a choice of regular browsing's, and keeps none of this one's.
+                return write(null)
+            }
+        val old = before.languages()
+        val rest = now.languages() - (targets - old.toSet())
+        // Regular browsing may have added one of its own since.
+        val wanted = if (old.containsAll(rest)) before else rest.joinToString(",")
+        if (wanted != now) write(wanted)
     }
+
+    private fun String?.languages() = orEmpty().split(",").filter { it.isNotEmpty() }
 
     private suspend fun <T> tryTo(run: suspend () -> T?): T? =
         try {
@@ -201,6 +240,7 @@ internal class RecentTargets(
         @OptIn(markerClass = [ExperimentalGeckoViewApi::class])
         fun ofGecko() =
             RecentTargets(
+                scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
                 read = { GeckoPreferenceController.getGeckoPref(PREF).await()?.userValue as? String },
                 write = { value ->
                     if (value == null) {

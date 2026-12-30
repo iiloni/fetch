@@ -718,6 +718,8 @@ internal class GeckoEngineSession(
         mutableState.update { it.copy(media = it.media.deactivated(), isCapturing = false) }
         view?.let(::detach)
         if (session.isOpen) session.close()
+        // Only now does Gecko note no more.
+        recentTargets?.putBack()
     }
 
     /**
@@ -1396,14 +1398,13 @@ internal class GeckoEngineSession(
     }
 
     private suspend fun translatePage(pair: LanguagePair) {
-        recentTargets?.hold()
-        var hasAnswered = false
+        recentTargets?.hold(pair)
         try {
             session.sessionTranslation?.translate(pair.from, pair.to, null)?.await()
-            hasAnswered = true
-        } finally {
+        } catch (error: TranslationsController.TranslationsException) {
             // Refused, nothing more comes of it.
-            recentTargets?.let { scope.launch { it.putBack(isLast = !hasAnswered) } }
+            recentTargets?.putBack()
+            throw error
         }
     }
 
@@ -1433,8 +1434,8 @@ internal class GeckoEngineSession(
                     isPageLanguageKnown = languages?.isDocLangTagSupported == true,
                 )
             translations.onEngine(told)
-            // A page that was loaded again for it is only translated, and noted, by now.
-            if (told.isReady || told.hasFailed) scope.launch { recentTargets?.putBack(isLast = true) }
+            // A page that was loaded again for it is only translated, and its language noted, by now.
+            told.pair?.let { recentTargets?.putBack(it) }
         }
     }
 

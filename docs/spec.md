@@ -991,7 +991,7 @@ One tab of a set can stand in a window over the page, live, and be put away at t
 **Translate** in the menu turns the page on screen into another language, in place and on the device: the page's text is sent nowhere
 ([ADR 0001](decisions/0001-engine-geckoview.md)). It opens a sheet over the page, at its side in the Expanded tier.
 
-- **From and To** start out as the page's own language and the first of the device's languages that is another one. Both can be changed, from a list by name
+- **From and To** start out as the page's own language and the last one translated to, or the first of the device's languages, that is another one. Both can be changed, from a list by name
   **(default)**. A page in a language Fetch cannot translate, or that says nothing of its own, leaves From to the user.
 - **What it downloads is said first**: the size, the first time a language is needed, and that the connection may charge for data where Android says so. Nothing is
   downloaded before the button for it, **Download and translate**, is tapped. After that the language works offline.
@@ -999,7 +999,7 @@ One tab of a set can stand in a window over the page, live, and be put away at t
   sheet goes by itself, and the rest of the page is translated as it is scrolled to.
 - **The way back** is in the same place: Translate is in the accent while a page is translated, and its sheet has **Show original**, and other languages to
   change to. Both load the page again, so what was typed into it is lost, and the sheet says so **(default)**. So does Cancel. Without a connection none of them can be used, as the page would be gone.
-- **What went wrong is said** in the sheet, or in a short message if it was closed: no connection for the list of languages or for the download, a page that cannot be
+- **What went wrong is said** in the sheet, or in a short message if it was closed or is out of the way at the edge: no connection for the list of languages or for the download, a page that cannot be
   translated (a PDF), or a device that cannot do it. The page stays as it was.
 - **It is for this page only.** Back to a page that is still open finds it translated. A link, a reload, a restored or suspended tab and a tab reopened after a restart show the page in its own language, and nothing is
   translated without being asked for **(default)**. Two pages in split view, and one in a floating window, are each translated by themselves: the menu acts on the one with the focus.
