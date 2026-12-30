@@ -9,6 +9,10 @@ Read `docs/spec.md` before building a feature: it says what v1 is and what is ou
 Read `docs/decisions/` before changing architecture. If a decision or the spec no longer
 holds, update it in the same change rather than working around it.
 
+**If you orchestrate this project** instead of working on one task: at the start and after every
+compaction, when the conversation begins with a summary, read `PLAYBOOK.md`, `throw-mcp.md` and your
+project's file in the `orchestrator` repository beside this checkout before you do anything else.
+
 ## Layout
 
 | Path | What lives there |
