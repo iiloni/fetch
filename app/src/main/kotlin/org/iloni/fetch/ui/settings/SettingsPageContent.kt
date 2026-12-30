@@ -57,6 +57,7 @@ internal fun SettingsPageBody(
     scroll: ScrollState,
     onClearRequest: () -> Unit,
     updatesContent: (@Composable () -> Unit)?,
+    translationContent: (@Composable () -> Unit)?,
     sitesContent: (@Composable () -> Unit)?,
     siteDataContent: (@Composable (SiteDataListState) -> Unit)?,
     siteData: SiteDataListState,
@@ -64,6 +65,10 @@ internal fun SettingsPageBody(
     when (page) {
         SettingsPage.Search -> {
             SearchPage(state.settings, actions)
+        }
+
+        SettingsPage.Translation -> {
+            translationContent?.invoke()
         }
 
         SettingsPage.Links -> {

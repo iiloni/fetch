@@ -332,6 +332,25 @@ Some pages still hear of one `resize`, if they load before their surface comes:
 - At a start, with a bar other than the usual one, as the settings are read later.
 - In a window that a page opens: GeckoView opens that session, so it has no size until its surface comes.
 
+**Pages are translated by Gecko's own translator.** It is the one of Firefox for Android (Bergamot, in WebAssembly), which GeckoView has behind
+`TranslationsController`. It runs on the device: the page's text goes to no server, which a translation service would need. Its languages are not in the APK.
+
+- **What is downloaded, and from where.** Gecko fetches the list of languages, the translator itself (a little over 1 MB) and each language's files through Mozilla's Remote
+  Settings (`firefox.settings.services.mozilla.com` for the lists, its attachment CDN for the files), and keeps them in the profile. A language takes some tens of MB for each direction. Every pair goes by way of
+  English, so between two others it takes both. Mozilla sees an address asking for a language's file, not for which page. Fetch asks for a language's files only once
+  the user has seen the size and tapped the button. Gecko fetches the lists by itself as pages load, with or without this feature.
+- **The offer popup stays off** (`setTranslationsOfferPopup`), and so does everything that translates without being asked.
+- **The original comes back by loading the page again.** Gecko changes the page's text in place and keeps no copy: `restoreOriginalPage` is a reload, and so is a second translation of a page. The
+  sheet says so. Putting text aside in a script of Fetch's own would have to follow every change the page makes meanwhile.
+- **Gecko's answers do not say enough.** `translate` succeeds on a page it did nothing with, such as a PDF, and a failed download comes as the same state as any
+  other failure. And it says nothing of a page whose text it translated before and still has, so three seconds after the translator is ready the page counts as translated. `TranslationTracker` tells failures apart by what the state had before, and by whether there is still something to download.
+- **Sizes are worked out.** GeckoView lists a language as downloaded only with both directions, while translating fetches just the one it needs. So Fetch takes what each direction still misses from the
+  language's whole.
+- **Gecko notes the last three languages translated to** in a preference, a file, also for private tabs. Fetch puts back what was there before a private translation.
+- **Nothing is reported.** The translator has counters for Mozilla's telemetry, which in GeckoView reach an app only if it asks for them, and Fetch sends nothing on.
+- **`PageTranslator` and `EngineSession.translation` are the engine's way of translating**, in place. Another, such as a site that serves a translated copy at an address of its own, is a
+  navigation and not a translation of the page that is loaded. So the menu's entry only opens the sheet, and nothing outside that assumes the page stays where it is.
+
 **Background sessions close under memory pressure.** Android 14 and later send only
 `TRIM_MEMORY_UI_HIDDEN` and `TRIM_MEMORY_BACKGROUND`, so those are the thresholds that matter:
 hidden, the three background tabs shown last stay open; in the background (or on the low-memory

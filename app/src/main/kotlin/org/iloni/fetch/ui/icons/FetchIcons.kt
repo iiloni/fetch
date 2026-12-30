@@ -380,6 +380,25 @@ object FetchIcons {
         }
     }
 
+    /** A character beside a Latin letter: translating. */
+    val Translate: ImageVector by lazy {
+        icon("Translate") {
+            moveTo(2.5f, 5.5f)
+            lineTo(13.5f, 5.5f)
+            moveTo(8f, 3f)
+            lineTo(8f, 5.5f)
+            moveTo(11f, 5.5f)
+            quadTo(9.5f, 11.5f, 3f, 14.5f)
+            moveTo(5.5f, 8.5f)
+            quadTo(7f, 12f, 11f, 14f)
+            moveTo(11.5f, 21f)
+            lineTo(16.5f, 10f)
+            lineTo(21.5f, 21f)
+            moveTo(13.1f, 17.5f)
+            lineTo(19.9f, 17.5f)
+        }
+    }
+
     /** A crescent moon: dark pages. */
     val Moon: ImageVector by lazy {
         icon("Moon") {

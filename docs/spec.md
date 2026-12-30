@@ -91,7 +91,7 @@ What is submitted loads if it is an address and is searched for otherwise:
 
 The browser's actions can stand on the bar as icons, before or after the address: Back, Forward, Reload,
 Share, Bookmark, Pin page, Add to Home screen, Home, New tab, New private tab, Reopen closed tab, Bookmarks, History, Downloads, Find in page, Desktop
-site, Dark page, Split view, Floating window, Site settings and Settings. The tab count and the menu button are buttons of the bar like
+site, Dark page, Split view, Floating window, Translate page, Site settings and Settings. The tab count and the menu button are buttons of the bar like
 these, to be put anywhere on it.
 
 - **Each form of the bar has its own buttons**: the phone's pill and its two rows, the unfolded row and the unfolded two-row card
@@ -144,7 +144,7 @@ Each button does one more thing when held, the first of these unless the user ch
 | Dark page | `Site settings`, `Dark web pages`, the setting for all sites |
 | Site settings | `All sites`, the page of Settings |
 | Settings | `Customize toolbar` |
-| Pin page, Add to Home screen, Find in page | Nothing more: holding it shows its name |
+| Pin page, Add to Home screen, Find in page, Translate page | Nothing more: holding it shows its name |
 
 The tab count and the menu button have the choices they have under *Gestures*, the same settings in both places.
 
@@ -201,25 +201,25 @@ From top to bottom:
 | --- | --- |
 | **The page** | Reload (or Stop), Share, Bookmark, Pin, Shortcut (Add to Home screen) and Find, each an icon over a word, with a line under them |
 | **Switches** | Desktop site and Dark page, on one ground they share |
-| **Settings** | Split view (Exit split view in one), Float ([Floating window](#floating-tabs)), Site settings and Settings, each an icon over its name, with the [dev console](#dev-console) before Settings once it is turned on |
+| **Settings** | Split view (Exit split view in one), Float ([Floating window](#floating-tabs)), Translate ([Page translation](#page-translation)), Site settings and Settings, each an icon over its name, with the [dev console](#dev-console) before Settings once it is turned on |
 | **Places** | Bookmarks, History and Downloads, each on a tile in a color of its own |
 | **Tabs** | Home (the new tab page in this tab), New tab, New private tab, Reopen closed tab (Close private tabs in private browsing), Close tab and Show all tabs (the tab count), icons alone with a line over them |
 
 - **Holding an icon without a word shows its name**, a dimmed one too, and does nothing more. Reopen closed tab also says which tab
   **(default)**.
-- **Every name under an icon is whole.** With the dev console that row has five, and on a phone under 364 dp wide or on its side they are Site and Console there, still
-  read out in full **(default)**.
+- **Every name under an icon is whole.** That row has five, and six with the dev console. With six, on a phone under 364 dp wide and on one on its side they are
+  Split, Site and Console there, still read out in full **(default)**.
 - **Everything is one tap away**: there is no second level.
 - **Back and Forward are not in it**: they float beside the bar whenever they are not on it.
 - **A switch that is on has its icon on the accent.** It says no more than its name while it is just off, and otherwise On, On or Off for
   this site, or Paused under it. The full reason (the screen, Settings) is read out **(default)**.
 - **Everything keeps its place**, folded or unfolded, whatever the bar has. The menu stands on the bar, so what
   comes and goes is above what stays **(default)**.
-- **A new tab page has no page to act on**, so the page's icons and the switches are left out and Site settings is dimmed; the
+- **A new tab page has no page to act on**, so the page's icons and the switches are left out and Translate and Site settings are dimmed; the
   others are where they were **(default)**.
 - **Split view** is dimmed where two pages do not fit (see *Split view*), and **Float** where a window over the page has no room, or on a new tab page
   (see *Floating tabs*).
-- **On a phone on its side** the switches and settings share a row, so that all of it fits. In another **short window** what is
+- **On a phone on its side** the switches and settings share a row, or with six settings the switches and places, so that all of it fits. In another **short window** what is
   between the two rows of icons scrolls, starting at its end, and dissolves into the glass where there is more. Where the text is too large for all this, that
   part is a list, and the icons over it name themselves while held, as those under it do **(default)**.
 - The star and the pin leave the menu open, to show the change. Everything else closes it.
@@ -986,6 +986,27 @@ One tab of a set can stand in a window over the page, live, and be put away at t
 - **It is not saved**: after a restart it is an ordinary tab **(default)**. Closed, Reopen closed tab brings it back as one.
 - With reduced motion the window fades in and out in its place.
 
+## Page translation
+
+**Translate** in the menu turns the page on screen into another language, in place and on the device: the page's text is sent nowhere
+([ADR 0001](decisions/0001-engine-geckoview.md)). It opens a sheet over the page, at its side in the Expanded tier.
+
+- **From and To** start out as the page's own language and the first of the device's languages that is another one. Both can be changed, from a list by name
+  **(default)**. A page in a language Fetch cannot translate, or that says nothing of its own, leaves From to the user.
+- **What it downloads is said first**: the size, the first time a language is needed, and that the connection may charge for data where Android says so. Nothing is
+  downloaded before the button for it, **Download and translate**, is tapped. After that the language works offline.
+- **While it works** the sheet says whether it is downloading or translating, with Cancel. It can be closed meanwhile. Once the page changes, the
+  sheet goes by itself, and the rest of the page is translated as it is scrolled to.
+- **The way back** is in the same place: Translate is in the accent while a page is translated, and its sheet has **Show original**, and other languages to
+  change to. Both load the page again, so what was typed into it is lost, and the sheet says so **(default)**. So does Cancel. Without a connection none of them can be used, as the page would be gone.
+- **What went wrong is said** in the sheet, or in a short message if it was closed: no connection for the list of languages or for the download, a page that cannot be
+  translated (a PDF), or a device that cannot do it. The page stays as it was.
+- **It is for this page only.** Back to a page that is still open finds it translated. A link, a reload, a restored or suspended tab and a tab reopened after a restart show the page in its own language, and nothing is
+  translated without being asked for **(default)**. Two pages in split view, and one in a floating window, are each translated by themselves: the menu acts on the one with the focus.
+- **Find in page** looks through what the page shows: the translation where it was scrolled to, and the original further down.
+- **Private tabs** translate too. Neither the page nor the languages chosen are remembered. A language downloaded there stays, as it says nothing of the page but its language **(default)**.
+- **Settings › Translation** lists the downloaded languages with their sizes, each to be deleted. Clear browsing data leaves them alone **(default)**.
+
 ## Engine and privacy
 
 - **Raw GeckoView** is the engine, behind the `:core:engine` adapter: nothing outside that
@@ -1181,6 +1202,7 @@ Only what v1 needs, beside the engine's privacy and site settings:
   is for the phone's screen alone.
 - **Customize toolbar**: the bar's buttons, for each of its forms, what holding each of them does, and the layout, `One row`
   **(default)** or `Two rows` (see *Responsive tiers*). A foldable has one layout for the phone's bar and one for the unfolded one, under its Phone / Unfolded switch.
+- **Translation**: the downloaded languages and their sizes, to delete them (see *Page translation*).
 - **Search engine**, from a built-in list: Google **(default)**, DuckDuckGo, Startpage,
   Kagi, Brave Search and Ecosia. No custom engines in v1.
 - **Preview links when tapped**: `Off` **(default)**, `Links to other sites` or `All links` (see *Links and
@@ -1210,8 +1232,8 @@ version, release channel, engine version and license **(default)**, with Develop
 applies to Fetch's own interface and system bars at once; pages keep following the device's
 light or dark mode **(default)**, unless Dark web pages is on and Fetch is dark.
 
-Settings is split into pages, one topic each, as Catch's and Bounce's are: Toolbar, Links, Appearance
-and Search under Browsing; Tracking, Ad blocker, Sites and Browsing data under Privacy; and Updates and
+Settings is split into pages, one topic each, as Catch's and Bounce's are: Toolbar, Links, Appearance,
+Search and Translation under Browsing; Tracking, Ad blocker, Sites and Browsing data under Privacy; and Updates and
 About. It has no top bar: each page's large title settles into a small glass pill in the top
 corner as the page scrolls under feathered glass. In the Compact tier the bar becomes Settings' dock in place,
 Back and the open page's name, which opens a glass picker of the pages (tap, or hold and slide);
@@ -1258,7 +1280,8 @@ Updates page), and Updates downloads, verifies and installs it.
 - Sync of history, tabs, shortcuts and settings (the repository seams are ready).
 - A top-anchored bar (`BarPosition.Top`).
 - Add-ons other than uBlock Origin **(default)**.
-- Reader mode and page translation **(default)**.
+- Reader mode **(default)**.
+- Offering to translate a page in another language, and Google Translate as another choice.
 - More than one floating tab for each set, and split views and floating tabs that outlast a restart **(default)**.
 
 **Never:**

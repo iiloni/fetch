@@ -42,6 +42,7 @@ import org.iloni.fetch.core.engine.EngineSessionSnapshot
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.ExternalApps
 import org.iloni.fetch.core.engine.ExternalLink
+import org.iloni.fetch.core.engine.LanguagePair
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.LinkTap
 import org.iloni.fetch.core.engine.MediaPlaybackState
@@ -51,6 +52,8 @@ import org.iloni.fetch.core.engine.PageImage
 import org.iloni.fetch.core.engine.PageImageResult
 import org.iloni.fetch.core.engine.PagePlace
 import org.iloni.fetch.core.engine.PageSelection
+import org.iloni.fetch.core.engine.PageTranslation
+import org.iloni.fetch.core.engine.PageTranslator
 import org.iloni.fetch.core.engine.SitePermissionChoice
 import org.iloni.fetch.core.engine.pageBackgroundColor
 import org.iloni.fetch.core.engine.pageImageOf
@@ -69,6 +72,7 @@ import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.PanZoomController
 import org.mozilla.geckoview.ScreenLength
+import org.mozilla.geckoview.TranslationsController
 import org.mozilla.geckoview.WebRequestError
 import org.mozilla.geckoview.WebResponse
 import org.mozilla.geckoview.expectSize
@@ -116,6 +120,7 @@ internal class GeckoEngineSession(
     private val iconLoader: PageIconLoader,
     private val imageLoader: PageImageLoader,
     private val linkPreviews: LinkPreviewHelper,
+    private val translator: PageTranslator,
     capturePolicy: CapturePolicy,
     storedChoice: suspend (PermissionQuestion) -> SitePermissionChoice,
     private val place: () -> PagePlace? = { null },
@@ -255,6 +260,12 @@ internal class GeckoEngineSession(
 
     private val keyboard = KeyboardRequests(session.textInput.delegate)
 
+    private val translations =
+        TranslationTracker(scope, ::translatePage, ::restorePage) { translator.downloadSize(it) > 0 }
+
+    /** What a private page's translation must not leave behind. */
+    private val recentTargets = if (isPrivate) RecentTargets.ofGecko() else null
+
     /** The page's active media session, which the media commands control. */
     private var mediaSession: MediaSession? = null
 
@@ -269,6 +280,7 @@ internal class GeckoEngineSession(
         session.compositorScrollDelegate = WhoScrolls()
         session.mediaSessionDelegate = Media()
         session.mediaDelegate = Recording()
+        session.setTranslationsSessionDelegate(Translation())
         // Private sessions record no history at all, so they get no history delegate.
         if (!isPrivate) session.historyDelegate = History()
         session.promptDelegate =
@@ -740,6 +752,7 @@ internal class GeckoEngineSession(
             }
         firstPage.expect(url.orEmpty(), isRestored = saved?.currentPage() != null)
         pageLoad.lost()
+        translations.onPageLost()
         // The reopened session is empty; rebuilding the page reports its history again.
         mutableState.update { it.contentProcessGone() }
         layoutMode.forgotten(hasPage = false)
@@ -930,6 +943,7 @@ internal class GeckoEngineSession(
     private fun onPageArrived() {
         // A touch on that one says nothing of this one.
         placement.onNewPage()
+        translations.onPageArrived()
         // Not as the load starts: it can turn out a download, and the page stays.
         closeEmptyWindow()
     }
@@ -1063,7 +1077,7 @@ internal class GeckoEngineSession(
         ): GeckoResult<String>? {
             mutableState.update { pageLoad.failed(it, uri.orEmpty()) }
             // Refused before it started, if the page is still there.
-            if (state.value.hasPage) layoutMode.forgotten(hasPage = true)
+            if (state.value.hasPage) layoutMode.forgotten(hasPage = true) else translations.onPageLost()
             return null
         }
     }
@@ -1078,6 +1092,7 @@ internal class GeckoEngineSession(
             mutableState.update { pageLoad.started(it, url, desktopMode) }
             selections.forget()
             placement.onNewPage()
+            translations.onPageStart()
             selfScroll.onNewPage()
             mutableScroll.update { it.placedAt(0) }
         }
@@ -1366,6 +1381,61 @@ internal class GeckoEngineSession(
 
     override fun clearFind() {
         if (!closed) finder.clear()
+    }
+
+    // Translating the page, by the engine's own translator.
+
+    override val translation: StateFlow<PageTranslation> get() = translations.state
+
+    override fun translate(pair: LanguagePair) {
+        if (!closed) translations.translate(pair)
+    }
+
+    override fun showOriginal() {
+        if (!closed) translations.showOriginal()
+    }
+
+    private suspend fun translatePage(pair: LanguagePair) {
+        recentTargets?.hold()
+        var hasAnswered = false
+        try {
+            session.sessionTranslation?.translate(pair.from, pair.to, null)?.await()
+            hasAnswered = true
+        } finally {
+            // Refused, nothing more comes of it.
+            recentTargets?.let { scope.launch { it.putBack(isLast = !hasAnswered) } }
+        }
+    }
+
+    private suspend fun restorePage() {
+        try {
+            session.sessionTranslation?.restoreOriginalPage()?.await()
+        } catch (_: TranslationsController.TranslationsException) {
+            // It never got to translating the page, which is all the more reason to load it anew.
+            session.reload()
+        }
+    }
+
+    private inner class Translation : TranslationsController.SessionTranslation.Delegate {
+        override fun onTranslationStateChange(
+            session: GeckoSession,
+            state: TranslationsController.SessionTranslation.TranslationState?,
+        ) {
+            if (closed) return
+            val languages = state?.detectedLanguages
+            val told =
+                EngineTranslation(
+                    pair = state?.requestedTranslationPair?.toLanguagePair(),
+                    isReady = state?.isEngineReady == true,
+                    isVisible = state?.hasVisibleChange == true,
+                    hasFailed = state?.error != null,
+                    pageLanguage = languages?.docLangTag,
+                    isPageLanguageKnown = languages?.isDocLangTagSupported == true,
+                )
+            translations.onEngine(told)
+            // A page that was loaded again for it is only translated, and noted, by now.
+            if (told.isReady || told.hasFailed) scope.launch { recentTargets?.putBack(isLast = true) }
+        }
     }
 
     companion object {
@@ -1750,6 +1820,10 @@ internal fun reloadFlags(bypassCache: Boolean): Int =
     } else {
         GeckoSession.LOAD_FLAGS_NONE
     }
+
+private fun TranslationsController.SessionTranslation.TranslationPair.toLanguagePair(): LanguagePair? {
+    return LanguagePair(from = fromLanguage ?: return null, to = toLanguage ?: return null)
+}
 
 /**
  * A saved session was restored: until its page reports itself, the state shows the address

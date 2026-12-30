@@ -173,6 +173,7 @@ internal fun pageActions(
     inSplit: Boolean = false,
     isFloatingOut: Boolean = false,
     isPrivate: Boolean = false,
+    isTranslated: Boolean = false,
 ): Map<BarAction, BrowserAction> {
     val hasPage = hasSession && !page.isBlank
     val onWeb = page.isOnWeb
@@ -262,12 +263,18 @@ internal fun pageActions(
             label = stringResource(if (inSplit) R.string.split_exit else R.string.split_menu),
             active = inSplit,
             shortLabel = stringResource(if (inSplit) R.string.split_exit_short else R.string.split_menu),
+            tightLabel = stringResource(if (inSplit) R.string.split_exit_short else R.string.split_menu_tight),
         ),
         action(
             BarAction.FloatingWindow,
             onClick = { hooks.onFloatingWindow?.invoke() },
             enabled = hooks.onFloatingWindow != null,
         ).copy(active = isFloatingOut, shortLabel = stringResource(R.string.floating_window_short)),
+        action(
+            BarAction.Translate,
+            onClick = { hooks.onOpenSheet(LibrarySheet.Translate) },
+            enabled = hasSession && onWeb,
+        ).copy(active = isTranslated, shortLabel = stringResource(R.string.translate_short)),
         action(
             BarAction.SiteSettings,
             onClick = { hooks.onOpenSheet(LibrarySheet.Site) },
@@ -338,7 +345,7 @@ internal fun menuActions(
 }
 
 /**
- * The middle of the menu: the page's switches, what opens beside the page with the two kinds of settings, then the places to go. The menu stands
+ * The middle of the menu: the page's switches, what opens beside the page with its translation and the two kinds of settings, then the places to go. The menu stands
  * on the bar, so a group's place depends only on what is below it: what comes and goes is above what stays. An
  * action is here whether or not it has a button on the bar, which changes with the window and with what goes on
  * beside the page, so nothing moves for that. Only Back and Forward are not: they float beside the bar whenever
@@ -357,8 +364,7 @@ internal fun menuGroups(
             MenuItem(
                 label = action.label,
                 shortLabel = action.shortLabel ?: action.label,
-                // The row has room for the whole name but beside a tool's icon.
-                tightLabel = action.tightLabel?.takeIf { tools.isNotEmpty() } ?: action.shortLabel ?: action.label,
+                tightLabel = action.tightLabel ?: action.shortLabel ?: action.label,
                 icon = action.icon,
                 onClick = menu.closing(action.onClick),
                 enabled = action.enabled,
@@ -367,6 +373,7 @@ internal fun menuGroups(
                 detail = action.detail,
                 state = action.state,
                 hue = MENU_HUES[action.id],
+                active = action.checked == null && action.active,
             )
         }
     return listOfNotNull(
@@ -374,8 +381,12 @@ internal fun menuGroups(
             .takeIf { hasPageActions(actions) },
         MenuGroup(
             MenuBlock.Icons(
-                items(BarAction.SplitView, BarAction.FloatingWindow, BarAction.SiteSettings) + tools +
-                    items(BarAction.Settings),
+                items(
+                    BarAction.SplitView,
+                    BarAction.FloatingWindow,
+                    BarAction.Translate,
+                    BarAction.SiteSettings,
+                ) + tools + items(BarAction.Settings),
             ),
         ),
         MenuGroup(MenuBlock.Tiles(items(BarAction.Bookmarks, BarAction.History, BarAction.Downloads))),
@@ -443,7 +454,7 @@ private val MENU_ICONS =
     )
 
 private val PAGE_ACTIONS =
-    MENU_ICONS + listOf(BarAction.DesktopSite, BarAction.DarkPage, BarAction.SiteSettings)
+    MENU_ICONS + listOf(BarAction.DesktopSite, BarAction.DarkPage, BarAction.Translate, BarAction.SiteSettings)
 
 /** The places' own colors, the only ones in the menu but the accent, so that they are found without reading. */
 private val MENU_HUES =
@@ -473,6 +484,7 @@ private val MENU_TAGS =
         BarAction.DarkPage to MENU_DARK_PAGE_TAG,
         BarAction.SplitView to MENU_SPLIT_TAG,
         BarAction.FloatingWindow to MENU_FLOATING_TAG,
+        BarAction.Translate to MENU_TRANSLATE_TAG,
         BarAction.SiteSettings to MENU_SITE_TAG,
         BarAction.Settings to MENU_SETTINGS_TAG,
     )

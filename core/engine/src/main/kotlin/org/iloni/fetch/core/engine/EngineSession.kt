@@ -256,6 +256,18 @@ interface EngineSession : AutoCloseable {
     /** Ends find in page: removes the highlights and resets [findState]. */
     fun clearFind()
 
+    /** The page's language, and its translation. It starts over with each page. */
+    val translation: StateFlow<PageTranslation>
+
+    /**
+     * Translates the page in place, downloading what that still needs ([PageTranslator.downloadSize]). One that is
+     * translated already is loaded again first. How it goes is in [translation].
+     */
+    fun translate(pair: LanguagePair)
+
+    /** Shows the page as it was before [translate], or calls that off. It loads the page again. */
+    fun showOriginal()
+
     /**
      * The text selected in the page while the app offers actions for it ([setOffersSelectionActions]), or
      * null. It stays while the page scrolls under it or its ends are dragged, and is gone once it is out of

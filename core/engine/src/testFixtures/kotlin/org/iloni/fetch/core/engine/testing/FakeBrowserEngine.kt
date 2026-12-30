@@ -29,6 +29,7 @@ import org.iloni.fetch.core.engine.EngineSessionSnapshot
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.ExternalLink
 import org.iloni.fetch.core.engine.ImageProblem
+import org.iloni.fetch.core.engine.LanguagePair
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.LinkPreviews
 import org.iloni.fetch.core.engine.LinkTap
@@ -40,6 +41,7 @@ import org.iloni.fetch.core.engine.PageImageResult
 import org.iloni.fetch.core.engine.PageLink
 import org.iloni.fetch.core.engine.PagePlace
 import org.iloni.fetch.core.engine.PageSelection
+import org.iloni.fetch.core.engine.PageTranslation
 import org.iloni.fetch.core.engine.TrackingProtection
 
 /**
@@ -140,6 +142,8 @@ class FakeBrowserEngine(
     override val sitePermissions = FakeSitePermissions()
 
     override val siteData = FakeSiteDataStore()
+
+    override val translator = FakePageTranslator()
 
     /** What [setCapturePolicy] last set, for a test to ask as the engine does. */
     var capturePolicy: CapturePolicy? = null
@@ -586,6 +590,29 @@ class FakeEngineSession(
         if (mutableFindState.value.isActive) findClears++
         mutableFindState.value = EngineFindState()
     }
+
+    private val mutableTranslation = MutableStateFlow(PageTranslation())
+    override val translation: StateFlow<PageTranslation> = mutableTranslation.asStateFlow()
+
+    /** Every pair passed to [translate], in order. */
+    val translations = mutableListOf<LanguagePair>()
+
+    /** How many times [showOriginal] was called. */
+    var originalsShown = 0
+        private set
+
+    override fun translate(pair: LanguagePair) {
+        translations += pair
+        mutableTranslation.update { it.copy(stage = PageTranslation.Stage.Preparing, pair = pair, problem = null) }
+    }
+
+    override fun showOriginal() {
+        originalsShown++
+        mutableTranslation.update { it.copy(stage = PageTranslation.Stage.Original, pair = null, problem = null) }
+    }
+
+    /** Plays what the engine tells of the page's language and its translation. */
+    fun updateTranslation(change: (PageTranslation) -> PageTranslation) = mutableTranslation.update(change)
 
     private val mutableSelection = MutableStateFlow<PageSelection?>(null)
     override val selection: StateFlow<PageSelection?> = mutableSelection.asStateFlow()

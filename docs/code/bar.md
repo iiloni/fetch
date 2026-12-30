@@ -164,11 +164,12 @@ the highlights. The engine's side is `PageFinder`.
 - All that is tapped in it shows `glassPress` (`ui/GlassGroup.kt`), which the menu provides as `LocalIndication`.
 - `menuActions` are the captioned icons at the top. `menuGroups` (`PageActions.kt`) are the `MenuGroup`s that `MenuLayout.Grid` lays out:
   - `MenuBlock.Switches`, in one `glassGroup`: Desktop site and Dark page, with their `BrowserAction.state` only where there is more to say than that they are off.
-  - `MenuBlock.Icons`: Split view, Site settings and Settings, with the `tools` before the last: `devConsoleMenuItem` while the dev console is on.
+  - `MenuBlock.Icons`: Split view, Floating window, Translate page, Site settings and Settings, with the `tools` before the last: `devConsoleMenuItem` while the dev console is on.
+    `MenuIconRow` gives each a full touch target first and then what its name needs (`shareWidth`). Six, or little room, take each `tightLabel`.
   - `MenuBlock.Tiles`, in a `hue` each: Bookmarks, History and Downloads.
 - The captioned icons share their row evenly. A word wider than its button reaches past it, over the room its neighbors leave (`MenuCaption`).
 - At its `foot` are Home and the tab actions (`menuTabActions`), icons alone that name themselves in the screen's `HoldTooltip` while held.
 - The rows of icons never scroll. With large text, what is between them is a list (`roomFor`). On a phone on its side, switches
-  and settings share a row (`isFlat`).
+  and settings share a row (`isFlat`), or with six icons switches and tiles.
 - The Downloads tile appears once `BrowserScreen` is given `downloads`, and Settings once its `onOpenSettings` hook is passed. `MainActivity` does both.
 - `MenuLayout.List` is the plain list for the selected text's menu.

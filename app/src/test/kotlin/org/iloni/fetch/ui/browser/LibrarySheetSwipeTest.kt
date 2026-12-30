@@ -163,6 +163,7 @@ class LibrarySheetSwipeTest {
             LibrarySheet.History to HISTORY_SHEET_TAG,
             LibrarySheet.Downloads to DOWNLOADS_SHEET_TAG,
             LibrarySheet.Site to SITE_SHEET_TAG,
+            LibrarySheet.Translate to TRANSLATE_SHEET_TAG,
         )
 
     private fun sheetNode(shown: LibrarySheet = LibrarySheet.History) = compose.onNodeWithTag(tags.getValue(shown))
