@@ -476,6 +476,17 @@ class FetchDriver(
         return checkNotNull(bounds)
     }
 
+    /** Where the control is on the display as soon as it is there, moving or not. */
+    private fun placeOf(selector: BySelector): Rect {
+        var bounds: Rect? = null
+        // Found and asked in one look: a redraw in between makes what was found stale, and await looks again.
+        await("$selector is on screen") {
+            bounds = device.findObject(selector)?.visibleBounds
+            bounds != null
+        }
+        return checkNotNull(bounds)
+    }
+
     /** Taps the page at a place given as shares of the screen. */
     fun tapPage(
         x: Float,
@@ -565,8 +576,7 @@ class FetchDriver(
         across: Float = 0f,
         held: () -> Unit,
     ) = steps.time("dragUpFrom") {
-        awaitShown(selector)
-        val from = checkNotNull(device.findObject(selector)) { "$selector is gone" }.visibleBounds
+        val from = placeOf(selector)
         val down = SystemClock.uptimeMillis()
         var action = MotionEvent.ACTION_DOWN
 
