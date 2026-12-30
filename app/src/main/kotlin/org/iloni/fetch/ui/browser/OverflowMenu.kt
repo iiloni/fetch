@@ -668,9 +668,17 @@ private fun MenuCaption(
 private fun Modifier.menuItem(
     item: MenuItem,
     live: Boolean,
+    /** Told of presses, for whoever draws them apart. */
+    press: MutableInteractionSource? = null,
 ): Modifier {
     val spoken = item.detail?.let { stringResource(R.string.menu_tile_detail, item.label, it) } ?: item.label
-    return menuTap(item, live)
+    val tap =
+        if (press == null) {
+            menuTap(item, live)
+        } else {
+            clickable(press, null, live && item.enabled, role = Role.Button, onClick = item.onClick)
+        }
+    return tap
         .alpha(if (item.enabled) 1f else DISABLED_ALPHA)
         .then(if (spoken != item.shortLabel) Modifier.semantics { contentDescription = spoken } else Modifier)
         .then(if (item.tag != null) Modifier.testTag(item.tag) else Modifier)
@@ -684,23 +692,27 @@ private fun MenuIcon(
     live: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier =
-            modifier
-                .heightIn(min = CAPTIONED_HEIGHT)
-                .menuItem(item, live),
-        verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.xs, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    // The press is drawn apart, in its shape, which would cut off a word that is wider.
+    val press = remember { MutableInteractionSource() }
+    Box(
+        modifier = modifier.heightIn(min = CAPTIONED_HEIGHT).menuItem(item, live, press),
+        contentAlignment = Alignment.Center,
     ) {
-        item.icon?.let {
-            Icon(
-                imageVector = it,
-                contentDescription = null,
-                tint = if (item.active) FetchTheme.colors.accent else FetchTheme.colors.content,
-                modifier = Modifier.size(22.dp),
-            )
+        Spacer(Modifier.matchParentSize().clip(FetchTheme.shapes.control).indication(press, LocalIndication.current))
+        Column(
+            verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.xs),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            item.icon?.let {
+                Icon(
+                    imageVector = it,
+                    contentDescription = null,
+                    tint = if (item.active) FetchTheme.colors.accent else FetchTheme.colors.content,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            MenuCaption(item.shortLabel, isSnug, isWhole = true)
         }
-        MenuCaption(item.shortLabel, isSnug, isWhole = true)
     }
 }
 

@@ -1,12 +1,14 @@
 package org.iloni.fetch.core.engine.gecko
 
 import android.util.Log
+import androidx.annotation.OptIn
 import org.iloni.fetch.core.engine.DownloadedLanguage
 import org.iloni.fetch.core.engine.LanguagePair
 import org.iloni.fetch.core.engine.PageTranslator
 import org.iloni.fetch.core.engine.TranslationException
 import org.iloni.fetch.core.engine.TranslationLanguages
 import org.iloni.fetch.core.engine.TranslationProblem
+import org.mozilla.geckoview.ExperimentalGeckoViewApi
 import org.mozilla.geckoview.GeckoPreferenceController
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.TranslationsController.RuntimeTranslation
@@ -196,6 +198,7 @@ internal class RecentTargets(
         private const val TAG = "FetchTranslator"
         private const val PREF = "browser.translations.mostRecentTargetLanguages"
 
+        @OptIn(markerClass = [ExperimentalGeckoViewApi::class])
         fun ofGecko() =
             RecentTargets(
                 read = { GeckoPreferenceController.getGeckoPref(PREF).await()?.userValue as? String },
