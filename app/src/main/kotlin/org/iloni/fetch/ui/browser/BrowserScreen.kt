@@ -94,6 +94,7 @@ import org.iloni.fetch.appContainer
 import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.browser.AppLinkRequest
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.GoogleTranslate
 import org.iloni.fetch.browser.LinkPeek
 import org.iloni.fetch.browser.PeekPlace
 import org.iloni.fetch.browser.ReopenPlace
@@ -251,6 +252,7 @@ import org.iloni.fetch.ui.tabs.rememberNewTabEntrance
 import org.iloni.fetch.ui.tabs.rememberSwitcherPull
 import org.iloni.fetch.ui.tabs.rememberTabPicker
 import org.iloni.fetch.ui.tabs.rememberTabSelection
+import org.iloni.fetch.ui.translate.GoogleFailureNotice
 import org.iloni.fetch.ui.translate.TranslatablePage
 import org.iloni.fetch.ui.translate.TranslationFailureNotice
 import org.iloni.fetch.ui.translate.rememberIsTranslated
@@ -1770,8 +1772,9 @@ fun BrowserScreen(
                     watched = !page.isBlank && (menu.isPresent || BarAction.PinPage in pinned),
                 )
             val lastClosed by controller.reopenable.collectAsStateWithLifecycle()
-            val isTranslated = rememberIsTranslated(session)
+            val isTranslated = rememberIsTranslated(session) || GoogleTranslate.originalOf(page.url) != null
             TranslationFailureNotice(session, sheetOpen = sheetOpen && librarySheet == LibrarySheet.Translate)
+            GoogleFailureNotice(controller.googleFailures)
             val pageActions =
                 pageActions(
                     page = page,
@@ -2325,7 +2328,16 @@ fun BrowserScreen(
                         )
                     },
                 translatable =
-                    session?.takeIf { page.isOnWeb }?.let { TranslatablePage(it, controller.translator, page.url) },
+                    session?.takeIf { page.isOnWeb }?.let {
+                        TranslatablePage(
+                            session = it,
+                            translator = controller.translator,
+                            url = page.url,
+                            service = browserSettings.translationService,
+                            onGoogle = { language -> controller.translateWithGoogle(it, language) },
+                            onGoogleOriginal = { controller.showOriginalOfGoogle(it) },
+                        )
+                    },
                 isPrivate = tabs.isPrivate,
                 back = sheetBack,
                 takesBack = !covered,

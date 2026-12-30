@@ -34,6 +34,7 @@ internal data class ModelState(
  */
 internal class GeckoTranslator(
     private val start: () -> Unit,
+    private val recent: RecentTargets = RecentTargets.ofGecko(),
 ) : PageTranslator {
     /** The language of the user that GeckoView's list of models speaks of as English's ([downloadedLanguages]). */
     private var ownLanguage: String? = null
@@ -56,8 +57,17 @@ internal class GeckoTranslator(
                 .map { it.code }
                 .distinct()
         if (from.isEmpty() || to.isEmpty()) throw TranslationException(TranslationProblem.NoLanguages)
-        val preferred = ask(TranslationProblem.Failed) { RuntimeTranslation.preferredLanguages() }
-        return TranslationLanguages(from, to, preferred.orEmpty())
+        return TranslationLanguages(from, to, preferredTargets())
+    }
+
+    override suspend fun preferredTargets(): List<String> {
+        start()
+        return ask(TranslationProblem.Failed) { RuntimeTranslation.preferredLanguages() }.orEmpty()
+    }
+
+    override suspend fun noteTarget(language: String) {
+        start()
+        recent.note(language)
     }
 
     override suspend fun downloadSize(pair: LanguagePair): Long {
@@ -187,6 +197,13 @@ internal class RecentTargets(
             targets += pair.to
         }
 
+    /** Adds [language] as Gecko does after a translation of its own: the latest at the end, and three at most. */
+    suspend fun note(language: String) {
+        turns.withLock {
+            tryTo { write((read().languages() - language + language).takeLast(KEPT).joinToString(",")) }
+        }
+    }
+
     /**
      * Gecko tells of a translation right before it notes its language, so by the time it is asked here, it has. [told] is
      * the one it told of, or null if no more comes of any.
@@ -235,6 +252,7 @@ internal class RecentTargets(
 
     companion object {
         private const val TAG = "FetchTranslator"
+        private const val KEPT = 3
         private const val PREF = "browser.translations.mostRecentTargetLanguages"
 
         @OptIn(markerClass = [ExperimentalGeckoViewApi::class])
