@@ -91,6 +91,14 @@ class FakeBrowserEngine(
         trackingProtectionChanges += level
     }
 
+    /** What [setDeviceTheme] last gave. */
+    var isDeviceDark: Boolean? = null
+        private set
+
+    override fun setDeviceTheme(isDark: Boolean) {
+        isDeviceDark = isDark
+    }
+
     /** What [setDarkPages] last asked for. */
     var darkPages = false
         private set

@@ -56,6 +56,8 @@ class GeckoBrowserEngine(
 
     private val darkPages = LiveDarkPages()
 
+    private val deviceTheme = LiveDeviceTheme()
+
     private val installer =
         UBlockOriginInstaller(
             amo = HttpAmoClient(),
@@ -77,6 +79,7 @@ class GeckoBrowserEngine(
             iconLoader = PageIconLoader(GeckoIconFetcher(runtime), IsolatedSvgIconDrawer(appContext))
             imageLoader = PageImageLoader(GeckoImageFetcher(runtime))
             darkPages.attach(DarkPagesHelper(runtime)::apply)
+            deviceTheme.attach { isDark -> runtime.configurationChanged(nightConfiguration(isDark)) }
             linkPreviewHelper = LinkPreviewHelper(runtime).also { it.set(linkPreviews) }
             devConsoleHelper.start(runtime)
             runtime.activityDelegate = GeckoRuntime.ActivityDelegate { pending -> activities.start(pending) }
@@ -171,6 +174,8 @@ class GeckoBrowserEngine(
     override fun setTrackingProtection(level: TrackingProtection) {
         trackingProtection.set(level)
     }
+
+    override fun setDeviceTheme(isDark: Boolean) = deviceTheme.set(isDark)
 
     override fun setDarkPages(enabled: Boolean) {
         darkPages.update { it.copy(enabled = enabled) }

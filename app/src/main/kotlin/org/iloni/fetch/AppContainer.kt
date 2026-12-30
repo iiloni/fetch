@@ -248,6 +248,7 @@ class AppContainer(
     /** The activity's configuration, as it starts and with each change, which it handles itself. */
     fun onConfigurationChanged(configuration: Configuration) {
         systemDark.value = configuration.isNight
+        engine.setDeviceTheme(configuration.isNight)
     }
 
     val channel: ReleaseChannel = ReleaseChannel.fromFlavor(BuildConfig.FLAVOR)

@@ -41,6 +41,12 @@ interface BrowserEngine {
     fun setTrackingProtection(level: TrackingProtection)
 
     /**
+     * The device's theme, which pages are told (`prefers-color-scheme`) unless [setDarkPages] has them told dark. The
+     * engine hears of a change by itself only while it shows a page. Remembered until the engine starts; never starts it.
+     */
+    fun setDeviceTheme(isDark: Boolean)
+
+    /**
      * Darkens light pages ([enabled]), live and in every session: pages with a dark theme of
      * their own are asked for it and left as they are, others get dark colors made from theirs.
      * Sites can differ ([setDarkPageSites]). Remembered until the engine starts; never starts it.
