@@ -42,6 +42,7 @@ import org.iloni.fetch.tier.LayoutTierPolicy
 import org.iloni.fetch.tier.rememberFoldsBetweenTiers
 import org.iloni.fetch.tier.rememberWindowGeometry
 import org.iloni.fetch.ui.FetchAppTheme
+import org.iloni.fetch.ui.RecentsCover
 import org.iloni.fetch.ui.browser.BrowserScreen
 import org.iloni.fetch.ui.browser.pagePlaceAtStart
 import org.iloni.fetch.ui.downloads.DownloadNotices
@@ -85,6 +86,8 @@ import org.iloni.fetch.ui.updates.UpdatesHost
  * Fullscreen playback goes to picture-in-picture when the user leaves (spec: Media): the
  * activity keeps its parameters in step with the tab on screen, shows only the page while
  * the window is small, and pauses the media when the user closes that window.
+ *
+ * Android's app switcher shows nothing of private browsing ([RecentsCover]).
  */
 class MainActivity : ComponentActivity() {
     // Registered before the activity starts, as activity results require.
@@ -96,6 +99,8 @@ class MainActivity : ComponentActivity() {
     private var themeComposed = false
 
     private val splash = SplashHandoff()
+
+    private val recentsCover = RecentsCover(this)
 
     // The activity's, not the composition's: a link from another app closes Settings so its tab
     // shows, and a recreation keeps it open (saved below).
@@ -156,6 +161,7 @@ class MainActivity : ComponentActivity() {
                         },
                         covered = settingsOpen && !inPictureInPicture,
                         splash = splash,
+                        recentsCover = recentsCover,
                     )
                     val tabs by container.browser.tabs.collectAsStateWithLifecycle()
                     SettingsHost(
@@ -221,6 +227,11 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         openLink(intent)
         openDownloads(intent)
+    }
+
+    override fun onTopResumedActivityChanged(isTop: Boolean) {
+        super.onTopResumedActivityChanged(isTop)
+        recentsCover.onTopResumedChanged(isTop)
     }
 
     override fun onPause() {
