@@ -226,15 +226,13 @@ class SplitViewTest {
     fun theMenuOpensAndEndsASplitView() {
         openBlueThenRed()
         val whole = atRest(RED)
-        fetch.tap(fetch.described(R.string.bar_menu))
-        fetch.tap(fetch.labelled(R.string.split_menu))
+        fetch.tapInMenu(R.string.split_menu)
         fetch.awaitShown(fetch.labelled(R.string.split_pick_title))
         fetch.await("the page has the upper half") { isUpperHalf(find(RED), whole) }
         fetch.tap(fetch.described(R.string.split_pick_page))
         fetch.await("a tap on it brings it back") { isAt(whole, RED) }
 
-        fetch.tap(fetch.described(R.string.bar_menu))
-        fetch.tap(fetch.labelled(R.string.split_menu))
+        fetch.tapInMenu(R.string.split_menu)
         fetch.awaitShown(fetch.labelled(R.string.split_pick_title))
         // Only the two halves change places, and a page is laid out for its own.
         fetch.resizeDisplay(width = 2400, height = 1080, density = DENSITY)

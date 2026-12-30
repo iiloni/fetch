@@ -238,8 +238,7 @@ class DevConsoleTest {
     fun theWindowShowsWhatThePageLogsAndRunsWhatIsTyped() {
         fetch.open(strictPage("console.error('it broke'); window.greet = name => 'hi ' + name"))
         turn(on = true)
-        fetch.tap(fetch.described(R.string.bar_menu))
-        fetch.tap(fetch.labelled(R.string.devconsole_title))
+        fetch.tapInMenu(R.string.devconsole_title)
         // Nothing from before it was opened.
         fetch.tap(fetch.labelled(R.string.devconsole_reload))
         fetch.awaitShown(fetch.labelled("it broke"))
@@ -259,8 +258,7 @@ class DevConsoleTest {
         text("/api", "{\"name\":\"ada\"}".toByteArray(), "application/json")
         fetch.open(strictPage("fetch('/api')"))
         turn(on = true)
-        fetch.tap(fetch.described(R.string.bar_menu))
-        fetch.tap(fetch.labelled(R.string.devconsole_title))
+        fetch.tapInMenu(R.string.devconsole_title)
         fetch.tap(fetch.labelled(R.string.devconsole_tab_network))
         fetch.tap(fetch.labelled(R.string.devconsole_reload))
         // The page's own request is there too, though it began before the page did.
@@ -465,8 +463,7 @@ class DevConsoleTest {
     fun theStorageTabChangesACookieOfThePage() {
         fetch.open(cookiePage("/", "login=before; HttpOnly"))
         turn(on = true)
-        fetch.tap(fetch.described(R.string.bar_menu))
-        fetch.tap(fetch.labelled(R.string.devconsole_title))
+        fetch.tapInMenu(R.string.devconsole_title)
         fetch.tap(fetch.labelled(R.string.devconsole_tab_storage))
         fetch.tap(fetch.labelled("login"))
         fetch.tap(fetch.described(R.string.devconsole_storage_value))
@@ -486,8 +483,7 @@ class DevConsoleTest {
         fetch.open(strictPage("onresize = () => { document.title = 'Moved' }"))
         turn(on = true)
         val handle = fetch.described(R.string.library_parked, fetch.string(R.string.devconsole_title))
-        fetch.tap(fetch.described(R.string.bar_menu))
-        fetch.tap(fetch.labelled(R.string.devconsole_title))
+        fetch.tapInMenu(R.string.devconsole_title)
         val back = mapOf("a tap" to { fetch.tap(handle) }, "a pull" to { fetch.pullDown(handle, to = 0.5f) })
         for ((what, act) in back) {
             fetch.tap(fetch.described(R.string.devconsole_more))
