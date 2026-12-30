@@ -138,16 +138,19 @@ data class ToTopChrome(
 internal data class ToTopPlace(
     val onRight: Boolean,
     val lift: Dp,
+    /** Whether other pills move inwards to make its place. */
+    val sharesRow: Boolean = false,
 )
 
 /**
  * [ToTopChrome] on a round glass button. It rises into its [place] and sinks out of it, or only fades with reduced motion, and
- * takes no taps on its way out. [pulled] is how far a drag has the bar's pill, which it goes along with.
+ * takes no taps on its way out. Where it shares the row it is no more in sight than it has [room] for, from 0 to 1. [pulled] is how far a drag has the bar's pill, which it goes along with.
  */
 @Composable
 internal fun ToTopPill(
     toTop: ToTopChrome,
     place: ToTopPlace,
+    room: () -> Float,
     pulled: () -> Float,
     modifier: Modifier = Modifier,
 ) {
@@ -185,7 +188,7 @@ internal fun ToTopPill(
             Box(
                 Modifier
                     .align(BiasAbsoluteAlignment(if (stands.onRight) 1f else -1f, 1f))
-                    .fetchGlassFade { (1f - away.value).coerceIn(0f, 1f) }
+                    .fetchGlassFade { minOf(1f - away.value, if (stands.sharesRow) room() else 1f).coerceIn(0f, 1f) }
                     .fetchGlass(FetchTheme.glass, shape)
                     .clip(shape)
                     .then(

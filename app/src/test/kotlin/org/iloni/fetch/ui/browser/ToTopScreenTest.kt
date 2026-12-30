@@ -226,8 +226,48 @@ class ToTopScreenTest {
     }
 
     @Test
-    fun overAParkedPreviewAndAWindowsPillItHasARowOfItsOwn() {
+    fun aParkedPreviewMovesInwardsForItAndBack() {
         show()
+        open("One")
+        compose.runOnUiThread {
+            controller.peekAt("https://preview.example/")
+            engine.session.finishLoading(title = "Preview")
+            controller.parkPeek()
+        }
+        compose.waitForIdle()
+        val before = rect(PARKED_PILL_TAG)!!
+        page("One").scrollBackUp()
+        val button = rect(TO_TOP_TAG)!!
+        val pill = rect(PARKED_PILL_TAG)!!
+        assertEquals("in the preview's place", before.right, button.right, 1f)
+        assertEquals("on its row", pill.center.y, button.center.y, 1f)
+        assertTrue("right beside it: $pill $button", button.left - pill.right in 1f..px(16))
+        assertTrue("clear of Back and Forward", pill.left > rect(NAV_PILL_TAG)!!.right)
+        pass(TO_TOP_MS * 2)
+        assertFalse(isOffered())
+        assertEquals("back at the end", before.right, rect(PARKED_PILL_TAG)!!.right, 1f)
+    }
+
+    @Test
+    fun aWindowsPillMovesOverToo() {
+        showAllPills(PHONE)
+        val row = listOf(NAV_PILL_TAG, PARKED_PILL_TAG, WINDOW_PILL_TAG, TO_TOP_TAG).map { rect(it)!! }
+        for ((left, right) in row.zipWithNext()) assertTrue("$left $right", left.right < right.left)
+        for (pill in row) assertEquals("on one row", row.first().center.y, pill.center.y, 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun withoutRoomForAllOfThemItHasARowOfItsOwn() {
+        showAllPills(WindowGeometry(widthDp = 320f, heightDp = 640f))
+        val button = rect(TO_TOP_TAG)!!
+        for (tag in listOf(PARKED_PILL_TAG, WINDOW_PILL_TAG, NAV_PILL_TAG)) {
+            assertTrue("clear of $tag: $button", button.bottom < rect(tag)!!.top)
+        }
+    }
+
+    private fun showAllPills(geometry: WindowGeometry) {
+        show(geometry)
         open("One", "Two")
         compose.runOnUiThread {
             controller.floatTab(id("One"), ScreenSide.Left)
@@ -237,11 +277,6 @@ class ToTopScreenTest {
         }
         compose.waitForIdle()
         page("Two").scrollBackUp()
-        val button = rect(TO_TOP_TAG)!!
-        for (tag in listOf(PARKED_PILL_TAG, WINDOW_PILL_TAG, NAV_PILL_TAG)) {
-            val pill = rect(tag)!!
-            assertTrue("clear of $tag: $button $pill", button.bottom < pill.top)
-        }
     }
 
     @Test

@@ -601,8 +601,8 @@ On a long page, a small round glass button takes it back to its top.
   for a page that jumps or scrolls itself.
 - **It goes away by itself**: within a screen of the top, on scrolling down again, or after three seconds of rest **(default)**. That follows
   Android's "Time to take action", and is fifteen seconds with a screen reader.
-- **It stands across from Back and Forward**, over the bar's other end. While a parked preview, a window's pill or Reopen tab is there, it has a
-  row of its own above them. It stays at that height over a small or hidden bar **(default)**.
+- **It stands across from Back and Forward**, over the bar's other end. A parked preview and a window's pill there move
+  inwards for it and back. Where they don't all fit, or it is on the side of Back and Forward, it has a row of its own above them. It stays at that height over a small or hidden bar **(default)**.
 - **In split view** it acts on the page with the focus and stands over that pane, at the foot of the upper one of two. A floating window's own page
   has none; with a window at a side, the button is at the other.
 - **A tap scrolls smoothly**, however long the page is, and at once with reduced motion. The bar is back at the top, and pulling down refreshes as ever.
