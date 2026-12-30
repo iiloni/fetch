@@ -86,6 +86,9 @@ interface BrowserEngine {
     /** What each site keeps in regular browsing, to show and clear one by one. */
     val siteData: SiteDataStore
 
+    /** Translates pages on this device, and what it has downloaded for that. */
+    val translator: PageTranslator
+
     /** Who answers for each site's camera and microphone; without one, the user is always asked. */
     fun setCapturePolicy(policy: CapturePolicy?)
 

@@ -7,7 +7,7 @@ dock) and 0003 (sheets at the side).
 
 ## What the sheets share
 
-- `LibrarySheetHost` (`ui/browser`) shows them, over `LibraryRepositories` and `FetchDownloadManager`. The open site's settings are in the same host ([sites.md](sites.md)).
+- `LibrarySheetHost` (`ui/browser`) shows them, over `LibraryRepositories` and `FetchDownloadManager`. The open site's settings and the page's translation are in the same host ([sites.md](sites.md), [translate.md](translate.md)).
 - `SwipeAway` (`ui/`) swipes a sheet away, up or down. It follows the finger from the header, or from the list when the gesture
   starts at the end it pulls against, and leaves the way it was swiped in place of the host's exit.
 - `LibraryListSheet` (`LibraryTiles.kt`) is the layout of all three: a header, rows on `libraryTile`s that round off at their group's ends

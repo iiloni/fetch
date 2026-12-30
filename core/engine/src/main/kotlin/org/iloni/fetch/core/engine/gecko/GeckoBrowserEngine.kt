@@ -20,6 +20,7 @@ import org.iloni.fetch.core.engine.EngineSettings
 import org.iloni.fetch.core.engine.ExternalApps
 import org.iloni.fetch.core.engine.LinkPreviews
 import org.iloni.fetch.core.engine.PagePlace
+import org.iloni.fetch.core.engine.PageTranslator
 import org.iloni.fetch.core.engine.SiteDataStore
 import org.iloni.fetch.core.engine.SitePermissions
 import org.iloni.fetch.core.engine.TrackingProtection
@@ -115,6 +116,9 @@ class GeckoBrowserEngine(
             runtime.storageController.clearDataFromBaseDomain(site, flags).await()
         }
 
+    /** Lazy like the runtime, which its first use starts. */
+    override val translator: PageTranslator = GeckoTranslator(start = { runtime })
+
     private val devConsoleHelper = DevConsoleHelper()
 
     override val devConsole: DevConsoleBridge get() = devConsoleHelper
@@ -155,6 +159,7 @@ class GeckoBrowserEngine(
             iconLoader,
             imageLoader,
             checkNotNull(linkPreviewHelper),
+            translator,
             // Looked up at each request, so sessions already open follow a change.
             capturePolicy = { url, private ->
                 capturePolicy?.permissionsFor(url, private) ?: CapturePermissions()

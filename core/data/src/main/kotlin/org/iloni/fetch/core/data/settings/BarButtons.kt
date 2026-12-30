@@ -43,6 +43,9 @@ enum class BarAction(
 
     /** Has the page stand in a window over the others, and that window in and out. */
     FloatingWindow("floating_window"),
+
+    /** Translates the page, or shows how that is going and the way back. */
+    Translate("translate"),
     SiteSettings("site_settings"),
     Settings("settings"),
     ;

@@ -59,6 +59,7 @@ import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.LinkTap
 import org.iloni.fetch.core.engine.PagePlace
+import org.iloni.fetch.core.engine.PageTranslator
 import org.iloni.fetch.core.engine.extensions.ExtensionManager
 import org.iloni.fetch.tier.LayoutTier
 import java.lang.ref.WeakReference
@@ -201,6 +202,9 @@ class BrowserController(
 
     /** The engine's add-ons (uBlock Origin), for the ad blocker banner over the page. */
     val extensions: ExtensionManager get() = engine.extensions
+
+    /** What translates pages, for the sheet that asks for it. */
+    val translator: PageTranslator get() = engine.translator
 
     /** What pages log, for the dev console. */
     val devConsole: DevConsoleBridge get() = engine.devConsole

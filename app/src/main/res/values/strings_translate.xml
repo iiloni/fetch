@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Translating a page (spec: Page translation) -->
+    <string name="translate_page">Translate page</string>
+    <!-- Under its icon in the menu -->
+    <string name="translate_short">Translate</string>
+    <string name="translate_on_device">On your device. The page isn’t sent anywhere.</string>
+    <string name="translate_from">From</string>
+    <string name="translate_to">To</string>
+    <string name="translate_from_title">Translate from</string>
+    <string name="translate_to_title">Translate to</string>
+    <string name="translate_choose">Choose a language</string>
+    <string name="translate_back">Back</string>
+    <!-- The page's language, by name -->
+    <string name="translate_unknown_language">Fetch can’t translate from %1$s. If the page is in another language, choose it.</string>
+    <string name="translate_loading">Loading languages…</string>
+    <string name="translate_checking">Checking what it needs…</string>
+    <!-- A size, such as 31 MB -->
+    <string name="translate_download">Needs a one-time download of %1$s, and works offline after that.</string>
+    <string name="translate_download_metered">Needs a one-time download of %1$s, and works offline after that. Your connection may charge for data.</string>
+    <string name="translate_start">Translate</string>
+    <string name="translate_download_start">Download and translate</string>
+    <string name="translate_downloading">Downloading %1$s…</string>
+    <string name="translate_preparing">Getting ready…</string>
+    <string name="translate_working">Translating…</string>
+    <string name="translate_done">Translated. The rest of the page follows as you scroll.</string>
+    <string name="translate_original">Show original</string>
+    <!-- Both load the page again -->
+    <string name="translate_original_note">Showing the original loads the page again.</string>
+    <string name="translate_original_offline">You’re offline. Changing it loads the page again, which needs a connection.</string>
+    <string name="translate_retry">Try again</string>
+    <string name="translate_problem_unsupported">This device can’t translate pages.</string>
+    <string name="translate_problem_languages">Couldn’t load the languages. Check your connection.</string>
+    <string name="translate_problem_download">Couldn’t download what this translation needs. Check your connection.</string>
+    <string name="translate_problem_page">This page can’t be translated.</string>
+    <string name="translate_problem_failed">Couldn’t translate this page.</string>
+
+    <!-- Its page in Settings -->
+    <string name="settings_page_translation">Translation</string>
+    <string name="translation_languages">Downloaded languages</string>
+    <string name="translation_languages_footer">Fetch translates pages on your device. It downloads a language the first time you translate from or to it.</string>
+    <string name="translation_none">No languages downloaded</string>
+    <string name="translation_reading">Loading languages…</string>
+    <string name="translation_delete">Delete</string>
+    <!-- A language's name -->
+    <string name="translation_delete_title">Delete %1$s?</string>
+    <!-- A size, such as 31 MB -->
+    <string name="translation_delete_body">This frees %1$s. Fetch downloads it again when you next need it.</string>
+    <string name="translation_delete_failed">Couldn’t delete %1$s</string>
+</resources>

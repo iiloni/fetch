@@ -79,6 +79,7 @@ pages).
 | Held links and images | `EngineEvent.LongPressed` with a `PageHold`: a `PageLink`, a `PageImage` or both |
 | A held image's picture | `loadImage`, by `PageImageLoader` over `GeckoWebExecutor` in the session's browsing mode: cookies only to the page's own host or one above or below it, the page's origin as referrer, every redirect checked by `isLoadableImage`. It becomes a `DownloadRequest` named and typed by its first bytes, `ImageFormat` |
 | Selected text | `selection`, a `PageSelection`, while `setOffersSelectionActions`. `GeckoSelectionDelegate` leaves fields, and everything otherwise, to GeckoView's own floating toolbar, `FetchGeckoView.selectionToolbar` |
+| Translating the page | `translation`, a `PageTranslation`, with `translate` and `showOriginal`, by `TranslationTracker`; the languages are the engine's `translator` ([translate.md](translate.md)) |
 | Visits | Reported as they happen, never for private sessions |
 | Downloads | `EngineEvent.DownloadRequested`, for a response the engine will not display. `downloadRequestOf` builds the `DownloadRequest`: file name from `Content-Disposition` or the URL, type, length, the page it came from and Gecko's own response `body` |
 | Media | `EngineSessionState.media` (`MediaPlaybackState`), from GeckoView's media session, with `playMedia`, `pauseMedia` and `stopMedia` |
@@ -142,5 +143,5 @@ Once a day it asks AMO's v5 API for newer releases without installing them. `scr
 
 ## Fakes for other modules' tests
 
-`testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `startLoad` and `awaitPage` for a load whose page is still to come, `emptySurface`, `showPrompt`, `requestPermission`, `requestDownload`, `updateMedia`, `select` and find in page over `pageText`), `FakeSiteDataStore`, `FakeSitePermissions`,
+`testFixtures` hold `FakeBrowserEngine`, `FakeEngineSession` (with `startLoad` and `awaitPage` for a load whose page is still to come, `emptySurface`, `showPrompt`, `requestPermission`, `requestDownload`, `updateMedia`, `select` and find in page over `pageText`), `FakeSiteDataStore`, `FakeSitePermissions`, `FakePageTranslator` (and a session's `updateTranslation`),
 `FakeDevConsoleBridge` (`tell` plays the page) and `FakeExtensionManager`. `EngineSurface` shows an empty tagged box for a fake session.

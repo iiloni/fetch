@@ -29,6 +29,7 @@ enum class SettingsPage(
     Links(R.string.settings_page_links, SettingsSection.Browsing),
     Appearance(R.string.settings_page_appearance, SettingsSection.Browsing),
     Search(R.string.settings_page_search, SettingsSection.Browsing),
+    Translation(R.string.settings_page_translation, SettingsSection.Browsing),
     Tracking(R.string.settings_page_tracking, SettingsSection.Privacy),
     AdBlocker(R.string.settings_page_adblock, SettingsSection.Privacy),
     Sites(R.string.settings_page_sites, SettingsSection.Privacy),
@@ -53,6 +54,7 @@ enum class SettingsPage(
         get() =
             when (this) {
                 Search -> FetchIcons.Search
+                Translation -> FetchIcons.Translate
                 Links -> FetchIcons.Peek
                 Toolbar, ToolbarEditor -> FetchIcons.Toolbar
                 Appearance -> FetchIcons.Appearance

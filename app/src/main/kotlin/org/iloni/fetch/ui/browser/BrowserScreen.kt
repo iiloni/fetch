@@ -250,6 +250,9 @@ import org.iloni.fetch.ui.tabs.rememberNewTabEntrance
 import org.iloni.fetch.ui.tabs.rememberSwitcherPull
 import org.iloni.fetch.ui.tabs.rememberTabPicker
 import org.iloni.fetch.ui.tabs.rememberTabSelection
+import org.iloni.fetch.ui.translate.TranslatablePage
+import org.iloni.fetch.ui.translate.TranslationFailureNotice
+import org.iloni.fetch.ui.translate.rememberIsTranslated
 import org.iloni.fetch.ui.window.EdgePark
 import org.iloni.fetch.ui.window.PARK_HANDLE_DEPTH
 import org.iloni.fetch.ui.window.edge
@@ -1755,6 +1758,8 @@ fun BrowserScreen(
                     watched = !page.isBlank && (menu.isPresent || BarAction.PinPage in pinned),
                 )
             val lastClosed by controller.reopenable.collectAsStateWithLifecycle()
+            val isTranslated = rememberIsTranslated(session)
+            TranslationFailureNotice(session, sheetOpen = sheetOpen && librarySheet == LibrarySheet.Translate)
             val pageActions =
                 pageActions(
                     page = page,
@@ -1798,6 +1803,7 @@ fun BrowserScreen(
                     inSplit = split != null && !windowHasFocus,
                     isFloatingOut = tabs.floatingOut != null,
                     isPrivate = tabs.isPrivate,
+                    isTranslated = isTranslated,
                 )
             val editAddress = { startEditing(if (page.isBlank) openingUrl.orEmpty() else page.address) }
 
@@ -2306,6 +2312,8 @@ fun BrowserScreen(
                             isLoading = page.isLoading,
                         )
                     },
+                translatable =
+                    session?.takeIf { page.isOnWeb }?.let { TranslatablePage(it, controller.translator, page.url) },
                 isPrivate = tabs.isPrivate,
                 back = sheetBack,
                 takesBack = !covered,

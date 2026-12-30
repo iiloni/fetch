@@ -4,6 +4,8 @@
     <string name="split_share">Left pane %1$d percent</string>
     <string name="split_share_down">Upper pane %1$d percent</string>
     <string name="split_menu">Split view</string>
+    <!-- Under its icon in the menu, where there is little room -->
+    <string name="split_menu_tight">Split</string>
     <string name="split_swap">Swap sides</string>
     <string name="split_swap_down">Swap panes</string>
     <string name="split_exit">Exit split view</string>
