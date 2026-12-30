@@ -557,6 +557,17 @@ internal class GeckoEngineSession(
         view?.setVerticalClipping(verticalClipping(height, toolbarMaxHeight))
     }
 
+    override fun scrollToTop(smooth: Boolean) {
+        if (closed) return
+        placement.onUserInput()
+        selfScroll.onSentToTop()
+        session.panZoomController.scrollTo(
+            ScreenLength.zero(),
+            ScreenLength.top(),
+            if (smooth) PanZoomController.SCROLL_BEHAVIOR_SMOOTH else PanZoomController.SCROLL_BEHAVIOR_AUTO,
+        )
+    }
+
     override fun exitFullScreen() = session.exitFullScreen()
 
     override fun playMedia() {

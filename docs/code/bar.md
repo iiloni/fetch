@@ -157,6 +157,15 @@ the highlights. The engine's side is `PageFinder`.
 - From left to right the pills keep their order as the bar collapses, whichever side it goes to, so that they never cross.
 - As with the parked preview's, the toolbar height the engine is told leaves it out.
 
+## The button to the page's top
+
+- `ToTopOffer` says when: it follows every scroll report outside snapshot state, like `BarCollapse`, and only its coming and going recomposes.
+  `rememberToTopOffer` (`ui/browser/ToTop.kt`) feeds it the stage's page and ends it once that rests.
+- `ToTopPill`, from `ToTopChrome`, is placed by `BrowserBar` over the full bar's height, whatever the bar does. It takes the row above the other pills
+  while one may be in its place, also beside a small bar, so that it never crosses them. `ToTopChrome.side` and `paneFoot` are for split view.
+- The ad blocker banner goes above it (`BarAnchor.toTopRow`). The toolbar height the engine is told leaves it out.
+- `EngineSession.scrollToTop` does the scrolling. `SelfScrollRepair` leaves the page alone until it is there.
+
 ## The menu
 
 - `OverflowMenu` opens just above the bar's pill with its end over the menu button, which `BarAnchor` follows in either tier and on

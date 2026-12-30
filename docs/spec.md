@@ -593,6 +593,24 @@ it in any other way.
 its top, until the page is scrolled down and up again. A page at its top may have nowhere to scroll, so there a drag down on the
 page (24 dp), or a turn of the wheel, brings a hidden bar back, even if the page takes the touch for itself **(default)**.
 
+### Scroll to top
+
+On a long page, a small round glass button takes it back to its top.
+
+- **It appears once the user scrolls back up**, by 96 dp in one go, while at least two screens down **(default)**. Never on the way down, nor
+  for a page that jumps or scrolls itself.
+- **It goes away by itself**: within a screen of the top, on scrolling down again, or after three seconds of rest **(default)**. That follows
+  Android's "Time to take action", and is fifteen seconds with a screen reader.
+- **It stands across from Back and Forward**, over the bar's other end. While a parked preview, a window's pill or Reopen tab is there, it has a
+  row of its own above them. It stays at that height over a small or hidden bar **(default)**.
+- **In split view** it acts on the page with the focus and stands over that pane, at the foot of the upper one of two. A floating window's own page
+  has none; with a window at a side, the button is at the other.
+- **A tap scrolls smoothly**, however long the page is, and at once with reduced motion. The bar is back at the top, and pulling down refreshes as ever.
+- **It is out of the way** on typing, in Find in page, with the page's keyboard, in the menu, sheets, tab switcher and Settings, and in fullscreen.
+- **The page is not laid out anew** for it: what is fixed to the page's foot may be under it for that short while.
+- Pages that scroll only a part of themselves have none, as the engine does not say where they are.
+- There is no setting for it **(default)**.
+
 ### Tab switcher
 
 A **grid** of tab cards, anchored to the bottom so the newest tabs and the New tab control

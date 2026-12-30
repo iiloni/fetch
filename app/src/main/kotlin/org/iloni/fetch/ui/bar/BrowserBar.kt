@@ -284,6 +284,9 @@ class BarAnchor {
     /** Where the pill that offers a closed tab was last, in the root's pixels. */
     internal var reopenBounds: Rect by mutableStateOf(Rect.Zero)
 
+    /** In which row over the bar the button to the page's top is, from 1; 0 without one there. */
+    internal var toTopRow: Int by mutableIntStateOf(0)
+
     /** Where the tab strip rests, in the root's pixels, or [Rect.Zero] while there is none. */
     var stripBounds: Rect by mutableStateOf(Rect.Zero)
         internal set
@@ -408,7 +411,8 @@ internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
  *
  * [reopen] offers a closed tab beside the Back / Forward pill, or in its place where there is none, and [parked] is
  * a preview put aside, across from both. That one stays as the bar collapses, and so does the pill of a [window] at the
- * top of the screen, at the end of the row, which leaves the preview's only its icon.
+ * top of the screen, at the end of the row, which leaves the preview's only its icon. [toTop] stands across from Back and
+ * Forward too, or in a row of its own above these while any of them has that place.
  */
 @Composable
 fun BrowserBar(
@@ -439,6 +443,7 @@ fun BrowserBar(
     reopen: ReopenChrome = ReopenChrome(),
     parked: ParkedChrome = ParkedChrome(),
     window: WindowChrome? = null,
+    toTop: ToTopChrome = ToTopChrome(),
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
@@ -868,6 +873,28 @@ fun BrowserBar(
                 { 0.dp },
                 { windowFromMini },
             ),
+        )
+        // Beside a window at a side there is only the place that Back and Forward have.
+        val isToTopRight =
+            if (navigation.clearOf != null) !navOnLeft else toTop.side?.let { it == ScreenSide.Right } ?: isParkedRight
+        // Also over a small bar, beside which the others are then: it never has to get past them on their way up or down.
+        val isOverPills =
+            parked.peek != null || window != null || reopen.tab != null ||
+                (isToTopRight != navOnLeft && floatingBeside > 0)
+        val toTopRow = if (isOverPills) 2 else 1
+        val isToTopShown = toTop.shown && isBrowsing && !hidden
+        if (anchor != null) {
+            SideEffect { anchor.toTopRow = if (isToTopShown && toTop.paneFoot == null) toTopRow else 0 }
+        }
+        val bottomInsetPx = with(LocalDensity.current) { bottomInset.toPx() }
+        ToTopPill(
+            toTop.copy(shown = isToTopShown, paneFoot = toTop.paneFoot?.let { foot -> { foot() - bottomInsetPx } }),
+            ToTopPlace(
+                onRight = isToTopRight,
+                lift = barHeight + spacing.pillMargin + (spacing.touchTarget + spacing.pillMargin) * (toTopRow - 1),
+            ),
+            pulled = { if (expanded) 0f else minOf(swipes.offsetY, 0f) },
+            Modifier.align(Alignment.BottomCenter).width(navSpan),
         )
         Box(
             modifier =

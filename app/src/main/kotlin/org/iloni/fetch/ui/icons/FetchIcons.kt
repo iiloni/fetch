@@ -175,6 +175,19 @@ object FetchIcons {
         }
     }
 
+    /** An arrow up to a line: the top of the page. */
+    val ToTop: ImageVector by lazy {
+        icon("ToTop") {
+            moveTo(6f, 5f)
+            lineTo(18f, 5f)
+            moveTo(12f, 20f)
+            lineTo(12f, 10f)
+            moveTo(7f, 14.5f)
+            lineTo(12f, 9.5f)
+            lineTo(17f, 14.5f)
+        }
+    }
+
     val ChevronDown: ImageVector by lazy {
         icon("ChevronDown") {
             moveTo(6f, 9f)

@@ -67,6 +67,39 @@ class PageTest {
     }
 
     @Test
+    fun theButtonTakesALongPageToItsTop() {
+        // The second is some 160 screens long.
+        for ((path, height) in listOf("/long" to 12_000, "/longer" to 150_000)) {
+            val down = height * 2 / 3
+            fetch.open(
+                site.page(
+                    path,
+                    "Long",
+                    // The first drag gets it far down, as many of them would.
+                    "<p>Top</p><script>addEventListener('touchend', " +
+                        "() => setTimeout(() => scrollTo(0, $down), 1000), { once: true })</script>",
+                    style = "body { height: ${height}px; background: #1E8C50 }",
+                ),
+            )
+            val button = fetch.described(R.string.bar_to_top)
+            fetch.dragPage(from = 0.55f, to = 0.2f)
+            fetch.await("the page is far down") { fetch.scrollY >= down }
+            assertTrue("not on the way down", !fetch.shows(button))
+
+            fetch.dragPage(from = 0.2f, to = 0.55f)
+            fetch.tap(button)
+            fetch.await("the page is at its top") { fetch.scrollY == 0 }
+            fetch.await("the button is gone") { !fetch.shows(button) }
+            fetch.awaitShown(fetch.described(R.string.bar_menu))
+            fetch.awaitPageShows(GREEN)
+
+            assertEquals("the page never loaded again", 1, site.requestsFor(path).size)
+            fetch.dragPage(from = 0.25f, to = 0.75f)
+            fetch.await("a pull refreshes it from there") { site.requestsFor(path).size == 2 }
+        }
+    }
+
+    @Test
     fun aPageThatScrollsItselfLeavesTheBarUntilTheUserDoes() {
         val menu = openAPageThatScrollsItself("/finger")
         fetch.dragPage(from = 0.55f, to = 0.2f)
