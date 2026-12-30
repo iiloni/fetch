@@ -86,7 +86,14 @@ class PageTest {
             fetch.await("the page is far down") { fetch.scrollY >= down }
             assertTrue("not on the way down", !fetch.shows(button))
 
-            fetch.dragPage(from = 0.2f, to = 0.55f)
+            // Every little way back up brings it, with the bar.
+            repeat(3) {
+                fetch.dragPage(from = 0.4f, to = 0.5f)
+                fetch.awaitShown(button)
+                fetch.dragPage(from = 0.5f, to = 0.3f)
+                fetch.await("the button goes with the bar") { !fetch.shows(button) }
+            }
+            fetch.dragPage(from = 0.4f, to = 0.5f)
             fetch.tap(button)
             fetch.await("the page is at its top") { fetch.scrollY == 0 }
             fetch.await("the button is gone") { !fetch.shows(button) }

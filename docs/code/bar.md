@@ -159,9 +159,9 @@ the highlights. The engine's side is `PageFinder`.
 
 ## The button to the page's top
 
-- `ToTopOffer` says when: it follows every scroll report outside snapshot state, like `BarCollapse`, and only its coming and going recomposes.
-  `rememberToTopOffer` (`ui/browser/ToTop.kt`) feeds it the stage's page and ends it once that rests.
-- `ToTopPill`, from `ToTopChrome`, is placed by `BrowserBar` over the full bar's height, whatever the bar does. The other pills move `toTopRoom` inwards for
+- It shows with the full bar while `rememberIsFarDown` (`ui/browser/ToTop.kt`), which follows every scroll report but only changes state
+  at a screen's height, says so.
+- `ToTopPill`, from `ToTopChrome`, is placed by `BrowserBar` over the full bar. The other pills move `toTopRoom` inwards for
   it, and it only shows as they have left its place. Without room for all (`toTopFits`), or on Back and Forward's side, it takes the row above. `ToTopChrome.side` and `paneFoot` are for split view.
 - The ad blocker banner goes above it (`BarAnchor.toTopRow`). The toolbar height the engine is told leaves it out.
 - `EngineSession.scrollToTop` does the scrolling. `SelfScrollRepair` leaves the page alone until it is there.

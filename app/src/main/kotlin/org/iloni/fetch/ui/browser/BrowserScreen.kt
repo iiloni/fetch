@@ -484,7 +484,7 @@ fun BrowserScreen(
             }
         }
     }
-    val toTop = rememberToTopOffer(stageSession, screen = window.heightDp.roundToInt())
+    val isFarDown = rememberIsFarDown(stageSession, screen = window.heightDp.roundToInt())
     // The window leaves it to the bar to say whose page it has.
     LaunchedEffect(windowHasFocus) {
         if (windowHasFocus && browserSettings.collapseStrategy == CollapseStrategy.Hide) collapse.expand()
@@ -2108,11 +2108,8 @@ fun BrowserScreen(
                     window = windowAtTop,
                     toTop =
                         ToTopChrome(
-                            shown = toTop.isOffered && chromeAtRest && !stagePage.isBlank && !switcherPull.isHeld,
-                            onClick = {
-                                toTop.used()
-                                stageSession?.scrollToTop(smooth = !reducedMotion)
-                            },
+                            shown = isFarDown && chromeAtRest && !stagePage.isBlank && !switcherPull.isHeld,
+                            onClick = { stageSession?.scrollToTop(smooth = !reducedMotion) },
                             side =
                                 toTopPane?.takeIf { splitRoom.axis == SplitAxis.Across }?.let {
                                     if (it == SplitSlot.First) ScreenSide.Left else ScreenSide.Right

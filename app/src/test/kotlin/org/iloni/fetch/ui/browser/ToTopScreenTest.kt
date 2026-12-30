@@ -1,7 +1,5 @@
 package org.iloni.fetch.ui.browser
 
-import android.content.Context
-import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +29,7 @@ import org.iloni.fetch.testing.testBrowserController
 import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.bar.BAR_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
+import org.iloni.fetch.ui.bar.MINI_PILL_TAG
 import org.iloni.fetch.ui.bar.NAV_PILL_TAG
 import org.iloni.fetch.ui.bar.PARKED_PILL_TAG
 import org.iloni.fetch.ui.bar.TO_TOP_TAG
@@ -44,7 +43,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** The button to the top of a long page: where it stands, what it scrolls, and what sends it away. */
@@ -152,33 +150,44 @@ class ToTopScreenTest {
             .assertContentDescriptionEquals("Scroll to top")
             .performClick()
         assertEquals(listOf(true), page("One").scrollsToTop)
-        page("One").goTo(3_000, 1_900, 1_000)
+        page("One").goTo(2_000, 0)
         pass(LANDING_MS)
-        assertFalse("nor on the way there", isOffered())
-    }
-
-    @Test
-    fun itLeavesOnceThePageRests() {
-        show()
-        open("One")
-        page("One").scrollBackUp()
-        pass(TO_TOP_MS / 2)
-        assertTrue(isOffered())
-        pass(TO_TOP_MS)
         assertFalse(isOffered())
     }
 
     @Test
-    fun exploringByTouchLeavesTimeToReachIt() {
-        val accessibility = compose.activity.getSystemService(Context.ACCESSIBILITY_SERVICE) as AccessibilityManager
-        shadowOf(accessibility).setTouchExplorationEnabled(true)
+    fun itComesAndGoesWithTheBar() {
         show()
         open("One")
+        val page = page("One")
+        compose.mainClock.autoAdvance = false
+        page.goTo(1_500, 3_000)
+        pass(LANDING_MS)
+        assertFalse("not on the way down", isOffered())
+        for (y in listOf(4_000, 3_000, 2_000)) {
+            page.goTo(y, y - 30)
+            pass(LANDING_MS)
+            assertTrue("as little up as brings the bar back, at $y", isOffered())
+            pass(20_000)
+            assertTrue("and it stays", isOffered())
+            page.goTo(y + 40)
+            pass(LANDING_MS)
+            assertFalse("down again", isOffered())
+        }
+        page.goTo(800, 700)
+        pass(LANDING_MS)
+        assertFalse("within the first screen", isOffered())
+    }
+
+    @Test
+    fun withExpandOnlyOnTapItComesWithTheTap() {
+        show(settings = BrowserSettings(expandOnlyOnTap = true))
+        open("One")
         page("One").scrollBackUp()
-        pass(TO_TOP_MS * 2)
-        assertTrue(isOffered())
-        pass(TO_TOP_EXPLORING_MS)
         assertFalse(isOffered())
+        compose.onNodeWithTag(MINI_PILL_TAG, useUnmergedTree = true).performClick()
+        pass(LANDING_MS)
+        assertTrue(isOffered())
     }
 
     @Test
@@ -199,14 +208,12 @@ class ToTopScreenTest {
         pass(LANDING_MS)
         assertFalse("under the menu", isOffered())
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        page("One").goTo(3_700)
         pass(LANDING_MS)
         assertTrue(isOffered())
         compose.runOnUiThread { covered = true }
         pass(LANDING_MS)
         assertFalse("under Settings", isOffered())
         compose.runOnUiThread { covered = false }
-        page("One").goTo(3_550)
         pass(LANDING_MS)
         assertTrue(isOffered())
         compose.runOnUiThread { page("One").update { it.copy(isFullScreen = true) } }
@@ -243,7 +250,8 @@ class ToTopScreenTest {
         assertEquals("on its row", pill.center.y, button.center.y, 1f)
         assertTrue("right beside it: $pill $button", button.left - pill.right in 1f..px(16))
         assertTrue("clear of Back and Forward", pill.left > rect(NAV_PILL_TAG)!!.right)
-        pass(TO_TOP_MS * 2)
+        page("One").goTo(2_000, 0)
+        pass(LANDING_MS)
         assertFalse(isOffered())
         assertEquals("back at the end", before.right, rect(PARKED_PILL_TAG)!!.right, 1f)
     }
