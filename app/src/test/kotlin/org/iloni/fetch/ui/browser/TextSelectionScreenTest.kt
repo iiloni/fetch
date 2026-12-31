@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import org.iloni.fetch.MainActivity
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.CollapseStrategy
@@ -40,6 +41,7 @@ import org.iloni.fetch.ui.bar.TAB_COUNT_TAG
 import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -156,6 +158,11 @@ class TextSelectionScreenTest {
         val chooser = shadowOf(compose.activity.application).nextStartedActivity
         val send = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
         assertEquals("some text", send?.getStringExtra(Intent.EXTRA_TEXT))
+        assertArrayEquals(
+            "Fetch takes links itself",
+            arrayOf(ComponentName(compose.activity, MainActivity::class.java)),
+            chooser.getParcelableArrayExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, ComponentName::class.java),
+        )
     }
 
     @Test

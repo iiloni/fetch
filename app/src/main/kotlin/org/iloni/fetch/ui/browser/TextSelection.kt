@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.iloni.fetch.R
+import org.iloni.fetch.ui.shareSheet
 
 /** Something another app does with selected text, such as translating it. */
 internal data class TextApp(
@@ -77,7 +78,7 @@ internal fun shareText(
 ) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text.take(MAX_TEXT))
     try {
-        context.startActivity(Intent.createChooser(send, context.getString(R.string.selection_share_chooser)))
+        context.startActivity(shareSheet(context, send, R.string.selection_share_chooser))
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(context, R.string.menu_share_none, Toast.LENGTH_SHORT).show()
     }

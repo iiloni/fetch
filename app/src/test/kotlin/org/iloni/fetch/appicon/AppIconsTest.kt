@@ -89,17 +89,18 @@ class AppIconsTest {
     }
 
     @Test
-    fun linksAndDirectLaunchesReachTheActivityWhicheverIconIsChosen() {
+    fun linksSharesAndDirectLaunchesReachTheActivityWhicheverIconIsChosen() {
         val packages = context.packageManager
         val link =
             Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))
                 .addCategory(Intent.CATEGORY_BROWSABLE)
                 .setPackage(context.packageName)
+        val share = Intent(Intent.ACTION_SEND).setType("text/plain").setPackage(context.packageName)
         // As `dev.sh android` starts it.
         val direct = Intent().setClassName(context.packageName, "org.iloni.fetch.MainActivity")
         for (icon in AppIcon.entries) {
             AppIcons(context, ReleaseChannel.Dev).select(icon)
-            for (intent in listOf(link, direct)) {
+            for (intent in listOf(link, share, direct)) {
                 val activity = packages.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)!!.activityInfo
                 assertEquals(MainActivity::class.java.name, activity.name)
                 assertTrue(activity.exported)

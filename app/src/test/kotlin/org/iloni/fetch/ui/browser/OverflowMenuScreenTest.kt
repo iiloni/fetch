@@ -1,5 +1,6 @@
 package org.iloni.fetch.ui.browser
 
+import android.content.ComponentName
 import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -42,6 +43,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.iloni.fetch.MainActivity
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.core.data.bookmarks.Bookmark
 import org.iloni.fetch.core.data.bookmarks.BookmarkFolder
@@ -69,6 +71,7 @@ import org.iloni.fetch.ui.library.FakeShortcutRepository
 import org.iloni.fetch.ui.library.fakeLibrary
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -215,6 +218,11 @@ class OverflowMenuScreenTest {
             assertEquals(Intent.ACTION_SEND, send.action)
             assertEquals("https://example.com/article", send.getStringExtra(Intent.EXTRA_TEXT))
             assertEquals("An article", send.getStringExtra(Intent.EXTRA_SUBJECT))
+            assertArrayEquals(
+                "Fetch takes links itself",
+                arrayOf(ComponentName(compose.activity, MainActivity::class.java)),
+                chooser.getParcelableArrayExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, ComponentName::class.java),
+            )
         }
         compose.onNodeWithTag(MENU_TAG).assertDoesNotExist()
     }

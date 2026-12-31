@@ -28,6 +28,9 @@ Fetch is a browser, not a web-app host:
   menu, a sheet, a held link's menu, a preview, Find in page, an address being typed or Settings. The switcher is gone
   at once, without its way back into a tab **(default)**. A dialog in which a page, a permission or a download waits for an answer
   stays unanswered.
+- **A link shared from another app** opens the same way, with Fetch picked in Android's share sheet. Of a text with words around it,
+  the first `http` or `https` link opens. Android offers Fetch for any shared text: one without a link opens nothing and a short message says
+  so, rather than searching for it **(default)**. What Fetch itself shares is not offered to that same Fetch **(default)**.
 
 The name, icon and accent are Fetch's own. It shares a design language with Catch, Throw and
 Bounce but no code, accounts or data.

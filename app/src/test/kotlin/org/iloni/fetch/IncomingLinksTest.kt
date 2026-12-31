@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.Looper
+import android.text.SpannedString
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -25,6 +26,7 @@ import org.iloni.fetch.ui.prompts.PROMPT_CONFIRM_DIALOG_TAG
 import org.iloni.fetch.ui.settings.SETTINGS_TAG
 import org.iloni.fetch.ui.tabs.TAB_SWITCHER_TAG
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -33,8 +35,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
 
-/** Links other apps send to Fetch (`ACTION_VIEW`), at launch and while it runs. */
+/** Links other apps send to Fetch (`ACTION_VIEW`) or share with it (`ACTION_SEND`), at launch and while it runs. */
 @RunWith(AndroidJUnit4::class)
 @Config(application = TestFetchApplication::class, qualifiers = "w411dp-h914dp")
 class IncomingLinksTest {
@@ -271,6 +274,68 @@ class IncomingLinksTest {
         shadowOf(Looper.getMainLooper()).idle()
         compose.onNodeWithTag(PROMPT_CONFIRM_DIALOG_TAG).assertExists()
         activity.pause().stop().destroy()
+    }
+
+    private fun share(text: CharSequence?) =
+        Intent(Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TEXT, text)
+            .setClass(app, MainActivity::class.java)
+
+    @Test
+    fun aSharedLinkOpensInANewRegularTabOverSettings() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java, view("https://one.example/")).setup()
+        shadowOf(Looper.getMainLooper()).idle()
+        app.container.browser.openTab("https://private.example/", isPrivate = true)
+        compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
+        compose.onNodeWithTag(MENU_SETTINGS_TAG).performClick()
+
+        activity.newIntent(share("Look at this: https://shared.example/post."))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        compose.onNodeWithTag(SETTINGS_TAG).assertDoesNotExist()
+        val tab = tabs.activeTab!!
+        assertEquals("https://shared.example/post", tab.url)
+        assertFalse(tab.isPrivate)
+        assertTrue(tab.openedByApp)
+        assertEquals(2, tabs.normalTabs.count { it.openedByApp })
+        assertNull(ShadowToast.getLatestToast())
+        activity.pause().stop().destroy()
+    }
+
+    @Test
+    fun sharedTextWithoutALinkOpensNothingAndSaysSo() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java, share("Just some words")).setup()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(tabs.normalTabs.none { it.openedByApp })
+        assertEquals(app.getString(R.string.shared_no_link), ShadowToast.getTextOfLatestToast())
+
+        ShadowToast.reset()
+        activity.newIntent(share("Just some words").addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY))
+        assertNull("it was said then", ShadowToast.getLatestToast())
+        activity.pause().stop().destroy()
+    }
+
+    @Test
+    fun onlyAWebLinkIsTakenFromWhatIsShared() {
+        assertEquals("https://example.com/", incomingWebUrl(share("https://example.com/")))
+        assertEquals("https://example.com/", incomingWebUrl(share(SpannedString("See https://example.com/."))))
+        assertNull(incomingWebUrl(share("javascript:alert(1)")))
+        assertNull(incomingWebUrl(share(null)))
+        assertNull("not a text", incomingWebUrl(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, 1)))
+        assertNull(
+            "its address is not what was shared",
+            incomingWebUrl(Intent(Intent.ACTION_SEND, Uri.parse("https://example.com/"))),
+        )
+        assertNull(
+            "a launch from recents replays an old link",
+            incomingWebUrl(share("https://example.com/").addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)),
+        )
+        val unreadable =
+            object : Intent(ACTION_SEND) {
+                override fun getCharSequenceExtra(name: String?): CharSequence = throw RuntimeException("hostile")
+            }
+        assertNull(incomingWebUrl(unreadable))
     }
 
     @Test
