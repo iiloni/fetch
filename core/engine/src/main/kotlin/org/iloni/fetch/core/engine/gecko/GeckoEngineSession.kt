@@ -121,6 +121,7 @@ internal class GeckoEngineSession(
     private val imageLoader: PageImageLoader,
     private val linkPreviews: LinkPreviewHelper,
     private val translator: PageTranslator,
+    private val privateSessions: PrivateSessions,
     capturePolicy: CapturePolicy,
     storedChoice: suspend (PermissionQuestion) -> SitePermissionChoice,
     private val place: () -> PagePlace? = { null },
@@ -304,7 +305,13 @@ internal class GeckoEngineSession(
         session.textInput.setDelegate(keyboard)
         iconHelper.attach(session, ::onPageIcons)
         linkPreviews.attach(session, ::onLinkTap)
-        if (windowFor == null) open() else firstPage.expect(windowFor)
+        if (windowFor == null) {
+            open()
+        } else {
+            firstPage.expect(windowFor)
+            // GeckoView opens it, a message or two from now.
+            if (isPrivate) privateSessions.onOpening(this)
+        }
     }
 
     private fun open() {
@@ -317,6 +324,10 @@ internal class GeckoEngineSession(
             height = shownIn?.height ?: place?.height ?: display.heightPixels,
             toolbar = toolbarMaxHeight,
         )
+        if (!isPrivate) return
+        privateSessions.onOpening(this)
+        // Any question would do: Gecko answers the first once the page is there.
+        session.userAgent.accept({ privateSessions.onStarted(this) }, { privateSessions.onFailed(this) })
     }
 
     /** Shows this session in [target], taking it from any view that showed it before. */
@@ -595,12 +606,16 @@ internal class GeckoEngineSession(
     }
 
     override fun setShelved(shelved: Boolean) {
-        if (closed) return
-        session.settings.suspendMediaWhenInactive = shelved
+        if (!closed) setHushed(shelved)
+    }
+
+    /** Whether the page is hidden and silent. */
+    private fun setHushed(hushed: Boolean) {
+        session.settings.suspendMediaWhenInactive = hushed
         // Pausing does not reach the Web Audio API, which plays on in a hidden page.
-        audio.muteAudio(shelved)
+        audio.muteAudio(hushed)
         // A background page is inactive by now; one still on its way off the screen, or back on it, is not.
-        if (shelved || view != null) session.setActive(!shelved)
+        if (hushed || view != null) session.setActive(!hushed)
     }
 
     override fun setHistoryBefore(session: EngineSession) {
@@ -716,6 +731,7 @@ internal class GeckoEngineSession(
     override fun close() {
         if (closed) return
         closed = true
+        val isCapturing = state.value.isCapturing
         // Requests Gecko still sends while the session closes are refused at once.
         prompts.close()
         permissions.close()
@@ -728,6 +744,21 @@ internal class GeckoEngineSession(
         mediaSession = null
         mutableState.update { it.copy(media = it.media.deactivated(), isCapturing = false) }
         view?.let(::detach)
+        if (!isPrivate) return endSession()
+        // Nothing keeps a camera or microphone on, whatever else is lost.
+        privateSessions.close(this, mayWait = !isCapturing, retire = ::retire, end = ::endSession)
+    }
+
+    /** The page is closed but there for a moment longer: out of sight, silent, going nowhere and refused what it asks. */
+    private fun retire() {
+        setHushed(true)
+        // Without one GeckoView refuses. The app's own permissions would be asked for over another page.
+        session.permissionDelegate = null
+        // A response that is a download already is no longer the page's, and goes on.
+        session.stop()
+    }
+
+    private fun endSession() {
         if (session.isOpen) session.close()
         // Only now does Gecko note no more.
         recentTargets?.putBack()
@@ -973,6 +1004,8 @@ internal class GeckoEngineSession(
             perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
             hasUserGesture: Boolean,
         ) {
+            // Also of the blank page that a window begins with.
+            if (isPrivate) privateSessions.onStarted(this@GeckoEngineSession)
             if (!firstPage.admitsLocation(url.orEmpty())) return
             // Whatever asks from here on may be the new page.
             sentOn = null
@@ -1002,6 +1035,7 @@ internal class GeckoEngineSession(
             session: GeckoSession,
             request: LoadRequest,
         ): GeckoResult<AllowOrDeny>? {
+            if (closed) return GeckoResult.fromValue(AllowOrDeny.DENY)
             val link =
                 LinkRequest(
                     uri = request.uri,
@@ -1327,7 +1361,12 @@ internal class GeckoEngineSession(
             devices: Array<GeckoSession.MediaDelegate.RecordingDevice>,
         ) {
             val capturing = devices.any { it.status == GeckoSession.MediaDelegate.RecordingDevice.Status.RECORDING }
-            if (!closed) mutableState.update { it.copy(isCapturing = capturing) }
+            if (!closed) {
+                mutableState.update { it.copy(isCapturing = capturing) }
+            } else if (capturing && session.isOpen) {
+                // Let to just before it was closed ([retire]).
+                session.close()
+            }
         }
     }
 

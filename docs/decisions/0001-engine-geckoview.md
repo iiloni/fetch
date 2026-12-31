@@ -366,7 +366,13 @@ often sends the user to another app for a password or a code. So a tab's opener 
 whatever keeps it: at most one more session each, but for windows that opened windows. That holds for what
 Fetch does; if Android ends the page's process or all of Fetch, the page comes back from its state and the sign-in
 starts over. One private session always stays open while private tabs remain, because
-Gecko discards the private context, and its sign-ins, with the last one.
+Gecko discards the private context, and its sign-ins, with the last one. That goes by the pages
+Gecko has, not by the sessions opened: a new one has none for some 300 ms. If the last page went in
+that time, private browsing ended and a private download still arriving failed (FET-243). So a private
+session that closes while its only successor is on its way really closes once that has its page. The
+page lives on that much longer, for five seconds at most: hidden, silent, loading nothing more and refused
+every permission. One that uses the camera or microphone closes at once, whatever is lost with it. When
+nothing private is on its way, private browsing ends at once.
 
 ## Consequences
 
