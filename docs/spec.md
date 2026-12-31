@@ -1029,7 +1029,9 @@ One tab of a set can stand in a window over the page, live, and be put away at t
   - **It gives way to them**: it is the icon alone where the others leave too little room for its name, and isn't there where they leave none. Its time stands still meanwhile **(default)**.
   - **Over a collapsed bar** it is the icon alone beside the mini-pill, as a parked preview is.
   - A page whose language is only a guess is not offered.
-  - **With Google Translate chosen** a tap opens its sheet, which says what Google learns, and nothing is sent before its button is tapped. Google's copies are not offered, nor is a site that was translated that way, until Fetch starts again **(default)**.
+  - **With Google Translate chosen** a tap opens its sheet, which says what Google learns, and nothing is sent before its button is tapped. Google's copies are not offered to be translated, nor is a site that was translated that way, until Fetch starts again **(default)**.
+- **While a page is shown translated**, on the device or as Google's copy, the same place has the pill as its icon alone, in the accent. A tap opens the sheet, with **Show original**. It has no time limit and doesn't depend on the switch for offers. It
+  moves over, gives way and goes down beside the mini-pill as the offer does. A swipe to a side hides it until the page is shown anew **(default)**.
 - **It is for this page only.** Back to a page that is still open finds it translated. A link, a reload, a restored or suspended tab and a tab reopened after a restart show the page in its own language, and nothing is
   translated without being asked for **(default)**. Two pages in split view, and one in a floating window, are each translated by themselves: the menu acts on the one with the focus.
 - **Find in page** looks through what the page shows: the translation where it was scrolled to, and the original further down.
@@ -1045,7 +1047,7 @@ Translate then opens Google's translated copy of the page in the tab ([ADR 0010]
   languages: Google makes out the page's own. It starts out as above, and both ways of translating go on from the same last language.
 - **A private tab, or an address on the user's own network** (localhost, private addresses, `.local`, names without a dot), is pointed out in the sheet, with **Translate on this device** first and **Send to Google anyway** below it.
 - **Never sent** are addresses that aren't `http` or `https`, and a user name and password in the address. What follows the `#` is not part of what is sent either, but the copy's scripts can read it.
-- **The way back** is Back, or **Show original** in the same place as above, also after following links in the copy, which stay with Google. Another language can be chosen there as well.
+- **The way back** is Back, or **Show original** in the same place as above and behind the same small pill, also after following links in the copy, which stay with Google. Another language can be chosen there as well.
 - **The copy is a page of Google's.** The address bar, sharing, bookmarks, history, site settings and a tab opened again have its `translate.goog` address **(default)**.
 - **If Google can't open the page,** its own page says so, and Back and Show original lead back. If Google can't be reached at all, a short message says that and the page loads again by itself **(default)**.
 

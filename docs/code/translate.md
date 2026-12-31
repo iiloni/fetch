@@ -29,6 +29,7 @@ Behavior: `docs/spec.md`, "Page translation". Decisions: ADR 0001 ("Pages are tr
 
 - `rememberTranslationOffer` (`ui/translate/TranslationOffer.kt`) decides whether there is one and keeps its time, which only runs while the pill is in sight and its menu closed.
 - `TranslationOffers` (`browser`) has the sites that were asked about, in memory, and what was chosen in private tabs. `TranslationOfferSettings` (`:core:data`) has the rest, in DataStore.
+- `rememberTranslatedPage`, in the same file, has the pill stay as the way back while a page is shown translated, on the device or as Google's copy.
 - `TranslationOfferPill` (`ui/bar`) draws it, and `BrowserBar` gives it its row ([bar.md](bar.md)).
 - A tap runs the menu entry's own action and marks the sheet's page as `isTakenUp`, with which `TranslateSheet` starts by itself if there is nothing to download.
 - With Google chosen the tap only opens its sheet. Google's copies are never offered, as they keep the original's `lang`, and the original's site counts as asked about once Google has been used for it.

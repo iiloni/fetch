@@ -258,6 +258,7 @@ import org.iloni.fetch.ui.translate.TranslatablePage
 import org.iloni.fetch.ui.translate.TranslationFailureNotice
 import org.iloni.fetch.ui.translate.TranslationOfferMenu
 import org.iloni.fetch.ui.translate.rememberIsTranslated
+import org.iloni.fetch.ui.translate.rememberTranslatedPage
 import org.iloni.fetch.ui.translate.rememberTranslationOffer
 import org.iloni.fetch.ui.translate.translationOfferItems
 import org.iloni.fetch.ui.window.EdgePark
@@ -2007,21 +2008,21 @@ fun BrowserScreen(
                     }
                 }
             val offerSettings = rememberLibraryWriter()
+            val shownUrl = page.url.takeIf { page.isOnWeb && page.hasPage }
             val offer =
                 rememberTranslationOffer(
                     offers = controller.translationOffers,
                     session = session,
                     // A copy of Google's says it is in the original's language.
-                    url =
-                        page.url.takeIf {
-                            page.isOnWeb && page.hasPage && GoogleTranslate.originalOf(it) == null
-                        },
+                    url = shownUrl?.takeIf { GoogleTranslate.originalOf(it) == null },
                     isPrivate = tabs.isPrivate,
                     settings = storedSettings?.translationOffers,
                     isInSight = barAnchor.showsOffer,
                     isHeld = offerMenuOpen,
                 )
             val offerShown = offer != null && chromeAtRest && !switcherPull.isHeld
+            val translated =
+                rememberTranslatedPage(session, shownUrl)?.takeIf { chromeAtRest && !switcherPull.isHeld }
             if (offerMenuOpen && !offerShown) offerMenuOpen = false
             val offerItems =
                 offer?.let {
@@ -2192,7 +2193,14 @@ fun BrowserScreen(
                                 }.takeIf { toTopPane == SplitSlot.First && splitRoom.axis == SplitAxis.Down },
                         ),
                     offer =
-                        TranslationOfferChrome(
+                        translated?.let {
+                            TranslationOfferChrome(
+                                language = it.language,
+                                isTranslated = true,
+                                onTranslate = { pageActions[BarAction.Translate]?.onClick?.invoke() },
+                                onDismiss = it.onHide,
+                            )
+                        } ?: TranslationOfferChrome(
                             language = offer?.takeIf { offerShown }?.language,
                             onTranslate = {
                                 offer?.onEnd?.invoke()

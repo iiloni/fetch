@@ -59,17 +59,26 @@ import org.iloni.fetch.core.engine.languageName
 import org.iloni.fetch.ui.icons.FetchIcons
 import kotlin.math.roundToInt
 
-/** The offer to translate a page from its [language], a BCP 47 tag; without one there is none. */
+/**
+ * The offer to translate a page from its [language], a BCP 47 tag, or the way back once it [isTranslated], where Google's copy of
+ * a page has no language to say.
+ */
 @Immutable
 data class TranslationOfferChrome(
     val language: String? = null,
+    /** The page is shown translated: the pill is the icon alone, in the accent. */
+    val isTranslated: Boolean = false,
     val onTranslate: () -> Unit = {},
     val onDismiss: () -> Unit = {},
     /** What holding the pill does. */
     val hold: GestureAction? = null,
     /** What assistive technology is offered beside the tap, before sending it away. */
     val moreActions: List<GestureAction> = emptyList(),
-)
+) {
+    val isThere: Boolean get() = language != null || isTranslated
+
+    fun hidden(): TranslationOfferChrome = copy(language = null, isTranslated = false)
+}
 
 /**
  * [TranslationOfferChrome] on a glass pill in the row over the bar (spec: Page translation), in its [place]: the icon, and what
@@ -87,7 +96,7 @@ internal fun TranslationOfferPill(
 ) {
     val motion = FetchTheme.motion
     val spacing = FetchTheme.spacing
-    val isShown = offer.language != null
+    val isShown = offer.isThere
     AnimatedVisibility(
         visible = isShown,
         modifier = modifier,
@@ -95,7 +104,7 @@ internal fun TranslationOfferPill(
         exit = ExitTransition.None,
     ) {
         // What it said, for its way out.
-        val language = rememberLast(offer.language) ?: return@AnimatedVisibility
+        val last = rememberLast(offer.takeIf { isShown }) ?: return@AnimatedVisibility
         val away =
             transition.animateFloat({ motion.bar(FetchMotion.FRACTION_THRESHOLD) }, label = "offer") { state ->
                 if (state == EnterExitState.Visible) 0f else 1f
@@ -103,8 +112,20 @@ internal fun TranslationOfferPill(
         val sweep = rememberPillSweep(offer.onDismiss)
         LaunchedEffect(isShown) { if (isShown) sweep.reset() }
         val name =
-            stringResource(R.string.translate_offer, languageName(language, LocalConfiguration.current.locales[0]))
-        val dismiss = GestureAction(stringResource(R.string.translate_offer_dismiss), offer.onDismiss)
+            last.language?.let {
+                stringResource(
+                    if (last.isTranslated) R.string.translate_shown else R.string.translate_offer,
+                    languageName(it, LocalConfiguration.current.locales[0]),
+                )
+            } ?: stringResource(R.string.translate_shown_google)
+        val dismiss =
+            GestureAction(
+                stringResource(
+                    if (last.isTranslated) R.string.translate_shown_dismiss else R.string.translate_offer_dismiss,
+                ),
+                offer.onDismiss,
+            )
+        val opens = stringResource(R.string.translate_shown_open).takeIf { last.isTranslated }
         val actions = (offer.moreActions + dismiss).mapNotNull { it.accessibilityAction() }
         val press = remember { MutableInteractionSource() }
         Box(
@@ -121,6 +142,7 @@ internal fun TranslationOfferPill(
                                 interactionSource = press,
                                 indication = null,
                                 role = Role.Button,
+                                onClickLabel = opens,
                                 onLongClickLabel = offer.hold?.label,
                                 onLongClick = offer.hold?.onPerform,
                                 onClick = offer.onTranslate,
@@ -144,6 +166,7 @@ internal fun TranslationOfferPill(
         ) {
             OfferGlass(
                 place,
+                last.isTranslated,
                 Modifier
                     .onGloballyPositioned { if (isShown) onPlace(it.boundsInRoot()) }
                     .fetchGlassFade { minOf(1f - away.value, room()).coerceIn(0f, 1f) * sweep.sight() }
@@ -159,11 +182,12 @@ internal fun TranslationOfferPill(
 @Composable
 private fun OfferGlass(
     place: ParkedPlace,
+    isTranslated: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val motion = FetchTheme.motion
     val spacing = FetchTheme.spacing
-    val isNamed = !place.iconOnly && !place.isMini
+    val isNamed = !place.iconOnly && !place.isMini && !isTranslated
     val height by animateDpAsState(
         if (place.isMini) MINI_PILL_HEIGHT else spacing.touchTarget,
         motion.quick(),
@@ -179,7 +203,8 @@ private fun OfferGlass(
             FetchIcons.Translate,
             contentDescription = null,
             Modifier.padding(start = inset, end = apart).size(ICON),
-            tint = FetchTheme.colors.accent,
+            // As the bar's own buttons have it: in the accent while it is on.
+            tint = if (isTranslated) FetchTheme.colors.accent else FetchTheme.colors.content,
         )
         AnimatedVisibility(
             visible = isNamed,

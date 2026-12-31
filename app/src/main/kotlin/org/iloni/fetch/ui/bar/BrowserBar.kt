@@ -419,7 +419,7 @@ internal fun Modifier.recordingInto(face: GraphicsLayer): Modifier =
  * a preview put aside, across from both. That one stays as the bar collapses, and so does the pill of a [window] at the
  * top of the screen, at the end of the row, which leaves the preview's only its icon. [toTop] stands across from Back and
  * Forward too, at the very end, and these move inwards for it, or in a row of its own above where that has no room. The
- * [offer] of a translation stands over all of them, and only while that leaves it room.
+ * [offer] of a translation, or the way back from one, stands over all of them, and only while that leaves it room.
  */
 @Composable
 fun BrowserBar(
@@ -711,7 +711,7 @@ fun BrowserBar(
                 !toTopFits
             } else {
                 floatingBeside > 0 || reopen.tab != null || parked.peek != null ||
-                    (joinsNav && offer.language != null)
+                    (joinsNav && offer.isThere)
             }
         val toTopRoom =
             if (isToTopShown && toTop.paneFoot == null && isToTopAcross && toTopFits) toTopStep else 0.dp
@@ -731,8 +731,8 @@ fun BrowserBar(
                     else -> PARKED_NAME_FROM + spacing.sm
                 }
         val offerNamed = translationOfferWidth()
-        val isOfferIconOnly = offerSpace < offerNamed + spacing.sm
-        val fitsOffer = offer.language != null && offerSpace >= spacing.touchTarget + spacing.sm
+        val isOfferIconOnly = offer.isTranslated || offerSpace < offerNamed + spacing.sm
+        val fitsOffer = offer.isThere && offerSpace >= spacing.touchTarget + spacing.sm
         val offerRoom =
             if (fitsOffer) (if (isOfferIconOnly) spacing.touchTarget else offerNamed) + spacing.sm else 0.dp
         Box(
@@ -815,7 +815,7 @@ fun BrowserBar(
         val takenByOthers = takenByParked + besideMini + takenByToTop
         val offerStepMini = MINI_PILL_HEIGHT + spacing.sm
         val fitsOfferMini =
-            offer.language != null && miniPillLeaves(maxWidth, miniBias, takenByOthers + offerStepMini)
+            offer.isThere && miniPillLeaves(maxWidth, miniBias, takenByOthers + offerStepMini)
         val takenByOffer = if (fitsOfferMini) offerStepMini else 0.dp
         val miniMaxWidth = miniPillMaxWidth(maxWidth, miniBias, takenByOthers + takenByOffer)
         val miniSide by animateFractionAsState(if (isRightOfMini) 1f else 0f, motion.bar, label = "miniSide")
@@ -924,7 +924,7 @@ fun BrowserBar(
         val showsOffer = isBrowsing && !hidden && if (mode == BarMode.Collapsed && !alone) fitsOfferMini else fitsOffer
         if (anchor != null) SideEffect { anchor.showsOffer = showsOffer }
         TranslationOfferPill(
-            if (showsOffer) offer else offer.copy(language = null),
+            if (showsOffer) offer else offer.hidden(),
             ParkedPlace(
                 onRight = isParkedRight,
                 isRightOfMini = isRightOfMini,

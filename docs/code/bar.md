@@ -173,6 +173,7 @@ the highlights. The engine's side is `PageFinder`.
 - It takes what the others leave (`offerSpace` in `BrowserBar`): its name, the icon alone, or nothing (`BarAnchor.showsOffer`), which also stops its time. Another pill on this strip has to count there.
 - `ParkedPill` and `ReopenPill` leave it `offerRoom`, and the mini-pill `takenByOffer`. The toolbar height the engine is told leaves it out.
 - `PillSweep` is the swipe that sends it or a parked preview away.
+- With `isTranslated` it is the icon alone, in the accent: the page is translated, and the pill is the way back.
 - Its hold opens a `PeekMenu` over `BarAnchor.offerBounds`. The rest is in [translate.md](translate.md).
 
 ## The menu

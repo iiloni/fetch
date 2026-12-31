@@ -267,9 +267,9 @@ class TranslationOfferScreenTest {
         val page = open("uno")
         tap(OFFER_PILL_TAG)
         page.beTranslated()
-        assertFalse("translated", isOffered())
+        assertFalse("translated", isNamed())
         page.goOn("https://uno.example/next")
-        assertTrue(isOffered())
+        assertTrue(isNamed())
 
         page.beTranslated()
         tap(MENU_BUTTON_TAG)
@@ -277,6 +277,57 @@ class TranslationOfferScreenTest {
         tap(TRANSLATE_ORIGINAL_TAG)
         page.goOn("https://uno.example/next")
         assertFalse("shown as it was", isOffered())
+    }
+
+    // The way back
+
+    @Test
+    fun aTranslatedPageKeepsTheIconAndATapLeadsBackToTheOriginal() {
+        show(settings = BrowserSettings(translationOffers = TranslationOfferSettings(enabled = false)))
+        val page = open("uno")
+        page.beTranslated()
+        pass(OFFER_EXPLORING_MS * 2)
+        assertFalse("the icon alone", isNamed())
+        assertClear(NAV_PILL_TAG, BAR_TAG)
+        assertInRow(NAV_PILL_TAG)
+        assertEquals("at the bar's end", rect(BAR_TAG)!!.right, rect(OFFER_PILL_TAG)!!.right, 2f)
+        compose.onNodeWithTag(OFFER_PILL_TAG).assertContentDescriptionEquals("Translated from Spanish")
+
+        tap(OFFER_PILL_TAG)
+        assertEquals("nothing is translated by it", emptyList<LanguagePair>(), page.translations)
+        tap(TRANSLATE_ORIGINAL_TAG)
+        pass(2_000)
+        assertFalse(isOffered())
+    }
+
+    @Test
+    fun theIconOfATranslatedPageIsForThatPageAlone() {
+        show()
+        val page = open("uno")
+        page.beTranslated()
+        assertTrue(isOffered())
+        open("english", "en")
+        assertFalse("in another tab", isOffered())
+        act { controller.selectTab(id("uno")) }
+        assertTrue("back in its own", isOffered())
+        swipe(-250f)
+        assertFalse("sent away", isOffered())
+        page.goOn("https://uno.example/next")
+        page.beTranslated()
+        assertTrue("translated again", isOffered())
+    }
+
+    @Test
+    fun theIconOfATranslatedPageGoesDownBesideTheSmallBar() {
+        show(settings = BrowserSettings(expandOnlyOnTap = true))
+        val page = open("uno")
+        page.beTranslated()
+        act { parkPreview() }
+        assertClear(NAV_PILL_TAG, PARKED_PILL_TAG, BAR_TAG)
+        for (y in listOf(1_500, 3_000, 4_000)) act { page.scrollTo(y) }
+        pass(OFFER_EXPLORING_MS)
+        assertEquals("at its foot", rect(PARKED_PILL_TAG)!!.bottom, rect(OFFER_PILL_TAG)!!.bottom, 1f)
+        assertTrue(abs(rect(PARKED_PILL_TAG)!!.center.x - rect(OFFER_PILL_TAG)!!.center.x) >= px(44) - 1)
     }
 
     // What it does
@@ -454,10 +505,14 @@ class TranslationOfferScreenTest {
         show(settings = google)
         val page = open("uno")
         page.goOn("https://uno-example.translate.goog/?_x_tr_sl=auto&_x_tr_tl=en")
-        assertFalse("the copy", isOffered())
-        tap(MENU_BUTTON_TAG)
-        tap(MENU_TRANSLATE_TAG)
+        pass(OFFER_EXPLORING_MS)
+        assertFalse("the copy has the way back alone", isNamed())
+        compose.onNodeWithTag(OFFER_PILL_TAG).assertContentDescriptionEquals("Translated by Google")
+        page.goOn("https://uno-example.translate.goog/next?_x_tr_sl=auto&_x_tr_tl=en")
+        assertFalse("and so has the next one", isNamed())
+        tap(OFFER_PILL_TAG)
         tap(TRANSLATE_ORIGINAL_TAG)
+        assertEquals("https://uno.example/next", page.loadedUrls.last())
         page.goOn("https://uno.example/")
         assertFalse("the page the user asked for", isOffered())
         page.goOn("https://dos.example/")

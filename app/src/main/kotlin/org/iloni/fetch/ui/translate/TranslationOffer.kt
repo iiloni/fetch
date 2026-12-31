@@ -19,6 +19,7 @@ import androidx.core.content.getSystemService
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import org.iloni.fetch.R
+import org.iloni.fetch.browser.GoogleTranslate
 import org.iloni.fetch.browser.TranslationOffers
 import org.iloni.fetch.core.data.settings.TranslationOfferSettings
 import org.iloni.fetch.core.data.sites.siteOrigin
@@ -104,6 +105,32 @@ internal fun rememberTranslationOffer(
         offers.made(origin, isPrivate)
         isOver = true
     }
+}
+
+/** A page that is shown translated from a [language], which is null in Google's copy of one. */
+@Immutable
+internal data class TranslatedPage(
+    val language: String?,
+    /** The user would rather not have its pill. */
+    val onHide: () -> Unit,
+)
+
+/**
+ * The page at [url] of [session] while it is shown translated, on the device or as Google's copy, whoever asked for that. It has no time of its own:
+ * it lasts until the original is back, or the user hides it for this page.
+ */
+@Composable
+internal fun rememberTranslatedPage(
+    session: EngineSession?,
+    url: String?,
+): TranslatedPage? {
+    if (session == null) return null
+    val translation by key(session) { session.translation.collectAsStateWithLifecycle() }
+    val isCopy = remember(url) { url != null && GoogleTranslate.originalOf(url) != null }
+    val isTranslated = isCopy || translation.stage == Stage.Translated
+    var isHidden by remember(session, url, isTranslated) { mutableStateOf(false) }
+    if (url == null || !isTranslated || isHidden) return null
+    return TranslatedPage(translation.pair?.from.takeIf { !isCopy }) { isHidden = true }
 }
 
 private fun TranslationOfferSettings.excludes(
