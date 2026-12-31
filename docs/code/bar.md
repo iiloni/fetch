@@ -84,8 +84,8 @@ the user's buttons).
 - **Swipe through the history** has `HistorySwipes` lean the page through system Back's `BackPreview`, with an arrow, `HistorySwipeCue`, from the edge
   it leaves.
 - **Holds and double taps**: the tab count opens a new tab in the mode showing by default. The address, held or
-  double-tapped, does a `BarShortcut`, the menu button a `MenuHold` and the mini-pill a `MiniPillHold`: those and Edit address. The bar stays collapsed
-  after all of the mini-pill's but Edit address and what loads the page anew.
+  double-tapped, does a `BarShortcut`, the menu button a `MenuHold` and the mini-pill a `MiniPillHold`: those and Toggle two rows, or Edit address. The bar stays collapsed
+  after all of the mini-pill's but Edit address, New tab and what loads the page anew.
 
 ## While something is going on
 

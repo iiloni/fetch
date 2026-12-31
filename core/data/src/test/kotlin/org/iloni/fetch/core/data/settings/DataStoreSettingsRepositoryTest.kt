@@ -373,11 +373,12 @@ class DataStoreSettingsRepositoryTest {
             TabCountHold.entries.map { it.id },
         )
         assertEquals(
-            listOf("off", "copy_address", "reload", "bookmarks", "history", "share", "desktop_site", "home"),
+            listOf("off", "new_tab", "copy_address", "reload") +
+                listOf("bookmarks", "history", "share", "desktop_site", "home"),
             BarShortcut.entries.map { it.id },
         )
         assertEquals(
-            listOf("off", "edit_address", "copy_address", "reload") +
+            listOf("off", "edit_address", "new_tab", "copy_address", "reload") +
                 listOf("bookmarks", "history", "share", "desktop_site", "home"),
             MiniPillHold.entries.map { it.id },
         )

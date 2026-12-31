@@ -378,17 +378,17 @@ What a gesture on the bar does can be changed in Settings › Toolbar. This is h
 - **Hold the tab count**: `New tab` in the mode showing **(default)**, `New private tab`, `Close tab` or `Switch private mode`,
   which goes to the private tabs, opening the first one, or back to the regular ones, or `Off`. Close tab closes at once, as
   the menu's row does, and can be taken back the same way (see *Reopening a closed tab*).
-- **Hold the address** and **Double-tap the address**: `Off` **(default)**, `Copy address`, `Reload`, `Bookmarks`,
+- **Hold the address** and **Double-tap the address**: `Off` **(default)**, `New tab` in the mode showing, `Copy address`, `Reload`, `Bookmarks`,
   `History`, `Share`, `Desktop site` or `Home`. They are on the full bar in either tier, as the mini-pill has a choice of its own, and what
-  needs a page does nothing without one. Only while double-tap is on does a single tap wait a moment to open the address.
-- **Hold the menu button**: `Off` **(default)**, `New tab` in the mode showing, `Toggle two rows`, as with a swipe up, or any of what holding
+  needs a page does nothing without one. New tab on a new tab page not used yet stays on it and opens the address **(default)**. Only while double-tap is on does a single tap wait a moment to open the address.
+- **Hold the menu button**: `Off` **(default)**, `Toggle two rows`, as with a swipe up, or any of what holding
   the address can do. It is on the full bar in
   either tier and layout, whatever has the address's place meanwhile. What has nothing to act on, such as Reload on the
   new tab page or the rows of a phone on its side, leaves the button to its tap.
 - **Hold any other button**: chosen with the buttons themselves (see *Holding a button*).
 - **Hold the small bar**, the mini-pill of either tier: `Off` **(default)**, `Edit address` or any of what holding the address
   can do. **Edit address** opens the field with the keyboard straight from the small bar, whatever the page. With the others the bar
-  stays small **(default)**, but for `Reload`, `Desktop site` and `Home`, whose fresh load brings it back as every load does. A tap still
+  stays small **(default)**, but for `New tab`, which opens with the address ready, and `Reload`, `Desktop site` and `Home`, whose fresh load brings it back as every load does. A tap still
   brings it back, as does letting go of a hold while this is off or has nothing to act on.
 - **Pull down the page**: `Refresh` **(default)** or `Off`. The tab switcher, once a choice here, is the swipe up's; whoever had
   chosen it has Refresh **(default)**.

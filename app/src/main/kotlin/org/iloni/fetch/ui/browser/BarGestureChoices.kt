@@ -59,7 +59,8 @@ internal class GestureHooks(
 
 /**
  * The user's [gestures] as they are for the tab on screen (spec: Gestures), on the [unfolded] bar or the phone's. The shortcuts on the address, the menu button and the
- * mini-pill do what the menu's rows of the same name do ([actions]), and like them nothing where there is no page.
+ * mini-pill do what the menu's rows of the same name do ([actions]), and like them nothing where there is no page
+ * to do it to. New tab is in the mode showing.
  */
 @Composable
 internal fun barGestureActions(
@@ -104,20 +105,19 @@ internal fun barGestureActions(
                 SwipeDown.Off -> null
             },
         holdTabCount = tabCountHold(gestures.holdTabCount, tabs, controller, hooks),
-        holdAddress = barShortcut(gestures.holdAddress, actions, controller, hooks),
-        doubleTapAddress = barShortcut(gestures.doubleTapAddress, actions, controller, hooks),
+        holdAddress = barShortcut(gestures.holdAddress, tabs, actions, controller, hooks),
+        doubleTapAddress = barShortcut(gestures.doubleTapAddress, tabs, actions, controller, hooks),
         holdMenu =
             when (val hold = gestures.holdMenu) {
-                MenuHold.NewTab -> GestureAction(newTabLabel(tabs.isPrivate)) { hooks.onNewTab(tabs.isPrivate) }
                 MenuHold.ToggleRows -> hooks.rows
-                else -> hold.shortcut?.let { barShortcut(it, actions, controller, hooks) }
+                else -> hold.shortcut?.let { barShortcut(it, tabs, actions, controller, hooks) }
             },
         holdMiniPill =
             when (val shortcut = gestures.holdMiniPill.shortcut) {
                 // Needs no page, as a tap on the full bar's address does not.
                 null -> GestureAction(stringResource(R.string.bar_edit_address), hooks.onEditAddress)
 
-                else -> barShortcut(shortcut, actions, controller, hooks)
+                else -> barShortcut(shortcut, tabs, actions, controller, hooks)
             },
         holdButtons =
             buildMap {
@@ -295,6 +295,7 @@ private fun buttonHold(
 @Composable
 private fun barShortcut(
     shortcut: BarShortcut,
+    tabs: BrowserTabsState,
     actions: Map<BarAction, BrowserAction>,
     controller: BrowserController,
     hooks: GestureHooks,
@@ -305,6 +306,11 @@ private fun barShortcut(
     return when (shortcut) {
         BarShortcut.Off -> {
             null
+        }
+
+        // Needs no page: on a new tab page, which is used again, it readies the address.
+        BarShortcut.NewTab -> {
+            GestureAction(newTabLabel(tabs.isPrivate)) { hooks.onNewTab(tabs.isPrivate) }
         }
 
         // For the pages that can be shared: any other address is Fetch's own, or a whole file.
