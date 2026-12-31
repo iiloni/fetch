@@ -73,6 +73,9 @@ internal class FetchGeckoView(
      */
     var onUserInput: (() -> Unit)? = null
 
+    /** The user pressed a key that scrolls a page, unless the page has another use for it, or turned the wheel. */
+    var onScrollInput: (() -> Unit)? = null
+
     /** A finger went down on the page (true), or the last one left it. */
     var onTouch: ((down: Boolean) -> Unit)? = null
 
@@ -347,7 +350,10 @@ internal class FetchGeckoView(
     }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_SCROLL) onUserInput?.invoke()
+        if (event.actionMasked == MotionEvent.ACTION_SCROLL) {
+            onUserInput?.invoke()
+            onScrollInput?.invoke()
+        }
         // A mouse's right button.
         if (event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS) rememberTouch(event)
         return super.onGenericMotionEvent(event)
@@ -365,6 +371,7 @@ internal class FetchGeckoView(
     ): Boolean {
         // The volume and media keys come by here too, and do nothing to the page.
         if (!event.isSystem) onUserInput?.invoke()
+        if (keyCode in SCROLL_KEYS) onScrollInput?.invoke()
         return super.onKeyDown(keyCode, event)
     }
 
@@ -560,3 +567,15 @@ internal class PullGestureTracker(
         return wasPulling
     }
 }
+
+/** What Gecko scrolls a page for, if the page and its fields leave them alone. */
+private val SCROLL_KEYS =
+    setOf(
+        KeyEvent.KEYCODE_PAGE_DOWN,
+        KeyEvent.KEYCODE_PAGE_UP,
+        KeyEvent.KEYCODE_MOVE_HOME,
+        KeyEvent.KEYCODE_MOVE_END,
+        KeyEvent.KEYCODE_SPACE,
+        KeyEvent.KEYCODE_DPAD_UP,
+        KeyEvent.KEYCODE_DPAD_DOWN,
+    )

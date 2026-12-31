@@ -66,6 +66,8 @@ pages).
   find in page. From then on a page that scrolls itself passes for the user.
 - `SelfScrollRepair` puts a page right that has scrolled itself to its foot. With the bar in view, Gecko's compositor stops short of where the page went, by the
   height of the bar, and the top of what is in sight stays blank. So a page that moved without the user is scrolled by nothing, twice, once it rests or is back in sight.
+  That would stop a page in the middle of a smooth scroll, so it waits longer for a page that goes step by step, and after the wheel or a key that scrolls
+  (`FetchGeckoView.onScrollInput`).
 - `expectSize`, in GeckoView's package, gives a session's window the size and the room for the bar that its page will have on the screen, as it opens. Until its surface
   comes it would have none: a page that goes to its foot in that time could end a screen short of it, and any page would hear of a `resize` later (ADR 0001). The app says
   where pages go through `BrowserEngine.expectPagesAt` ([pages.md](pages.md)).

@@ -45,6 +45,21 @@ class FetchGeckoViewInputTest {
     }
 
     @Test
+    fun onlySomeKeysScroll() {
+        val scrolling = mutableListOf<Int>()
+        for (key in listOf(
+            KeyEvent.KEYCODE_A,
+            KeyEvent.KEYCODE_ENTER,
+            KeyEvent.KEYCODE_MOVE_HOME,
+            KeyEvent.KEYCODE_PAGE_DOWN,
+        )) {
+            view.onScrollInput = { scrolling += key }
+            view.onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key))
+        }
+        assertEquals(listOf(KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_PAGE_DOWN), scrolling)
+    }
+
+    @Test
     fun soIsAScreenReadersScrollButNotItsFocus() {
         val done = mutableListOf<Int>()
         val gecko =

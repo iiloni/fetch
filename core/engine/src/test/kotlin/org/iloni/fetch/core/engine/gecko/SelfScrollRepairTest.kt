@@ -55,6 +55,54 @@ class SelfScrollRepairTest {
             assertEquals("it went on by itself, long after", 2, realigned)
         }
 
+    /** As in FET-244: Home, pressed as the page moves for Page Down, would have ended where the page was. */
+    @Test
+    fun aPageThatAKeyScrollsIsLeftAloneThoughTheCompositorSaysSoLate() =
+        runTest {
+            val repair = repair()
+            repair.onScrollInput()
+            advanceTimeBy(260)
+            repair.onMoved(4)
+            repair.onScrollInput()
+            advanceTimeBy(500)
+            repair.onUserMoved()
+            advanceTimeBy(2_000)
+            assertEquals(0, realigned)
+        }
+
+    @Test
+    fun aKeyPutsOffWhatIsDue() =
+        runTest {
+            val repair = repair()
+            repair.onMoved(1_373)
+            advanceTimeBy(100)
+            repair.onScrollInput()
+            advanceTimeBy(900)
+            assertEquals("the key may be moving it", 0, realigned)
+            advanceTimeBy(1_000)
+            assertEquals("it was not", 2, realigned)
+        }
+
+    /** To a link in it, say. Realigned on its way, it would stop there. */
+    @Test
+    fun aPageThatScrollsSmoothlyMayBeSilentOnItsWay() =
+        runTest {
+            val repair = repair()
+            for (y in listOf(3, 360, 4_521, 11_900, 12_016)) {
+                repair.onMoved(y)
+                advanceTimeBy(450)
+            }
+            assertEquals(0, realigned)
+            advanceTimeBy(1_000)
+            assertEquals("it is realigned once it is there", 2, realigned)
+
+            repair.onMoved(20_165)
+            advanceTimeBy(50)
+            repair.onMoved(20_000)
+            advanceTimeBy(400)
+            assertEquals("a jump after that is put right as soon as ever", 4, realigned)
+        }
+
     @Test
     fun aPageSentToItsTopIsLeftAloneUntilItIsThere() =
         runTest {
