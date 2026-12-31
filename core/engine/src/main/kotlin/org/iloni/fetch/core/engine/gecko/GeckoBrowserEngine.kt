@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
 import org.iloni.fetch.core.engine.AndroidExternalApps
 import org.iloni.fetch.core.engine.BrowserEngine
@@ -97,6 +98,8 @@ class GeckoBrowserEngine(
 
     private val activities = ActivityForwarder()
 
+    private val privateSessions = PrivateSessions(MainScope())
+
     /** Android permissions the engine needs, shown by whichever session is on screen. */
     private val appPermissions = EngineRequestQueue<EnginePermissionRequest>()
 
@@ -160,6 +163,7 @@ class GeckoBrowserEngine(
             imageLoader,
             checkNotNull(linkPreviewHelper),
             translator,
+            privateSessions,
             // Looked up at each request, so sessions already open follow a change.
             capturePolicy = { url, private ->
                 capturePolicy?.permissionsFor(url, private) ?: CapturePermissions()

@@ -121,6 +121,7 @@ internal class GeckoEngineSession(
     private val imageLoader: PageImageLoader,
     private val linkPreviews: LinkPreviewHelper,
     private val translator: PageTranslator,
+    private val privateSessions: PrivateSessions,
     capturePolicy: CapturePolicy,
     storedChoice: suspend (PermissionQuestion) -> SitePermissionChoice,
     private val place: () -> PagePlace? = { null },
@@ -317,6 +318,10 @@ internal class GeckoEngineSession(
             height = shownIn?.height ?: place?.height ?: display.heightPixels,
             toolbar = toolbarMaxHeight,
         )
+        if (!isPrivate) return
+        privateSessions.onOpening(this)
+        // Any question would do: Gecko answers the first once the page is there.
+        session.userAgent.accept { privateSessions.onStarted(this) }
     }
 
     /** Shows this session in [target], taking it from any view that showed it before. */
@@ -595,12 +600,16 @@ internal class GeckoEngineSession(
     }
 
     override fun setShelved(shelved: Boolean) {
-        if (closed) return
-        session.settings.suspendMediaWhenInactive = shelved
+        if (!closed) setHushed(shelved)
+    }
+
+    /** Whether the page is hidden and silent. */
+    private fun setHushed(hushed: Boolean) {
+        session.settings.suspendMediaWhenInactive = hushed
         // Pausing does not reach the Web Audio API, which plays on in a hidden page.
-        audio.muteAudio(shelved)
+        audio.muteAudio(hushed)
         // A background page is inactive by now; one still on its way off the screen, or back on it, is not.
-        if (shelved || view != null) session.setActive(!shelved)
+        if (hushed || view != null) session.setActive(!hushed)
     }
 
     override fun setHistoryBefore(session: EngineSession) {
@@ -728,6 +737,10 @@ internal class GeckoEngineSession(
         mediaSession = null
         mutableState.update { it.copy(media = it.media.deactivated(), isCapturing = false) }
         view?.let(::detach)
+        if (isPrivate) privateSessions.close(this, quiet = { setHushed(true) }, end = ::endSession) else endSession()
+    }
+
+    private fun endSession() {
         if (session.isOpen) session.close()
         // Only now does Gecko note no more.
         recentTargets?.putBack()

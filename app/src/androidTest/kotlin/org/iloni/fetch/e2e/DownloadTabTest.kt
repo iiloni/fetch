@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.MainActivity
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.downloads.DownloadStatus
+import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.downloads.DownloadItem
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -107,6 +108,34 @@ class DownloadTabTest {
         fetch.awaitShown(fetch.labelled(R.string.new_tab_private_title))
     }
 
+    /**
+     * The same, with the engine so busy that the new tab page's session comes up long after the tab closed. Without one in
+     * between Gecko ends private browsing, with this download and the site's cookies (FET-243).
+     */
+    @Test
+    fun theLastPrivateTabWaitsForTheNextOne() {
+        serveFile("Set-Cookie" to "kept=yes; Path=/")
+        fetch.open(site.page("/regular", "Regular", "Regular"))
+        fetch.openPrivateTab()
+        fetch.type(fetch.described(R.string.address_field), file)
+        fetch.tap(fetch.described(R.string.address_go))
+        fetch.awaitShown(fetch.labelled(R.string.download_confirm_title))
+        val downloads = fetch.container.downloadManager
+        val others = mutableListOf<EngineSession>()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            repeat(SESSIONS_BEFORE) { others += fetch.container.engine.createSession() }
+            downloads.confirm(checkNotNull(downloads.pending.value))
+        }
+        fetch.await("the tab is gone") { tabsOfFile() == 0 }
+        awaitItem { true }
+        fetch.staysTrue("the download goes on", GAP_MS) { items().single().status == DownloadStatus.Running }
+        assertGoneAndSaved()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { others.forEach { it.close() } }
+
+        fetch.goTo(site, site.page("/after", "After", "After"))
+        assertEquals("kept=yes", site.requestsFor("/after").first().headers["cookie"])
+    }
+
     @Test
     fun aPrivateLinksTabGoesAndItsPageIsBack() {
         serveFile()
@@ -139,12 +168,12 @@ class DownloadTabTest {
         fetch.awaitPage(here)
     }
 
-    private fun serveFile() {
+    private fun serveFile(vararg headers: Pair<String, String>) {
         val half = contents.size / 2
         site.serve("/$name") {
             FixtureSite.Response(
                 type = "application/octet-stream",
-                headers = mapOf("Content-Disposition" to "attachment; filename=\"$name\""),
+                headers = mapOf("Content-Disposition" to "attachment; filename=\"$name\"", *headers),
                 body = contents.copyOf(half),
                 announcedLength = contents.size,
                 rest = {
@@ -186,6 +215,12 @@ class DownloadTabTest {
         }
 
     private companion object {
+        /** The engine opens these first, which takes it longer than it does to close a tab. */
+        const val SESSIONS_BEFORE = 6
+
+        /** Longer than the download took to fail once private browsing had ended: half a second. */
+        const val GAP_MS = 3_000L
+
         const val STYLE =
             ".all { position: fixed; inset: 0; width: 100%; height: 60%; border: 0; background: #DDD; font-size: 32px }"
     }
