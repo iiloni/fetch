@@ -3,10 +3,12 @@ package org.iloni.fetch
 import android.content.Intent
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.os.BadParcelableException
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewTreeObserver
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -67,8 +69,8 @@ import org.iloni.fetch.ui.updates.UpdatesHost
  * itself (`android:configChanges`, ADR 0003), so folding, rotating, resizing in multi-window
  * or attaching a keyboard never recreates it: the page keeps its surface and scroll position,
  * and the screen keeps what it shows. The tabs live in `AppContainer`, so a recreation that
- * does happen still keeps them. It is a single instance (`singleTask`): a link from another
- * app arrives in [onNewIntent] and opens as a new tab, and so does a page's icon on the home screen, for the tab
+ * does happen still keeps them. It is a single instance (`singleTask`): a link that another
+ * app opens or shares arrives in [onNewIntent] and opens as a new tab, and so does a page's icon on the home screen, for the tab
  * that has the page already ([HomeScreenShortcuts]).
  *
  * It is also where the engine starts system screens it needs a result from (WebAuthn's
@@ -339,7 +341,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openLink(intent: Intent?) {
-        val url = intent?.let(::incomingWebUrl) ?: return
+        val url = incomingWebUrl(intent)
+        if (intent == null || url == null) {
+            if (isShare(intent)) Toast.makeText(this, R.string.shared_no_link, Toast.LENGTH_SHORT).show()
+            return
+        }
         val browser = appContainer.browser
         // A page's icon on the home screen. Another app can't pass for one.
         if (HomeScreenShortcuts.isFrom(intent)) browser.showPage(url) else browser.openFromApp(url)
@@ -432,13 +438,31 @@ internal fun splashThemeFor(
         }
     }
 
+/** Whether another app has just shared something, a launch from recents left out as in [incomingWebUrl]. */
+private fun isShare(intent: Intent?): Boolean =
+    intent?.action == Intent.ACTION_SEND && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+
 /**
- * The web address another app asked Fetch to open (`ACTION_VIEW`), or null. The activity is
+ * The web address another app asked Fetch to open (`ACTION_VIEW`), or the first in the text it shared
+ * (`ACTION_SEND`, [firstWebLink]), or null. The activity is
  * exported, so any app can send it anything: only `http` and `https` are taken, never a local
  * file or script. A launch from recents replays an old intent, whose link was handled then.
  */
 internal fun incomingWebUrl(intent: Intent?): String? {
-    if (intent?.action != Intent.ACTION_VIEW) return null
-    if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
-    return intent.dataString?.takeIf { LinkKind.of(it) == LinkKind.Web }
+    if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
+    val url =
+        when (intent.action) {
+            Intent.ACTION_VIEW -> intent.dataString
+            Intent.ACTION_SEND -> sharedText(intent)?.let(::firstWebLink)
+            else -> null
+        }
+    return url?.takeIf { LinkKind.of(it) == LinkKind.Web }
 }
+
+private fun sharedText(intent: Intent): CharSequence? =
+    try {
+        intent.getCharSequenceExtra(Intent.EXTRA_TEXT)
+    } catch (_: BadParcelableException) {
+        // Android 12 reads all extras at once, and another app can put in one of a class that Fetch lacks.
+        null
+    }

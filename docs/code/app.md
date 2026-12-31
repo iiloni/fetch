@@ -11,7 +11,8 @@ Decisions: ADR 0001 (engine, modules, dependency injection), 0002 (splash, icons
 - `EngineSettingsBinding` follows the Tracking Protection, Dark web pages and link preview settings into the engine.
 - `MainActivity` is edge-to-edge and `singleTask`. It handles size, fold, density, color mode and keyboard changes
   itself, so folding, rotating and resizing keep the page, its surface and whatever the chrome shows. It opens
-  `http(s)` `ACTION_VIEW` links from other apps as new tabs.
+  `http(s)` `ACTION_VIEW` links from other apps as new tabs, and the first link in text they share (`ACTION_SEND`, `SharedLink.kt`).
+  Fetch's own share sheets leave it out (`ui/ShareSheet.kt`).
 - It draws `BrowserScreen` (`ui/browser`), and over that, in this order: Settings, page prompts, the download prompt and
   the update prompt. It also starts the media bridge and the download notifications, and keeps picture-in-picture
   parameters in step with the active tab.

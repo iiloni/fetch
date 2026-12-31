@@ -99,6 +99,15 @@
                 <data android:scheme="http" />
                 <data android:scheme="https" />
             </intent-filter>
+            <!--
+                A link shared from another app opens the same way. Android has no way to ask for links alone,
+                so any shared text gets here. On the activity for the same reason as above.
+            -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
         </activity>
 
         <!--

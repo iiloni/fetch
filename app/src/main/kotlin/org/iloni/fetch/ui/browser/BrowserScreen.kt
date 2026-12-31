@@ -227,6 +227,7 @@ import org.iloni.fetch.ui.peek.parkedPeekItems
 import org.iloni.fetch.ui.rememberBackPreview
 import org.iloni.fetch.ui.rememberSettingsWriter
 import org.iloni.fetch.ui.settings.SettingsPage
+import org.iloni.fetch.ui.shareSheet
 import org.iloni.fetch.ui.sites.ActiveSite
 import org.iloni.fetch.ui.splash.SplashHandoff
 import org.iloni.fetch.ui.split.PanePose
@@ -2597,7 +2598,7 @@ private fun shareLink(
             if (title.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
         }
     try {
-        context.startActivity(Intent.createChooser(send, context.getString(R.string.menu_share_chooser)))
+        context.startActivity(shareSheet(context, send, R.string.menu_share_chooser))
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(context, R.string.menu_share_none, Toast.LENGTH_SHORT).show()
     }

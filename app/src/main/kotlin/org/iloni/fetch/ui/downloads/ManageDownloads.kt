@@ -21,6 +21,7 @@ import org.iloni.fetch.downloads.FetchDownloadManager
 import org.iloni.fetch.downloads.RenameResult
 import org.iloni.fetch.downloads.SharedFile
 import org.iloni.fetch.downloads.renamedFileName
+import org.iloni.fetch.ui.shareSheet
 
 /** What the Downloads sheet can do to what it lists. */
 @Immutable
@@ -151,7 +152,7 @@ internal fun shareDownloadsIntent(
     // Grants go by the clip, and the share sheet draws its preview from it.
     send.clipData = clipOf(context, addresses, send.type)
     send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    return Intent.createChooser(send, context.getString(R.string.downloads_share_chooser))
+    return shareSheet(context, send, R.string.downloads_share_chooser)
 }
 
 private fun clipOf(

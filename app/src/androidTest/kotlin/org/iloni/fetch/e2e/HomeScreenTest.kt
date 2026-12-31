@@ -84,6 +84,13 @@ class HomeScreenTest {
             "am start -a ${Intent.ACTION_VIEW} -d $page -n ${context.packageName}/${MainActivity::class.java.name}",
         )
         fetch.await("another tab") { tabs.normalTabs.size == count + 1 }
+
+        // Nor does a link it shares, which Android itself finds Fetch for. `am` takes no spaces here.
+        fetch.shell(
+            "am start -a ${Intent.ACTION_SEND} -t text/plain --es ${Intent.EXTRA_TEXT} Look:$page. -p ${context.packageName}",
+        )
+        fetch.await("a tab for the shared link") { tabs.normalTabs.size == count + 2 }
+        fetch.awaitPage(page)
     }
 
     private fun addToHomeScreen() {

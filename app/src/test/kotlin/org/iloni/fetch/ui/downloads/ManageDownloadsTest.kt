@@ -1,15 +1,18 @@
 package org.iloni.fetch.ui.downloads
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.IntentCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.iloni.fetch.MainActivity
 import org.iloni.fetch.core.data.downloads.DownloadStatus
 import org.iloni.fetch.downloads.DeletionResult
 import org.iloni.fetch.downloads.DownloadItem
 import org.iloni.fetch.downloads.SharedFile
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -29,6 +32,11 @@ class ManageDownloadsTest {
     private fun sent(vararg files: SharedFile): Intent {
         val chooser = shareDownloadsIntent(context, files.toList())
         assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        assertArrayEquals(
+            "Fetch takes shared text itself",
+            arrayOf(ComponentName(context, MainActivity::class.java)),
+            chooser.getParcelableArrayExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, ComponentName::class.java),
+        )
         return IntentCompat.getParcelableExtra(chooser, Intent.EXTRA_INTENT, Intent::class.java)!!
     }
 
