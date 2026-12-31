@@ -339,7 +339,11 @@ Some pages still hear of one `resize`, if they load before their surface comes:
   Settings (`firefox.settings.services.mozilla.com` for the lists, its attachment CDN for the files), and keeps them in the profile. A language takes some tens of MB for each direction. Every pair goes by way of
   English, so between two others it takes both. Mozilla sees an address asking for a language's file, not for which page. Fetch asks for a language's files only once
   the user has seen the size and tapped the button. Gecko fetches the lists by itself as pages load, with or without this feature.
-- **The offer popup stays off** (`setTranslationsOfferPopup`), and so does everything that translates without being asked.
+- **Fetch makes the offers, not Gecko** (`setTranslationsOfferPopup` stays off, and so does everything that translates without being asked). Gecko's own offer comes once for each host until a restart, counting private
+  tabs with the others, only for a page that was in sight as it loaded, and also for a page in the user's second language, as on Android it goes by the first alone. Its *never* for a site is a site permission, which clearing
+  browsing data removes, and the one for a language a preference that private tabs would write too. So Fetch goes by the language Gecko finds, and keeps both choices in DataStore.
+- **How sure Gecko is of a language it does not say.** But it first tells what the page declares, or its text if that says otherwise with some certainty, and only then a guess. `TranslationTracker` takes a language as certain if
+  it was the first told. A page that declares none and has little text can still be offered by mistake.
 - **The original comes back by loading the page again.** Gecko changes the page's text in place and keeps no copy: `restoreOriginalPage` is a reload, and so is a second translation of a page. The
   sheet says so. Putting text aside in a script of Fetch's own would have to follow every change the page makes meanwhile.
 - **Gecko's answers do not say enough.** `translate` succeeds on a page it did nothing with, such as a PDF, and a failed download comes as the same state as any

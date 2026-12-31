@@ -58,6 +58,7 @@ import org.iloni.fetch.ui.sites.SitesPageHost
 import org.iloni.fetch.ui.splash.AndroidSplashLayer
 import org.iloni.fetch.ui.splash.SplashExit
 import org.iloni.fetch.ui.splash.SplashHandoff
+import org.iloni.fetch.ui.translate.TranslationOfferPage
 import org.iloni.fetch.ui.translate.TranslationPageHost
 import org.iloni.fetch.ui.translate.TranslationServiceHost
 import org.iloni.fetch.ui.updates.UpdatePromptHost
@@ -185,6 +186,7 @@ class MainActivity : ComponentActivity() {
                         translationContent = {
                             TranslationServiceHost(container.settings)
                             TranslationPageHost(container.browser.translator)
+                            TranslationOfferPage(container.settings)
                         },
                         sitesContent = { SitesPageHost(container.browser.siteSettings) },
                         siteDataContent = { state -> SiteDataListHost(container.browser.siteData, state) },

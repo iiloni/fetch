@@ -59,7 +59,7 @@ class TranslationTrackerTest {
     @Test
     fun eachStepShowsAsTheEngineTellsOfIt() {
         tell()
-        assertEquals(PageTranslation("es", isPageLanguageKnown = true), state)
+        assertEquals(ORIGINAL, state)
 
         tracker.translate(TO_ENGLISH)
         assertEquals(listOf(TO_ENGLISH), asked)
@@ -71,7 +71,37 @@ class TranslationTrackerTest {
         tell(TO_ENGLISH, isReady = true)
         assertEquals(Stage.Translating, state.stage)
         tell(TO_ENGLISH, isReady = true, isVisible = true)
-        assertEquals(PageTranslation("es", true, Stage.Translated, TO_ENGLISH), state)
+        assertEquals(ORIGINAL.copy(stage = Stage.Translated, pair = TO_ENGLISH), state)
+    }
+
+    @Test
+    fun onlyWhatIsSaidOfALanguageFirstIsCertain() {
+        fun say(
+            language: String?,
+            isKnown: Boolean = true,
+        ) = tracker.onEngine(EngineTranslation(pageLanguage = language, isPageLanguageKnown = isKnown))
+        say(null)
+        assertEquals(null, state.certainLanguage)
+        say("fr")
+        say("fr")
+        assertEquals("fr", state.certainLanguage)
+
+        load { say(null) }
+        assertEquals("another page", null, state.certainLanguage)
+        say("en")
+        say("fr")
+        assertEquals("a page in English with a few words of French", "fr", state.pageLanguage)
+        assertEquals(null, state.certainLanguage)
+
+        load {
+            say(null)
+            say("xx", isKnown = false)
+        }
+        assertEquals("nothing can be done about it", null, state.certainLanguage)
+
+        load {}
+        say("de")
+        assertEquals("of a page that said nothing before it came", "de", state.certainLanguage)
     }
 
     @Test
@@ -144,7 +174,7 @@ class TranslationTrackerTest {
     fun anotherPageIsInItsOwnLanguage() {
         translated()
         load()
-        assertEquals(PageTranslation("es", isPageLanguageKnown = true), state)
+        assertEquals(ORIGINAL, state)
     }
 
     @Test
@@ -215,7 +245,7 @@ class TranslationTrackerTest {
         assertEquals("nothing late brings it back", Stage.Original, state.stage)
         tell()
         load()
-        assertEquals(PageTranslation("es", isPageLanguageKnown = true), state)
+        assertEquals(ORIGINAL, state)
 
         answer = CompletableDeferred()
         translated(TO_GERMAN)
@@ -260,7 +290,7 @@ class TranslationTrackerTest {
         answer.completeExceptionally(TranslationsException(TranslationsException.ERROR_COULD_NOT_TRANSLATE))
         load()
         size.complete(true)
-        assertEquals(PageTranslation("es", isPageLanguageKnown = true), state)
+        assertEquals(ORIGINAL, state)
     }
 
     @Test
@@ -272,6 +302,7 @@ class TranslationTrackerTest {
     }
 
     private companion object {
+        val ORIGINAL = PageTranslation("es", isPageLanguageKnown = true, certainLanguage = "es")
         val TO_ENGLISH = LanguagePair("es", "en")
         val TO_GERMAN = LanguagePair("es", "de")
         val TO_FRENCH = LanguagePair("es", "fr")

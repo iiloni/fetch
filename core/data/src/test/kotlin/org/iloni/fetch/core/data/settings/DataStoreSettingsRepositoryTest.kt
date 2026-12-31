@@ -663,6 +663,28 @@ class DataStoreSettingsRepositoryTest {
         }
 
     @Test
+    fun whatIsNeverOfferedForTranslationIsKeptAndUndone() =
+        runTest {
+            val store = store()
+            val repository = DataStoreSettingsRepository(store)
+            assertEquals(TranslationOfferSettings(enabled = true), repository.settings.first().translationOffers)
+
+            repository.changeTranslationOffers { it.copy(neverLanguages = it.neverLanguages + "de") }
+            repository.changeTranslationOffers { it.copy(neverSites = it.neverSites + "https://example.com") }
+            repository.changeTranslationOffers { it.copy(enabled = false) }
+            assertEquals(
+                TranslationOfferSettings(false, setOf("de"), setOf("https://example.com")),
+                DataStoreSettingsRepository(store).settings.first().translationOffers,
+            )
+
+            repository.changeTranslationOffers { it.copy(enabled = true, neverLanguages = it.neverLanguages - "de") }
+            assertEquals(
+                TranslationOfferSettings(neverSites = setOf("https://example.com")),
+                repository.settings.first().translationOffers,
+            )
+        }
+
+    @Test
     fun anUnknownSearchEngineFallsBackToTheDefault() =
         runTest {
             val store = store()
