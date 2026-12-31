@@ -1021,16 +1021,16 @@ One tab of a set can stand in a window over the page, live, and be put away at t
   translated (a PDF), or a device that cannot do it. The page stays as it was.
 - **Fetch offers it by itself** when a page is in a language that is none of the device's: a small glass pill over the bar, "Translate". A screen reader also says from which language.
   - **A tap** does what Translate in the menu does. With nothing left to download it also starts at once, and the sheet shows how it goes. Otherwise the sheet says the size first, as ever **(default)**.
-  - **It goes by itself** after ten seconds **(default)**, longer with a screen reader or by Android's own setting, and with a swipe to a side, another page or a translation.
-  - **Each site is asked about once** until Fetch starts again, unless a page of it was translated: then its next page is offered too, until the original is asked for **(default)**.
+  - **It stays for as long as the page is there**, and is the icon alone after ten seconds **(default)**, longer with a screen reader or by Android's own setting. On the site's other pages it is the icon from the start, until Fetch starts again.
+  - **A swipe to a side** sends it away on that site until Fetch starts again **(default)**.
   - **Holding it** opens a small menu over it, with *Never for* the language and *Never for* the site. A screen reader has them as actions of the pill. Both are kept, and undone in Settings › Translation, where a switch turns offers off.
   - **In a private tab** nothing of it is stored: a *Never* chosen there counts in private tabs, until private browsing ends **(default)**. Those chosen elsewhere count there too.
   - **It is one of the pills over the bar**, in the row of Back and Forward and across from them, like a parked preview's, which moves inwards for it. A [window at the top](#floating-tabs) and the button to the page's top have the end of the row.
   - **It gives way to them**: it is the icon alone where the others leave too little room for its name, and isn't there where they leave none. Its time stands still meanwhile **(default)**.
   - **Over a collapsed bar** it is the icon alone beside the mini-pill, as a parked preview is.
-  - A page whose language is only a guess is not offered.
-  - **With Google Translate chosen** a tap opens its sheet, which says what Google learns, and nothing is sent before its button is tapped. Google's copies are not offered to be translated, nor is a site that was translated that way, until Fetch starts again **(default)**.
-- **While a page is shown translated**, on the device or as Google's copy, the same place has the pill as its icon alone, in the accent. A tap opens the sheet, with **Show original**. It has no time limit and doesn't depend on the switch for offers. It
+  - A page whose language is only a guess is not offered to be translated.
+  - **With Google Translate chosen** a tap opens its sheet, which says what Google learns, and nothing is sent before its button is tapped. Google's copies are not offered to be translated, and the original's site has the icon alone from then on, until Fetch starts again **(default)**.
+- **While a page is shown translated**, on the device or as Google's copy, the same place has the pill as its icon alone, in the accent instead of the plain color. A tap opens the sheet, with **Show original**. It has no time limit and doesn't depend on the switch for offers. It
   moves over, gives way and goes down beside the mini-pill as the offer does. A swipe to a side hides it until the page is shown anew **(default)**.
 - **It is for this page only.** Back to a page that is still open finds it translated. A link, a reload, a restored or suspended tab and a tab reopened after a restart show the page in its own language, and nothing is
   translated without being asked for **(default)**. Two pages in split view, and one in a floating window, are each translated by themselves: the menu acts on the one with the focus.

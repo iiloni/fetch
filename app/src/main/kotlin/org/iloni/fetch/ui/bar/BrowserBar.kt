@@ -731,7 +731,7 @@ fun BrowserBar(
                     else -> PARKED_NAME_FROM + spacing.sm
                 }
         val offerNamed = translationOfferWidth()
-        val isOfferIconOnly = offer.isTranslated || offerSpace < offerNamed + spacing.sm
+        val isOfferIconOnly = offer.isIconOnly || offerSpace < offerNamed + spacing.sm
         val fitsOffer = offer.isThere && offerSpace >= spacing.touchTarget + spacing.sm
         val offerRoom =
             if (fitsOffer) (if (isOfferIconOnly) spacing.touchTarget else offerNamed) + spacing.sm else 0.dp

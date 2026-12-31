@@ -68,6 +68,8 @@ data class TranslationOfferChrome(
     val language: String? = null,
     /** The page is shown translated: the pill is the icon alone, in the accent. */
     val isTranslated: Boolean = false,
+    /** The offer has been made in words: the icon is enough. */
+    val isSmall: Boolean = false,
     val onTranslate: () -> Unit = {},
     val onDismiss: () -> Unit = {},
     /** What holding the pill does. */
@@ -76,6 +78,8 @@ data class TranslationOfferChrome(
     val moreActions: List<GestureAction> = emptyList(),
 ) {
     val isThere: Boolean get() = language != null || isTranslated
+
+    val isIconOnly: Boolean get() = isTranslated || isSmall
 
     fun hidden(): TranslationOfferChrome = copy(language = null, isTranslated = false)
 }
@@ -148,7 +152,8 @@ internal fun TranslationOfferPill(
                                 onClick = offer.onTranslate,
                             ).semantics(mergeDescendants = true) {
                                 contentDescription = name
-                                liveRegion = LiveRegionMode.Polite
+                                // Not said again on every page of a site.
+                                if (!last.isSmall) liveRegion = LiveRegionMode.Polite
                                 customActions = actions
                             }.testTag(OFFER_PILL_TAG)
                     } else {
@@ -166,7 +171,7 @@ internal fun TranslationOfferPill(
         ) {
             OfferGlass(
                 place,
-                last.isTranslated,
+                last,
                 Modifier
                     .onGloballyPositioned { if (isShown) onPlace(it.boundsInRoot()) }
                     .fetchGlassFade { minOf(1f - away.value, room()).coerceIn(0f, 1f) * sweep.sight() }
@@ -182,12 +187,12 @@ internal fun TranslationOfferPill(
 @Composable
 private fun OfferGlass(
     place: ParkedPlace,
-    isTranslated: Boolean,
+    offer: TranslationOfferChrome,
     modifier: Modifier = Modifier,
 ) {
     val motion = FetchTheme.motion
     val spacing = FetchTheme.spacing
-    val isNamed = !place.iconOnly && !place.isMini && !isTranslated
+    val isNamed = !place.iconOnly && !place.isMini && !offer.isIconOnly
     val height by animateDpAsState(
         if (place.isMini) MINI_PILL_HEIGHT else spacing.touchTarget,
         motion.quick(),
@@ -204,7 +209,7 @@ private fun OfferGlass(
             contentDescription = null,
             Modifier.padding(start = inset, end = apart).size(ICON),
             // As the bar's own buttons have it: in the accent while it is on.
-            tint = if (isTranslated) FetchTheme.colors.accent else FetchTheme.colors.content,
+            tint = if (offer.isTranslated) FetchTheme.colors.accent else FetchTheme.colors.content,
         )
         AnimatedVisibility(
             visible = isNamed,

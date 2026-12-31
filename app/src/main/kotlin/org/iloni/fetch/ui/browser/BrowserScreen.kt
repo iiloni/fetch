@@ -594,7 +594,7 @@ fun BrowserScreen(
         offerTakenFor = null
     }
 
-    // The user has met Google's copy of the page at this address, or is about to: the page itself needs no offer any more.
+    // The user has met Google's copy of the page at this address, or is about to: the page itself needs no offer in words any more.
     fun notOfferedAgain(url: String) =
         controller.translationOffers.made(GoogleTranslate.originalOf(url) ?: url, tabs.isPrivate)
 
@@ -2202,12 +2202,13 @@ fun BrowserScreen(
                             )
                         } ?: TranslationOfferChrome(
                             language = offer?.takeIf { offerShown }?.language,
+                            isSmall = offer?.isSmall == true,
                             onTranslate = {
-                                offer?.onEnd?.invoke()
+                                offer?.onTake?.invoke()
                                 pageActions[BarAction.Translate]?.onClick?.invoke()
                                 offerTakenFor = page.url
                             },
-                            onDismiss = { offer?.onEnd?.invoke() },
+                            onDismiss = { offer?.onDismiss?.invoke() },
                             hold =
                                 GestureAction(stringResource(R.string.translate_offer_more)) { offerMenuOpen = true },
                             moreActions = offerItems.orEmpty().map { GestureAction(it.label, it.onClick) },

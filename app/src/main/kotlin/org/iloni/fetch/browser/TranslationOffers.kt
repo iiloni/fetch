@@ -8,13 +8,18 @@ import org.iloni.fetch.core.data.settings.TranslationOfferSettings
 import org.iloni.fetch.core.data.sites.siteOrigin
 
 /**
- * The sites whose pages a translation was offered for since Fetch started, so that each is asked about once. One where the user
- * did translate a page is asked about again. In memory alone, and what private tabs add, their choices included, only until
+ * The sites whose pages a translation was offered for since Fetch started, so that each is asked about in words only once, and
+ * those where the user sent the offer away. In memory alone, and what private tabs add, their choices included, only until
  * private browsing ends. Main thread only.
  */
 internal class TranslationOffers {
-    private val regular = mutableSetOf<String>()
-    private val private = mutableSetOf<String>()
+    private class Sites {
+        val made = mutableSetOf<String>()
+        val dismissed = mutableSetOf<String>()
+    }
+
+    private val regular = Sites()
+    private var private = Sites()
     private val mutablePrivateChoices = MutableStateFlow(TranslationOfferSettings())
 
     /** What was chosen in private tabs, where the regular choices count too. */
@@ -23,29 +28,34 @@ internal class TranslationOffers {
     fun wasMade(
         url: String,
         isPrivate: Boolean,
-    ): Boolean = siteOrigin(url) in sites(isPrivate)
+    ): Boolean = siteOrigin(url) in sites(isPrivate).made
 
-    /** The user has seen the offer, or wants the page as it is. */
+    /** The user has seen the offer, or knows of translating there without it. */
     fun made(
         url: String,
         isPrivate: Boolean,
     ) {
-        siteOrigin(url)?.let { sites(isPrivate) += it }
+        siteOrigin(url)?.let { sites(isPrivate).made += it }
     }
 
-    /** A page of the site was translated: the next one is likely wanted too. */
-    fun taken(
+    fun wasDismissed(
+        url: String,
+        isPrivate: Boolean,
+    ): Boolean = siteOrigin(url) in sites(isPrivate).dismissed
+
+    /** The user does not want the offer on this site. */
+    fun dismissed(
         url: String,
         isPrivate: Boolean,
     ) {
-        siteOrigin(url)?.let { sites(isPrivate) -= it }
+        siteOrigin(url)?.let { sites(isPrivate).dismissed += it }
     }
 
     fun changePrivate(change: (TranslationOfferSettings) -> TranslationOfferSettings) =
         mutablePrivateChoices.update(change)
 
     fun endPrivateBrowsing() {
-        private.clear()
+        private = Sites()
         mutablePrivateChoices.value = TranslationOfferSettings()
     }
 

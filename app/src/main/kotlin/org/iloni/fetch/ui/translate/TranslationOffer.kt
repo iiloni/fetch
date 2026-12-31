@@ -38,14 +38,18 @@ import org.iloni.fetch.ui.peek.PeekMenu
 internal data class TranslationOffer(
     val language: String,
     val origin: String,
-    /** It was taken, or sent away. */
-    val onEnd: () -> Unit,
+    /** It has been made in words, now or on an earlier page of the site: the icon is enough. */
+    val isSmall: Boolean,
+    val onTake: () -> Unit,
+    /** It was sent away. */
+    val onDismiss: () -> Unit,
 )
 
 /**
- * The offer to translate the page at [url] of [session], for as long as it stands: a few seconds of being [in sight][isInSight],
- * and longer for whoever has asked Android for more, or explores by touch. While its menu is open ([isHeld]) the time
- * stands still. A site is asked about once ([offers]), and never in one of the device's languages, whichever of them is the first.
+ * The offer to translate the page at [url] of [session], for as long as that is in another language. It is made in words for a
+ * few seconds of being [in sight][isInSight], and longer for whoever has asked Android for more, or explores by touch; then it is
+ * [small][TranslationOffer.isSmall], as it is from the start on a site where it was made before ([offers]). While its menu is
+ * open ([isHeld]) the time stands still. It is never made in one of the device's languages, whichever of them is the first.
  */
 @Composable
 internal fun rememberTranslationOffer(
@@ -62,14 +66,12 @@ internal fun rememberTranslationOffer(
     val translation by key(session) { session.translation.collectAsStateWithLifecycle() }
     val privateChoices by offers.privateChoices.collectAsStateWithLifecycle()
     val origin = remember(url) { url?.let(::siteOrigin) }
-    val isTranslated = translation.stage == Stage.Translated
-    LaunchedEffect(offers, origin, isTranslated, isPrivate) {
-        if (isTranslated && origin != null) offers.taken(origin, isPrivate)
-    }
-
     val language = translation.certainLanguage
-    var isOver by remember(offers, session, language, origin, isPrivate) {
-        mutableStateOf(origin == null || offers.wasMade(origin, isPrivate))
+    var isSmall by remember(offers, session, language, origin, isPrivate) {
+        mutableStateOf(origin != null && offers.wasMade(origin, isPrivate))
+    }
+    var isDismissed by remember(offers, session, language, origin, isPrivate) {
+        mutableStateOf(origin != null && offers.wasDismissed(origin, isPrivate))
     }
     val locales = LocalConfiguration.current.locales
     val isForeign =
@@ -78,13 +80,13 @@ internal fun rememberTranslationOffer(
         }
     val choices = listOfNotNull(settings, privateChoices.takeIf { isPrivate })
     val stands =
-        settings?.enabled == true && isForeign && !isOver && !translation.isOn && translation.problem == null &&
+        settings?.enabled == true && isForeign && !isDismissed && !translation.isOn && translation.problem == null &&
             choices.none { it.excludes(language, origin) }
 
     val timeouts = LocalAccessibilityManager.current
     val context = LocalContext.current
-    LaunchedEffect(offers, session, language, origin, isPrivate, stands, isInSight, isHeld) {
-        if (!stands || !isInSight || isHeld || origin == null) return@LaunchedEffect
+    LaunchedEffect(offers, session, language, origin, isPrivate, stands, isSmall, isInSight, isHeld) {
+        if (!stands || isSmall || !isInSight || isHeld || origin == null) return@LaunchedEffect
         val explores = context.getSystemService<AccessibilityManager>()?.isTouchExplorationEnabled == true
         val least = if (explores) OFFER_EXPLORING_MS else OFFER_MS
         // A page that is gone sooner, as one that only sends on to another, has not asked.
@@ -98,13 +100,22 @@ internal fun rememberTranslationOffer(
                 containsControls = true,
             ) ?: least
         delay(whole - OFFER_SEEN_MS)
-        isOver = true
+        isSmall = true
     }
     if (!stands || language == null || origin == null) return null
-    return TranslationOffer(language, origin) {
-        offers.made(origin, isPrivate)
-        isOver = true
-    }
+    return TranslationOffer(
+        language = language,
+        origin = origin,
+        isSmall = isSmall,
+        onTake = {
+            offers.made(origin, isPrivate)
+            isSmall = true
+        },
+        onDismiss = {
+            offers.dismissed(origin, isPrivate)
+            isDismissed = true
+        },
+    )
 }
 
 /** A page that is shown translated from a [language], which is null in Google's copy of one. */
@@ -148,19 +159,13 @@ internal fun translationOfferItems(
         MenuItem(
             label = stringResource(R.string.translate_offer_never_language, languageLabel(offer.language)),
             icon = FetchIcons.Translate,
-            onClick = {
-                offer.onEnd()
-                onChange { it.copy(neverLanguages = it.neverLanguages + offer.language) }
-            },
+            onClick = { onChange { it.copy(neverLanguages = it.neverLanguages + offer.language) } },
             tag = OFFER_NEVER_LANGUAGE_TAG,
         ),
         MenuItem(
             label = stringResource(R.string.translate_offer_never_site, displayUrl(offer.origin)),
             icon = FetchIcons.Site,
-            onClick = {
-                offer.onEnd()
-                onChange { it.copy(neverSites = it.neverSites + offer.origin) }
-            },
+            onClick = { onChange { it.copy(neverSites = it.neverSites + offer.origin) } },
             tag = OFFER_NEVER_SITE_TAG,
         ),
     )
@@ -198,7 +203,7 @@ internal fun TranslationOfferMenu(
     )
 }
 
-/** How long a translation is offered. */
+/** How long a translation is offered in words. */
 internal const val OFFER_MS = 10_000L
 
 /** The same with a screen reader, which has to find its way there first. */

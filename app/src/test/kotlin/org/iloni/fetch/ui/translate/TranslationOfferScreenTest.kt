@@ -209,7 +209,7 @@ class TranslationOfferScreenTest {
     // When
 
     @Test
-    fun aPageInAnotherLanguageIsOfferedAndItGoesByItself() {
+    fun aPageInAnotherLanguageIsOfferedAndTheIconStays() {
         show()
         open("uno")
         compose
@@ -218,9 +218,14 @@ class TranslationOfferScreenTest {
             ).assertTextEquals("Translate")
             .assertContentDescriptionEquals("Translate from Spanish")
         pass(OFFER_MS)
-        assertFalse(isOffered())
+        assertFalse("without its name", isNamed())
         pass(60_000)
-        assertFalse("nor again", isOffered())
+        compose.onNodeWithTag(OFFER_PILL_TAG).assertContentDescriptionEquals("Translate from Spanish")
+        assertFalse(isNamed())
+        assertClear(NAV_PILL_TAG, BAR_TAG)
+        assertEquals("at the bar's end", rect(BAR_TAG)!!.right, rect(OFFER_PILL_TAG)!!.right, 2f)
+        tap(OFFER_PILL_TAG)
+        compose.onNodeWithTag(TRANSLATE_SIZE_TAG).assertIsDisplayed()
     }
 
     @Test
@@ -242,15 +247,16 @@ class TranslationOfferScreenTest {
     }
 
     @Test
-    fun aSiteIsAskedAboutOnce() {
+    fun aSiteIsAskedAboutInWordsOnce() {
         show()
         val page = open("uno")
-        assertTrue(isOffered())
+        assertTrue(isNamed())
         pass(OFFER_SEEN_MS)
         page.goOn("https://uno.example/next")
-        assertFalse("on its next page", isOffered())
+        assertTrue("on its next page", isOffered())
+        assertFalse("the icon alone", isNamed())
         page.goOn("https://dos.example/")
-        assertTrue("on another site", isOffered())
+        assertTrue("on another site", isNamed())
     }
 
     @Test
@@ -258,25 +264,27 @@ class TranslationOfferScreenTest {
         show()
         val page = open("uno")
         page.goOn("https://uno.example/next")
-        assertTrue(isOffered())
+        assertTrue(isNamed())
     }
 
     @Test
-    fun aSiteThatWasTranslatedIsAskedAboutAgainUntilItsOriginalIsWanted() {
+    fun aSiteThatWasTranslatedKeepsTheIconAndSoDoesOneWhoseOriginalIsWanted() {
         show()
         val page = open("uno")
         tap(OFFER_PILL_TAG)
         page.beTranslated()
         assertFalse("translated", isNamed())
         page.goOn("https://uno.example/next")
-        assertTrue(isNamed())
+        assertTrue("the next page", isOffered())
+        assertFalse(isNamed())
 
         page.beTranslated()
         tap(MENU_BUTTON_TAG)
         tap(MENU_TRANSLATE_TAG)
         tap(TRANSLATE_ORIGINAL_TAG)
         page.goOn("https://uno.example/next")
-        assertFalse("shown as it was", isOffered())
+        assertTrue("shown as it was", isOffered())
+        assertFalse(isNamed())
     }
 
     // The way back
@@ -297,7 +305,7 @@ class TranslationOfferScreenTest {
         assertEquals("nothing is translated by it", emptyList<LanguagePair>(), page.translations)
         tap(TRANSLATE_ORIGINAL_TAG)
         pass(2_000)
-        assertFalse(isOffered())
+        assertFalse("with offers off", isOffered())
     }
 
     @Test
@@ -514,9 +522,10 @@ class TranslationOfferScreenTest {
         tap(TRANSLATE_ORIGINAL_TAG)
         assertEquals("https://uno.example/next", page.loadedUrls.last())
         page.goOn("https://uno.example/")
-        assertFalse("the page the user asked for", isOffered())
+        assertTrue("the page the user asked for", isOffered())
+        assertFalse("the icon alone", isNamed())
         page.goOn("https://dos.example/")
-        assertTrue("another site", isOffered())
+        assertTrue("another site", isNamed())
     }
 
     // Where
