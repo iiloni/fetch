@@ -205,6 +205,22 @@ class FetchDriver(
             (this as? ViewGroup)?.children.orEmpty().flatMap { it.composeRoots() }
 
     /**
+     * Opens the menu and taps what is called [name] in full there. Where the menu has room for a shorter name only, the full
+     * one is its description, and otherwise it is the text and there is no description.
+     */
+    fun tapInMenu(
+        @StringRes name: Int,
+    ) {
+        tap(described(R.string.bar_menu))
+        var item: BySelector? = null
+        await("\"${string(name)}\" is in the menu") {
+            item = listOf(described(name), labelled(name)).firstOrNull(::shows)
+            item != null
+        }
+        tap(checkNotNull(item))
+    }
+
+    /**
      * Opens a private tab, which has its address field open and the keyboard on its way. The field is there
      * from the start, while the page still grows out of the bar and takes no taps where it has not got to.
      */
