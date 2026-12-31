@@ -374,6 +374,9 @@ internal class GeckoEngineSession(
         selfScroll.onTouch(down)
     }
 
+    /** The user pressed a key that scrolls a page, or turned the wheel. */
+    fun onScrollInput() = selfScroll.onScrollInput()
+
     fun onTap() {
         mutableEvents.tryEmit(EngineEvent.PageTapped)
     }
