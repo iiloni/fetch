@@ -18,6 +18,7 @@ import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.BrowserTabsState
 import org.iloni.fetch.browser.DarkSiteState
 import org.iloni.fetch.browser.DesktopSiteState
+import org.iloni.fetch.browser.GoogleTranslate
 import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
@@ -273,8 +274,8 @@ internal fun pageActions(
         action(
             BarAction.Translate,
             onClick = { hooks.onOpenSheet(LibrarySheet.Translate) },
-            // Not where it failed to load.
-            enabled = hasSession && onWeb && page.hasPage,
+            // Not where it failed to load, but for the way back from a copy of Google's that did.
+            enabled = hasSession && onWeb && (page.hasPage || GoogleTranslate.originalOf(page.url) != null),
         ).copy(active = isTranslated, shortLabel = stringResource(R.string.translate_short)),
         action(
             BarAction.SiteSettings,

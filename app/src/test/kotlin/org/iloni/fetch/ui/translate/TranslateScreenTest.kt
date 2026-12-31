@@ -22,6 +22,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.iloni.fetch.browser.BrowserController
+import org.iloni.fetch.browser.GoogleTranslate
+import org.iloni.fetch.core.data.settings.BrowserSettings
+import org.iloni.fetch.core.data.settings.TranslationService
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.LanguagePair
 import org.iloni.fetch.core.engine.PageTranslation.Stage
@@ -57,6 +60,7 @@ class TranslateScreenTest {
 
     private val engine = FakeBrowserEngine()
     private val translator get() = engine.translator
+    private val settings = FakeSettingsRepository()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val controller: BrowserController = testBrowserController(engine, scope)
 
@@ -64,12 +68,16 @@ class TranslateScreenTest {
     fun stopController() = scope.cancel()
 
     /** A page in [language], with Fetch in English. */
-    private fun showPage(language: String? = "es"): FakeEngineSession {
+    private fun showPage(
+        language: String? = "es",
+        url: String = "https://example.com/",
+        isPrivate: Boolean = false,
+    ): FakeEngineSession {
         compose.setContent {
             FetchTheme {
                 BrowserScreen(
                     controller = controller,
-                    settings = FakeSettingsRepository(),
+                    settings = settings,
                     window = WindowGeometry(411f, 914f),
                     shortcuts = FakeShortcutRepository(),
                     library = fakeLibrary(),
@@ -77,7 +85,7 @@ class TranslateScreenTest {
             }
         }
         compose.runOnIdle {
-            controller.openTab("https://example.com/")
+            controller.openTab(url, isPrivate = isPrivate)
             engine.session.finishLoading(title = "Una página")
             engine.session.updateTranslation {
                 it.copy(
@@ -284,6 +292,153 @@ class TranslateScreenTest {
         compose.runOnIdle { session.awaitPage("https://example.com/gone") }
         compose.onNodeWithTag(MENU_BUTTON_TAG).performClick()
         node(MENU_TRANSLATE_TAG).assertIsNotEnabled()
+    }
+
+    // With Google Translate
+
+    private fun showPageForGoogle(
+        url: String = "https://example.com/a?b=c",
+        isPrivate: Boolean = false,
+    ): FakeEngineSession {
+        settings.current.value = BrowserSettings(translationService = TranslationService.Google)
+        return showPage(url = url, isPrivate = isPrivate)
+    }
+
+    private fun entry(language: String) =
+        "https://translate.google.com/translate?sl=auto&tl=$language&u=https%3A%2F%2Fexample.com%2Fa%3Fb%3Dc"
+
+    private fun FakeEngineSession.arriveAtCopy(language: String = "en") =
+        compose.runOnIdle {
+            sendTo("https://example-com.translate.goog/a?b=c&_x_tr_sl=auto&_x_tr_tl=$language&_x_tr_hl=en")
+            finishLoading(title = "A page")
+        }
+
+    @Test
+    fun withGoogleThePageGoesThereOnceTheUserHasReadWhatThatMeans() {
+        val session = showPageForGoogle()
+        openSheet()
+        node(TRANSLATE_GOOGLE_TAG).assertTextContains("Google gets this page’s address", substring = true)
+        node(TRANSLATE_FROM_TAG).assertDoesNotExist()
+        node(TRANSLATE_DEVICE_TAG).assertDoesNotExist()
+        node(TRANSLATE_TO_TAG).assertTextContains("English")
+        assertEquals(listOf("https://example.com/a?b=c"), session.loadedUrls)
+        node(TRANSLATE_START_TAG).performClick()
+        node(TRANSLATE_SHEET_TAG).assertDoesNotExist()
+        assertEquals(entry("en"), session.loadedUrls.last())
+        assertEquals(emptyList<LanguagePair>(), session.translations)
+        assertEquals("the device's translator goes on from it", listOf("en"), translator.noted)
+    }
+
+    @Test
+    fun itsCopyHasAnotherLanguageAndTheWayBackWhateverIsChosenByThen() {
+        val session = showPageForGoogle()
+        openSheet()
+        pick(TRANSLATE_TO_TAG, "fr")
+        node(TRANSLATE_START_TAG).performClick()
+        assertEquals(entry("fr"), session.loadedUrls.last())
+        session.arriveAtCopy("fr")
+
+        compose.runOnIdle { settings.current.value = BrowserSettings() }
+        openSheet()
+        node(TRANSLATE_TO_TAG).assertTextContains("French")
+        node(TRANSLATE_START_TAG).assertDoesNotExist()
+        node(TRANSLATE_COPY_TAG).assertTextEquals("This is Google’s translated copy of the page.")
+        node(TRANSLATE_ORIGINAL_TAG).assertIsEnabled()
+        pick(TRANSLATE_TO_TAG, "de")
+        node(TRANSLATE_START_TAG).performClick()
+        assertEquals(entry("de"), session.loadedUrls.last())
+        session.arriveAtCopy("de")
+
+        openSheet()
+        node(TRANSLATE_ORIGINAL_TAG).performClick()
+        node(TRANSLATE_SHEET_TAG).assertDoesNotExist()
+        assertEquals("https://example.com/a?b=c", session.loadedUrls.last())
+    }
+
+    @Test
+    fun straightFromTheCopyThePageIsAStepBack() {
+        val session = showPageForGoogle()
+        openSheet()
+        node(TRANSLATE_START_TAG).performClick()
+        compose.runOnIdle { session.finishLoading(title = "A page") }
+        openSheet()
+        node(TRANSLATE_ORIGINAL_TAG).performClick()
+        compose.runOnIdle { assertEquals("https://example.com/a?b=c", session.state.value.url) }
+        assertEquals("nothing loaded anew", entry("en"), session.loadedUrls.last())
+    }
+
+    @Test
+    fun aPrivateTabIsAskedAboutFirstAndCanStayOnTheDevice() {
+        val session = showPageForGoogle(isPrivate = true)
+        openSheet()
+        node(translateCautionTag(GoogleTranslate.Caution.PrivateTab)).assertIsDisplayed()
+        node(TRANSLATE_START_TAG).assertTextEquals("Send to Google anyway")
+        node(TRANSLATE_DEVICE_TAG).performClick()
+        node(TRANSLATE_FROM_TAG).assertTextContains("Spanish")
+        node(TRANSLATE_START_TAG).performClick()
+        assertEquals(listOf(LanguagePair("es", "en")), session.translations)
+        assertEquals(listOf("https://example.com/a?b=c"), session.loadedUrls)
+    }
+
+    @Test
+    fun aPrivateTabThatIsSentAnywayLeavesNoLanguageBehind() {
+        val session = showPageForGoogle(isPrivate = true)
+        openSheet()
+        node(TRANSLATE_START_TAG).performClick()
+        assertEquals(entry("en"), session.loadedUrls.last())
+        assertEquals(emptyList<String>(), translator.noted)
+    }
+
+    @Test
+    fun anAddressOfTheUsersNetworkIsAskedAboutToo() {
+        showPageForGoogle(url = "http://192.168.1.1/")
+        openSheet()
+        node(translateCautionTag(GoogleTranslate.Caution.LocalAddress)).assertIsDisplayed()
+        node(translateCautionTag(GoogleTranslate.Caution.PrivateTab)).assertDoesNotExist()
+        node(TRANSLATE_DEVICE_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun aDeviceThatCannotTranslateHasGoogle() {
+        translator.problem = TranslationProblem.Unsupported
+        showPageForGoogle()
+        openSheet()
+        node(TRANSLATE_TO_TAG).assertTextContains("English")
+        node(TRANSLATE_START_TAG).assertIsEnabled()
+    }
+
+    @Test
+    fun aCopyThatDidNotLoadStillHasTheWayBack() {
+        val session = showPageForGoogle()
+        compose.runOnIdle { session.awaitPage(entry("en")) }
+        openSheet()
+        node(TRANSLATE_COPY_TAG).assertTextEquals("Google couldn’t translate this page.")
+        node(TRANSLATE_ORIGINAL_TAG).assertIsEnabled()
+    }
+
+    @Test
+    fun whereGoogleCannotBeReachedThePageComesBack() {
+        val session = showPageForGoogle()
+        openSheet()
+        node(TRANSLATE_START_TAG).performClick()
+        compose.runOnIdle { session.awaitPage(entry("en")) }
+        compose.runOnIdle { assertEquals("not while it loads", 0, session.reloads) }
+        compose.runOnIdle { session.update { it.copy(isLoading = false) } }
+        compose.runOnIdle {
+            assertEquals(1, session.reloads)
+            assertEquals("Couldn’t reach Google Translate", ShadowToast.getTextOfLatestToast())
+            session.update { it.copy(isLoading = true) }
+            session.update { it.copy(isLoading = false) }
+        }
+        compose.runOnIdle { assertEquals("once is enough", 1, session.reloads) }
+    }
+
+    @Test
+    fun settingsHasTheChoice() {
+        compose.setContent { FetchTheme { TranslationServiceHost(settings) } }
+        node(translationServiceTag(TranslationService.Device)).assertIsSelected()
+        node(translationServiceTag(TranslationService.Google)).performClick().assertIsSelected()
+        assertEquals(TranslationService.Google, settings.current.value.translationService)
     }
 
     // Settings

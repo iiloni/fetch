@@ -48,6 +48,8 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import org.iloni.fetch.R
+import org.iloni.fetch.browser.GoogleTranslate
+import org.iloni.fetch.core.data.settings.TranslationService
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.LanguagePair
@@ -78,6 +80,12 @@ class TranslatablePage(
     val translator: PageTranslator,
     /** A choice of languages is for the page at this address. */
     val url: String,
+    /** What the user has chosen in Settings to translate pages. */
+    val service: TranslationService = TranslationService.Device,
+    /** Sends the page's address to Google, for its copy in this language. */
+    val onGoogle: (language: String) -> Unit = {},
+    /** Back from Google's copy to the page. */
+    val onGoogleOriginal: () -> Unit = {},
 )
 
 /** What there is to choose from: null of both while it is being asked for. */
@@ -89,12 +97,34 @@ private data class Languages(
 private enum class Picking { From, To }
 
 /**
+ * Translates [page] with what the user has chosen for that, unless it is translated already: then this has the way back from
+ * whatever did it. [onDone], [takesBack]: see [DeviceTranslateSheet].
+ */
+@Composable
+internal fun TranslateSheet(
+    page: TranslatablePage,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+    takesBack: Boolean = true,
+) {
+    // For this page only, where the user would rather not send it to Google.
+    var onDevice by rememberSaveable(page.url) { mutableStateOf(false) }
+    val isTranslatedHere = rememberIsTranslated(page.session)
+    val asksGoogle = page.service == TranslationService.Google && !onDevice && !isTranslatedHere
+    if (asksGoogle || GoogleTranslate.originalOf(page.url) != null) {
+        GoogleTranslateSheet(page, onDone, onUseDevice = { onDevice = true }, modifier, takesBack)
+    } else {
+        DeviceTranslateSheet(page, onDone, modifier, takesBack)
+    }
+}
+
+/**
  * Translates [page] in place, or shows how that is going, with the way back to the original. It starts out from the
  * page's language to the user's, both to be changed, and says what has to be downloaded before anything is. Once the page
  * is translated it is out of the way ([onDone]). In a list of languages it takes Back while [takesBack].
  */
 @Composable
-internal fun TranslateSheet(
+private fun DeviceTranslateSheet(
     page: TranslatablePage,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
@@ -349,7 +379,7 @@ private fun ColumnScope.Working(
 }
 
 @Composable
-private fun LanguageRow(
+internal fun LanguageRow(
     @StringRes title: Int,
     language: String?,
     enabled: Boolean,
@@ -387,7 +417,7 @@ private fun LanguageRow(
 
 /** Every language by name, open at the [selected] one. */
 @Composable
-private fun ColumnScope.LanguageList(
+internal fun ColumnScope.LanguageList(
     title: String,
     languages: List<String>,
     selected: String?,
@@ -419,7 +449,7 @@ private fun ColumnScope.LanguageList(
 }
 
 @Composable
-private fun Note(
+internal fun Note(
     text: String,
     modifier: Modifier = Modifier,
     color: Color = FetchTheme.colors.contentMuted,

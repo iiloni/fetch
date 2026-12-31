@@ -351,7 +351,7 @@ Some pages still hear of one `resize`, if they load before their surface comes:
   translated tab was left.
 - **Nothing is reported.** The translator has counters for Mozilla's telemetry, which in GeckoView reach an app only if it asks for them, and Fetch sends nothing on.
 - **`PageTranslator` and `EngineSession.translation` are the engine's way of translating**, in place. Another, such as a site that serves a translated copy at an address of its own, is a
-  navigation and not a translation of the page that is loaded. So the menu's entry only opens the sheet, and nothing outside that assumes the page stays where it is.
+  navigation and not a translation of the page that is loaded: Google's, a choice in Settings ([0010](0010-google-translate.md)). So the menu's entry only opens the sheet, and nothing outside that assumes the page stays where it is.
 
 **Background sessions close under memory pressure.** Android 14 and later send only
 `TRIM_MEMORY_UI_HIDDEN` and `TRIM_MEMORY_BACKGROUND`, so those are the thresholds that matter:

@@ -75,6 +75,18 @@ class GeckoTranslatorTest {
         }
 
     @Test
+    fun aLanguageTranslatedToElsewhereIsTheLatestOfThree() =
+        runTest {
+            recent.note("de")
+            assertEquals("de", stored)
+            stored = "de,he,fr"
+            recent.note("he")
+            assertEquals("de,fr,he", stored)
+            recent.note("es")
+            assertEquals("fr,he,es", stored)
+        }
+
+    @Test
     fun whatRegularBrowsingAddsMeanwhileStays() =
         runTest {
             stored = "de"

@@ -328,6 +328,19 @@ class FetchDriver(
         return isStopped
     }
 
+    /** Ends the activity while Fetch is out of sight, as Back can and Android may. The process stays, with its pages. */
+    fun endActivity() {
+        val activities = ActivityLifecycleMonitorRegistry.getInstance()
+        instrumentation.runOnMainSync {
+            for (activity in activities.getActivitiesInStage(Stage.STOPPED)) activity.finishAndRemoveTask()
+        }
+        await("Fetch has no activity") {
+            var isGone = false
+            instrumentation.runOnMainSync { isGone = activities.getActivitiesInStage(Stage.STOPPED).isEmpty() }
+            isGone
+        }
+    }
+
     /** Opens Fetch from its launcher icon. */
     fun comeBack() =
         steps.time("comeBack") {

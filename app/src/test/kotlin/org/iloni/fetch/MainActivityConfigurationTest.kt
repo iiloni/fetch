@@ -16,6 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
@@ -130,6 +131,21 @@ class MainActivityConfigurationTest {
         eventually { container.isAppDark.value }
         assertTrue(app.engine.darkens("https://example.com"))
         assertEquals(0, app.engine.session.reloads)
+    }
+
+    /** The engine's own views tell it only while they show a page (FET-236). */
+    @Test
+    fun theEngineIsToldTheDevicesThemeAsTheActivityStartsAndWithEachChange() {
+        launchWithAPage()
+        assertEquals(false, app.engine.isDeviceDark)
+
+        change { night(Configuration.UI_MODE_NIGHT_YES) }
+        assertEquals(true, app.engine.isDeviceDark)
+
+        activity.pause().stop().destroy()
+        RuntimeEnvironment.setQualifiers("+notnight")
+        activity = Robolectric.buildActivity(MainActivity::class.java).setup()
+        assertEquals(false, app.engine.isDeviceDark)
     }
 
     private fun Configuration.night(mode: Int) {

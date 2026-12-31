@@ -544,6 +544,17 @@ class DataStoreSettingsRepositoryTest {
         }
 
     @Test
+    fun pagesAreTranslatedOnTheDeviceUntilTheUserChoosesGoogle() =
+        runTest {
+            val store = store()
+            val repository = DataStoreSettingsRepository(store)
+            assertEquals(TranslationService.Device, repository.settings.first().translationService)
+            repository.setTranslationService(TranslationService.Google)
+            val stored = DataStoreSettingsRepository(store).settings.first()
+            assertEquals(BrowserSettings(translationService = TranslationService.Google), stored)
+        }
+
+    @Test
     fun theDevConsoleIsOnOnlyInDeveloperModeWhichKeepsItsSwitch() =
         runTest {
             val store = store()

@@ -96,6 +96,18 @@ interface PageTranslator {
     /** What there is to choose from. The first time this has to be fetched. */
     suspend fun languages(): TranslationLanguages
 
+    /**
+     * The languages the user is likely to want a page in, the likeliest first, as [TranslationLanguages.preferred]. Unlike
+     * [languages] it fetches nothing, and does not need a device that can translate.
+     */
+    suspend fun preferredTargets(): List<String>
+
+    /**
+     * Notes that a page was translated to [language] elsewhere, for [preferredTargets]. That is written to disk: never for a
+     * private tab. It does not fail.
+     */
+    suspend fun noteTarget(language: String)
+
     /** How much [pair] still has to download, in bytes. */
     suspend fun downloadSize(pair: LanguagePair): Long
 

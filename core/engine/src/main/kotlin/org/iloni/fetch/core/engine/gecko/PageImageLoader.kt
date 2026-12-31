@@ -16,6 +16,7 @@ import org.iloni.fetch.core.engine.PageImage
 import org.iloni.fetch.core.engine.PageImageResult
 import org.iloni.fetch.core.engine.downloadRequestOf
 import org.iloni.fetch.core.engine.imageFileName
+import org.iloni.fetch.core.engine.isLocalHost
 import org.iloni.fetch.core.engine.webSiteOf
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoWebExecutor
