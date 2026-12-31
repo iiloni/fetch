@@ -1,6 +1,7 @@
 package org.iloni.fetch.e2e
 
 import android.content.Intent
+import android.os.Handler
 import androidx.core.net.toUri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -9,7 +10,6 @@ import kotlinx.coroutines.runBlocking
 import org.iloni.fetch.MainActivity
 import org.iloni.fetch.R
 import org.iloni.fetch.core.data.downloads.DownloadStatus
-import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.downloads.DownloadItem
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -109,8 +109,9 @@ class DownloadTabTest {
     }
 
     /**
-     * The same, with the engine so busy that the new tab page's session comes up long after the tab closed. Without one in
-     * between Gecko ends private browsing, with this download and the site's cookies (FET-243).
+     * The same, with the engine too busy to open the new tab page's session before it hears that the tab closed. It then does
+     * one right after the other, and the new page has yet to load. With no private page in between Gecko ends private
+     * browsing, with this download and the site's cookies (FET-243).
      */
     @Test
     fun theLastPrivateTabWaitsForTheNextOne() {
@@ -121,16 +122,15 @@ class DownloadTabTest {
         fetch.tap(fetch.described(R.string.address_go))
         fetch.awaitShown(fetch.labelled(R.string.download_confirm_title))
         val downloads = fetch.container.downloadManager
-        val others = mutableListOf<EngineSession>()
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            repeat(SESSIONS_BEFORE) { others += fetch.container.engine.createSession() }
-            downloads.confirm(checkNotNull(downloads.pending.value))
+        whileEngineIsHeld {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                downloads.confirm(checkNotNull(downloads.pending.value))
+            }
         }
         fetch.await("the tab is gone") { tabsOfFile() == 0 }
         awaitItem { true }
         fetch.staysTrue("the download goes on", GAP_MS) { items().single().status == DownloadStatus.Running }
         assertGoneAndSaved()
-        InstrumentationRegistry.getInstrumentation().runOnMainSync { others.forEach { it.close() } }
 
         fetch.goTo(site, site.page("/after", "After", "After"))
         assertEquals("kept=yes", site.requestsFor("/after").first().headers["cookie"])
@@ -166,6 +166,23 @@ class DownloadTabTest {
         fetch.tap(fetch.labelled(R.string.download_confirm_download))
         assertGoneAndSaved()
         fetch.awaitPage(here)
+    }
+
+    /** Has the engine's own thread do nothing until [action] is over, so that all it is asked meanwhile waits in line. */
+    private fun whileEngineIsHeld(action: () -> Unit) {
+        val engine = Class.forName("org.mozilla.gecko.util.ThreadUtils").getField("sGeckoHandler").get(null) as Handler
+        val isHeld = CountDownLatch(1)
+        val isOver = CountDownLatch(1)
+        engine.post {
+            isHeld.countDown()
+            isOver.await(HELD_S, TimeUnit.SECONDS)
+        }
+        try {
+            assertTrue("the engine is held", isHeld.await(HELD_S, TimeUnit.SECONDS))
+            action()
+        } finally {
+            isOver.countDown()
+        }
     }
 
     private fun serveFile(vararg headers: Pair<String, String>) {
@@ -215,8 +232,7 @@ class DownloadTabTest {
         }
 
     private companion object {
-        /** The engine opens these first, which takes it longer than it does to close a tab. */
-        const val SESSIONS_BEFORE = 6
+        const val HELD_S = 10L
 
         /** Longer than the download took to fail once private browsing had ended: half a second. */
         const val GAP_MS = 3_000L
