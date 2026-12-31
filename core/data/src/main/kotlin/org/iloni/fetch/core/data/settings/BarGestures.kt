@@ -183,6 +183,9 @@ enum class BarShortcut(
     override val id: String,
 ) : GestureChoice {
     Off("off"),
+
+    /** In the mode showing. */
+    NewTab("new_tab"),
     CopyAddress("copy_address"),
     Reload("reload"),
     Bookmarks("bookmarks"),
@@ -201,6 +204,7 @@ enum class MiniPillHold(
 ) : GestureChoice {
     Off(BarShortcut.Off),
     EditAddress(null),
+    NewTab(BarShortcut.NewTab),
     CopyAddress(BarShortcut.CopyAddress),
     Reload(BarShortcut.Reload),
     Bookmarks(BarShortcut.Bookmarks),
@@ -219,9 +223,7 @@ enum class MenuHold(
     val shortcut: BarShortcut? = null,
 ) : GestureChoice {
     Off(BarShortcut.Off),
-
-    /** In the mode showing. */
-    NewTab("new_tab"),
+    NewTab(BarShortcut.NewTab),
 
     /** The bar showing from one row to two, or back, as [SwipeUp.ToggleRows] does. */
     ToggleRows("toggle_rows"),

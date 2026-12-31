@@ -385,13 +385,21 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun onlyTheMenuButtonOffersANewTabHeld() {
+    fun aNewTabIsOfferedOnceWhereverTheAddressChoicesAre() {
         show()
         page(SettingsPage.Toolbar)
-        choose(SETTINGS_HOLD_MENU_TAG, MenuHold.NewTab)
-        row(SETTINGS_HOLD_MENU_TAG).assertTextContains("New tab")
-        row(SETTINGS_HOLD_ADDRESS_TAG).performClick()
-        compose.onNodeWithTag(gestureChoiceTag(SETTINGS_HOLD_ADDRESS_TAG, MenuHold.NewTab)).assertDoesNotExist()
+        val rows =
+            listOf(
+                SETTINGS_HOLD_ADDRESS_TAG,
+                SETTINGS_DOUBLE_TAP_TAG,
+                SETTINGS_HOLD_MENU_TAG,
+                SETTINGS_HOLD_MINI_PILL_TAG,
+            )
+        for (tag in rows) {
+            // Choosing it fails if two rows have its tag.
+            choose(tag, BarShortcut.NewTab)
+            row(tag).assertTextContains("New tab")
+        }
     }
 
     @Test

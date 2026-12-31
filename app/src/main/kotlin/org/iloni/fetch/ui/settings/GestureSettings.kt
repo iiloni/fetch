@@ -306,6 +306,7 @@ private val BarShortcut.label: Int
     get() =
         when (this) {
             BarShortcut.Off -> R.string.settings_gesture_off
+            BarShortcut.NewTab -> R.string.menu_new_tab
             BarShortcut.CopyAddress -> R.string.gesture_copy_address
             BarShortcut.Reload -> R.string.menu_reload
             BarShortcut.Bookmarks -> R.string.menu_bookmarks
@@ -319,7 +320,6 @@ private val BarShortcut.label: Int
 private val MenuHold.label: Int
     get() =
         when (this) {
-            MenuHold.NewTab -> R.string.menu_new_tab
             MenuHold.ToggleRows -> R.string.settings_swipe_up_rows
             else -> shortcut?.label ?: R.string.settings_gesture_off
         }

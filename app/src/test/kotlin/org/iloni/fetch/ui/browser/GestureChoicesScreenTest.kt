@@ -837,7 +837,7 @@ class GestureChoicesScreenTest {
     fun everyShortcutWorksHeldAndTappedTwice() {
         show()
         val session = pageWithHistory()
-        val shortcuts = BarShortcut.entries - BarShortcut.Off
+        val shortcuts = BarShortcut.entries - BarShortcut.Off - BarShortcut.NewTab
         for (shortcut in shortcuts) {
             use(BarGestures(holdAddress = shortcut))
             assertEquals(LABELS.getValue(shortcut), holdLabel(ADDRESS_TAG))
@@ -905,9 +905,69 @@ class GestureChoicesScreenTest {
                 }
             }
 
-            BarShortcut.Off -> {
-                error("Nothing to do")
+            BarShortcut.Off, BarShortcut.NewTab -> {
+                error("$shortcut has tests of its own")
             }
+        }
+    }
+
+    /** Done by [open], which leaves the address ready in the one tab more there is. */
+    private fun assertOpensATab(
+        isPrivate: Boolean,
+        open: () -> Unit,
+    ) {
+        val before = tabs
+        open()
+        node(ADDRESS_FIELD_TAG).assertIsFocused()
+        compose.runOnIdle {
+            assertEquals(isPrivate, tabs.isPrivate)
+            assertEquals(before.normalTabs.size + if (isPrivate) 0 else 1, tabs.normalTabs.size)
+            assertEquals(before.privateTabs.size + if (isPrivate) 1 else 0, tabs.privateTabs.size)
+            assertFalse(tabs.activeTabId == before.activeTabId)
+        }
+    }
+
+    @Test
+    fun holdingTheAddressCanOpenATabWhichLiftingTheFingerLeavesAlone() {
+        show(BarGestures(holdAddress = BarShortcut.NewTab))
+        pageWithHistory()
+        assertEquals("New tab", holdLabel(ADDRESS_TAG))
+        assertOpensATab(isPrivate = false) {
+            node(ADDRESS_TAG).performTouchInput { down(center) }
+            compose.mainClock.advanceTimeBy(HOLD_MS)
+        }
+        node(ADDRESS_FIELD_TAG).performTouchInput { up() }
+        node(ADDRESS_FIELD_TAG).assertIsFocused()
+        compose.runOnIdle { assertEquals(listOf(HapticFeedbackType.LongPress), played) }
+    }
+
+    @Test
+    fun holdingTheAddressInPrivateModeOpensAPrivateTab() {
+        show(BarGestures(holdAddress = BarShortcut.NewTab))
+        pageWithHistory(isPrivate = true)
+        assertEquals("New private tab", holdLabel(ADDRESS_TAG))
+        assertOpensATab(isPrivate = true) { node(ADDRESS_TAG).performTouchInput { longClick() } }
+    }
+
+    @Test
+    fun doubleTappingTheAddressCanOpenATab() {
+        show(BarGestures(doubleTapAddress = BarShortcut.NewTab))
+        pageWithHistory()
+        assertTrue("New tab" in offered())
+        assertOpensATab(isPrivate = false) { node(ADDRESS_TAG).performTouchInput { doubleClick() } }
+    }
+
+    @Test
+    fun onANewTabPageHoldingForANewTabReadiesTheAddressOfTheSameOne() {
+        show(BarGestures(holdAddress = BarShortcut.NewTab))
+        pageWithHistory()
+        val blank = compose.runOnIdle { controller.openNewTabPage() }
+        assertEquals("New tab", holdLabel(ADDRESS_TAG))
+        node(ADDRESS_TAG).performTouchInput { longClick() }
+        node(ADDRESS_FIELD_TAG).assertIsFocused()
+        compose.runOnIdle {
+            assertEquals(blank, tabs.activeTabId)
+            assertEquals(3, tabs.normalTabs.size)
         }
     }
 
@@ -1193,7 +1253,8 @@ class GestureChoicesScreenTest {
     fun everyShortcutWorksOnTheMiniPillWhichStaysSmall() {
         show()
         val session = collapsedPage()
-        for (hold in MiniPillHold.entries - MiniPillHold.Off - MiniPillHold.EditAddress - MiniPillHold.Home) {
+        val bringTheBarBack = setOf(MiniPillHold.EditAddress, MiniPillHold.NewTab, MiniPillHold.Home)
+        for (hold in MiniPillHold.entries - MiniPillHold.Off - bringTheBarBack) {
             val shortcut = hold.shortcut!!
             use(BarGestures(holdMiniPill = hold))
             assertEquals(LABELS.getValue(shortcut), miniHoldLabel())
@@ -1213,6 +1274,16 @@ class GestureChoicesScreenTest {
         assertEquals("Home", miniHoldLabel())
         mini().performTouchInput { longClick() }
         assertDone(BarShortcut.Home, session, times = 1)
+        assertFull()
+    }
+
+    @Test
+    fun holdingTheMiniPillCanOpenATabWithTheWholeBar() {
+        show(BarGestures(holdMiniPill = MiniPillHold.NewTab))
+        collapsedPage()
+        assertEquals("New tab", miniHoldLabel())
+        assertOpensATab(isPrivate = false) { mini().performTouchInput { longClick() } }
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         assertFull()
     }
 
