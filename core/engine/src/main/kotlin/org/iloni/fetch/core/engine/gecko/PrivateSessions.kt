@@ -1,7 +1,6 @@
 package org.iloni.fetch.core.engine.gecko
 
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Collections
@@ -21,60 +20,69 @@ internal class PrivateSessions(
 ) {
     private val opening = weakSet()
     private val started = weakSet()
+    private val waiting = mutableListOf<Waiting>()
 
-    /** What closes the sessions that wait. */
-    private val waiting = mutableListOf<() -> Unit>()
-    private var limit: Job? = null
-
-    /** [session] was opened. Gecko has no page of it before [onStarted]. */
+    /** [session] was opened, or is about to be. Gecko has no page of it before [onStarted]. */
     fun onOpening(session: Any) {
         started -= session
         opening += session
     }
 
-    /** Gecko has a page of [session], which holds private browsing from here on. */
+    /** Gecko has a page of [session], which holds private browsing from here on. More than one sign of it may come. */
     fun onStarted(session: Any) {
         if (!opening.remove(session)) return
         started += session
         endWaiting()
     }
 
-    /** Closes [session] with [end], at once or, after [quiet], when the next one has its page. */
+    /** Nothing says any more that [session] is on its way. */
+    fun onFailed(session: Any) {
+        if (opening.remove(session) && opening.isEmpty()) endWaiting()
+    }
+
+    /**
+     * Closes [session] with [end]: at once or, if it [mayWait] and has to, once the next one has its page. What is left
+     * of its own is to [retire] until then.
+     */
     fun close(
         session: Any,
-        quiet: () -> Unit,
+        mayWait: Boolean,
+        retire: () -> Unit,
         end: () -> Unit,
     ) {
         opening -= session
         started -= session
-        if (started.isNotEmpty() || opening.isEmpty()) {
-            end()
-            endWaiting()
+        if (mayWait && started.isEmpty() && opening.isNotEmpty()) {
+            retire()
+            waiting += Waiting(end)
             return
         }
-        quiet()
-        waiting += end
-        if (limit == null) {
-            limit =
-                scope.launch {
-                    delay(limitMs)
-                    limit = null
-                    endWaiting()
-                }
-        }
+        end()
+        if (opening.isEmpty()) endWaiting()
     }
 
-    private fun endWaiting() {
-        limit?.cancel()
-        limit = null
-        val ends = waiting.toList()
-        waiting.clear()
-        ends.forEach { it() }
+    private fun endWaiting() = waiting.toList().forEach(Waiting::end)
+
+    /** A closed session, which [close] really closes. */
+    private inner class Waiting(
+        private val close: () -> Unit,
+    ) {
+        private val limit =
+            scope.launch {
+                delay(limitMs)
+                end()
+            }
+
+        fun end() {
+            if (!waiting.remove(this)) return
+            limit.cancel()
+            close()
+        }
     }
 
     private companion object {
         /** A page that was closed must not live on because another never came up. */
-        const val LIMIT_MS = 10_000L
+        const val LIMIT_MS = 5_000L
 
         fun weakSet(): MutableSet<Any> = Collections.newSetFromMap(WeakHashMap())
     }

@@ -18,8 +18,10 @@ class PrivateSessionsTest {
         onStarted(session)
     }
 
-    private fun PrivateSessions.close(session: String) =
-        close(session, quiet = { told += "$session is quiet" }, end = { told += "$session closed" })
+    private fun PrivateSessions.close(
+        session: String,
+        mayWait: Boolean = true,
+    ) = close(session, mayWait, retire = { told += "$session is quiet" }, end = { told += "$session closed" })
 
     @Test
     fun theLastOneWithAPageWaitsForTheNext() =
@@ -109,6 +111,47 @@ class PrivateSessionsTest {
             advanceTimeBy(999)
             assertEquals(listOf("first is quiet"), told)
             advanceTimeBy(2)
+            assertEquals(listOf("first is quiet", "first closed"), told)
+        }
+
+    @Test
+    fun eachHasTheWholeTimeToWait() =
+        runTest {
+            val sessions = sessions()
+            sessions.open(FIRST)
+            sessions.onOpening(OTHER)
+            sessions.onOpening(NEXT)
+            sessions.close(FIRST)
+            advanceTimeBy(900)
+            sessions.close(OTHER)
+            advanceTimeBy(200)
+            assertEquals(listOf("first is quiet", "other is quiet", "first closed"), told)
+            sessions.onStarted(NEXT)
+            assertEquals("other closed", told.last())
+        }
+
+    @Test
+    fun oneThatMustNotWaitClosesAtOnceAndLeavesTheOthersWaiting() =
+        runTest {
+            val sessions = sessions()
+            sessions.open(FIRST)
+            sessions.onOpening(OTHER)
+            sessions.onOpening(NEXT)
+            sessions.close(FIRST)
+            sessions.close(OTHER, mayWait = false)
+            assertEquals(listOf("first is quiet", "other closed"), told)
+            sessions.onStarted(NEXT)
+            assertEquals("first closed", told.last())
+        }
+
+    @Test
+    fun noneWaitsForOneThatFailed() =
+        runTest {
+            val sessions = sessions()
+            sessions.open(FIRST)
+            sessions.onOpening(NEXT)
+            sessions.close(FIRST)
+            sessions.onFailed(NEXT)
             assertEquals(listOf("first is quiet", "first closed"), told)
         }
 

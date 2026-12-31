@@ -10,8 +10,8 @@ pages).
 
 - `BrowserEngine` (`GeckoBrowserEngine`) opens sessions and holds what is for all of them.
 - `EngineSession` (`GeckoEngineSession`) is one page: state, scroll and events as flows, and navigation, desktop mode and dynamic toolbar calls.
-- `PrivateSessions` keeps private browsing going from one private session to the next: the last one with a page closes only once the one being opened has its own, ten seconds
-  later at most, and is hidden and silent until then.
+- `PrivateSessions` keeps private browsing going from one private session to the next: the last one with a page closes only once the one being opened has its own, five seconds
+  later at most. Until then it is hidden and silent, loads nothing more and is refused every permission. One that uses the camera or microphone closes at once.
 - `EngineSurface` is the composable that shows a session, with a `RenderBackend` of `TextureView` or `SurfaceView`.
 - `FetchGeckoView` is the view in it. It reports a finger pulling the page down at its top (`PagePull`), and up at its end where `EngineSurface`
   asks for that (`pullsUp`), and keeps the rest of the gesture from the page for whoever claims it. It marks itself important for autofill, whose delegate is GeckoView's own, installed by the view.

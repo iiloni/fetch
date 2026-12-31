@@ -370,8 +370,9 @@ Gecko discards the private context, and its sign-ins, with the last one. That go
 Gecko has, not by the sessions opened: a new one has none for some 300 ms. If the last page went in
 that time, private browsing ended and a private download still arriving failed (FET-243). So a private
 session that closes while its only successor is on its way really closes once that has its page. The
-page lives on that much longer, hidden and silent, and for ten seconds at most. When nothing private is
-on its way, private browsing ends at once.
+page lives on that much longer, for five seconds at most: hidden, silent, loading nothing more and refused
+every permission. One that uses the camera or microphone closes at once, whatever is lost with it. When
+nothing private is on its way, private browsing ends at once.
 
 ## Consequences
 

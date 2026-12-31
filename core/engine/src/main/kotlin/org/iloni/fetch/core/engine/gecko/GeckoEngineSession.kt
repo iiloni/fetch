@@ -305,7 +305,13 @@ internal class GeckoEngineSession(
         session.textInput.setDelegate(keyboard)
         iconHelper.attach(session, ::onPageIcons)
         linkPreviews.attach(session, ::onLinkTap)
-        if (windowFor == null) open() else firstPage.expect(windowFor)
+        if (windowFor == null) {
+            open()
+        } else {
+            firstPage.expect(windowFor)
+            // GeckoView opens it, a message or two from now.
+            if (isPrivate) privateSessions.onOpening(this)
+        }
     }
 
     private fun open() {
@@ -321,7 +327,7 @@ internal class GeckoEngineSession(
         if (!isPrivate) return
         privateSessions.onOpening(this)
         // Any question would do: Gecko answers the first once the page is there.
-        session.userAgent.accept { privateSessions.onStarted(this) }
+        session.userAgent.accept({ privateSessions.onStarted(this) }, { privateSessions.onFailed(this) })
     }
 
     /** Shows this session in [target], taking it from any view that showed it before. */
@@ -725,6 +731,7 @@ internal class GeckoEngineSession(
     override fun close() {
         if (closed) return
         closed = true
+        val isCapturing = state.value.isCapturing
         // Requests Gecko still sends while the session closes are refused at once.
         prompts.close()
         permissions.close()
@@ -737,7 +744,18 @@ internal class GeckoEngineSession(
         mediaSession = null
         mutableState.update { it.copy(media = it.media.deactivated(), isCapturing = false) }
         view?.let(::detach)
-        if (isPrivate) privateSessions.close(this, quiet = { setHushed(true) }, end = ::endSession) else endSession()
+        if (!isPrivate) return endSession()
+        // Nothing keeps a camera or microphone on, whatever else is lost.
+        privateSessions.close(this, mayWait = !isCapturing, retire = ::retire, end = ::endSession)
+    }
+
+    /** The page is closed but there for a moment longer: out of sight, silent, going nowhere and refused what it asks. */
+    private fun retire() {
+        setHushed(true)
+        // Without one GeckoView refuses. The app's own permissions would be asked for over another page.
+        session.permissionDelegate = null
+        // A response that is a download already is no longer the page's, and goes on.
+        session.stop()
     }
 
     private fun endSession() {
@@ -986,6 +1004,8 @@ internal class GeckoEngineSession(
             perms: MutableList<GeckoSession.PermissionDelegate.ContentPermission>,
             hasUserGesture: Boolean,
         ) {
+            // Also of the blank page that a window begins with.
+            if (isPrivate) privateSessions.onStarted(this@GeckoEngineSession)
             if (!firstPage.admitsLocation(url.orEmpty())) return
             // Whatever asks from here on may be the new page.
             sentOn = null
@@ -1015,6 +1035,7 @@ internal class GeckoEngineSession(
             session: GeckoSession,
             request: LoadRequest,
         ): GeckoResult<AllowOrDeny>? {
+            if (closed) return GeckoResult.fromValue(AllowOrDeny.DENY)
             val link =
                 LinkRequest(
                     uri = request.uri,
@@ -1340,7 +1361,12 @@ internal class GeckoEngineSession(
             devices: Array<GeckoSession.MediaDelegate.RecordingDevice>,
         ) {
             val capturing = devices.any { it.status == GeckoSession.MediaDelegate.RecordingDevice.Status.RECORDING }
-            if (!closed) mutableState.update { it.copy(isCapturing = capturing) }
+            if (!closed) {
+                mutableState.update { it.copy(isCapturing = capturing) }
+            } else if (capturing && session.isOpen) {
+                // Let to just before it was closed ([retire]).
+                session.close()
+            }
         }
     }
 
