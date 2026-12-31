@@ -1019,6 +1019,19 @@ One tab of a set can stand in a window over the page, live, and be put away at t
   change to. Both load the page again, so what was typed into it is lost, and the sheet says so **(default)**. So does Cancel. Without a connection none of them can be used, as the page would be gone.
 - **What went wrong is said** in the sheet, or in a short message if it was closed or is out of the way at the edge: no connection for the list of languages or for the download, a page that cannot be
   translated (a PDF), or a device that cannot do it. The page stays as it was.
+- **Fetch offers it by itself** when a page is in a language that is none of the device's: a small glass pill over the bar, "Translate". A screen reader also says from which language.
+  - **A tap** does what Translate in the menu does. With nothing left to download it also starts at once, and the sheet shows how it goes. Otherwise the sheet says the size first, as ever **(default)**.
+  - **It stays for as long as the page is there**, and is the icon alone after ten seconds **(default)**, longer with a screen reader or by Android's own setting. On the site's other pages it is the icon from the start, until Fetch starts again.
+  - **A swipe to a side** sends it away on that site until Fetch starts again **(default)**.
+  - **Holding it** opens a small menu over it, with *Never for* the language and *Never for* the site. A screen reader has them as actions of the pill. Both are kept, and undone in Settings › Translation, where a switch turns offers off.
+  - **In a private tab** nothing of it is stored: a *Never* chosen there counts in private tabs, until private browsing ends **(default)**. Those chosen elsewhere count there too.
+  - **It is one of the pills over the bar**, in the row of Back and Forward and across from them, like a parked preview's, which moves inwards for it. A [window at the top](#floating-tabs) and the button to the page's top have the end of the row.
+  - **It gives way to them**: it is the icon alone where the others leave too little room for its name, and isn't there where they leave none. Its time stands still meanwhile **(default)**.
+  - **Over a collapsed bar** it is the icon alone beside the mini-pill, as a parked preview is.
+  - A page whose language is only a guess is not offered to be translated.
+  - **With Google Translate chosen** a tap opens its sheet, which says what Google learns, and nothing is sent before its button is tapped. Google's copies are not offered to be translated, and the original's site has the icon alone from then on, until Fetch starts again **(default)**.
+- **While a page is shown translated**, on the device or as Google's copy, the same place has the pill as its icon alone, in the accent instead of the plain color. A tap opens the sheet, with **Show original**. It has no time limit and doesn't depend on the switch for offers. It
+  moves over, gives way and goes down beside the mini-pill as the offer does. A swipe to a side hides it until the page is shown anew **(default)**.
 - **It is for this page only.** Back to a page that is still open finds it translated. A link, a reload, a restored or suspended tab and a tab reopened after a restart show the page in its own language, and nothing is
   translated without being asked for **(default)**. Two pages in split view, and one in a floating window, are each translated by themselves: the menu acts on the one with the focus.
 - **Find in page** looks through what the page shows: the translation where it was scrolled to, and the original further down.
@@ -1034,7 +1047,7 @@ Translate then opens Google's translated copy of the page in the tab ([ADR 0010]
   languages: Google makes out the page's own. It starts out as above, and both ways of translating go on from the same last language.
 - **A private tab, or an address on the user's own network** (localhost, private addresses, `.local`, names without a dot), is pointed out in the sheet, with **Translate on this device** first and **Send to Google anyway** below it.
 - **Never sent** are addresses that aren't `http` or `https`, and a user name and password in the address. What follows the `#` is not part of what is sent either, but the copy's scripts can read it.
-- **The way back** is Back, or **Show original** in the same place as above, also after following links in the copy, which stay with Google. Another language can be chosen there as well.
+- **The way back** is Back, or **Show original** in the same place as above and behind the same small pill, also after following links in the copy, which stay with Google. Another language can be chosen there as well.
 - **The copy is a page of Google's.** The address bar, sharing, bookmarks, history, site settings and a tab opened again have its `translate.goog` address **(default)**.
 - **If Google can't open the page,** its own page says so, and Back and Show original lead back. If Google can't be reached at all, a short message says that and the page loads again by itself **(default)**.
 
@@ -1244,7 +1257,7 @@ Only what v1 needs, beside the engine's privacy and site settings:
 - **Customize toolbar**: the bar's buttons, for each of its forms, what holding each of them does, and the layout, `One row`
   **(default)** or `Two rows` (see *Responsive tiers*). A foldable has one layout for the phone's bar and one for the unfolded one, under its Phone / Unfolded switch.
 - **Translate pages with**: `On your device` **(default)** or `Google Translate` (see *Page translation*).
-- **Translation**: the downloaded languages and their sizes, to delete them (see *Page translation*).
+- **Translation**: the downloaded languages and their sizes, to delete them, whether Fetch offers translations, on by default **(default)**, and the languages and sites it never does for (see *Page translation*).
 - **Search engine**, from a built-in list: Google **(default)**, DuckDuckGo, Startpage,
   Kagi, Brave Search and Ecosia. No custom engines in v1.
 - **Preview links when tapped**: `Off` **(default)**, `Links to other sites` or `All links` (see *Links and
@@ -1323,7 +1336,7 @@ Updates page), and Updates downloads, verifies and installs it.
 - A top-anchored bar (`BarPosition.Top`).
 - Add-ons other than uBlock Origin **(default)**.
 - Reader mode **(default)**.
-- Offering to translate a page in another language, and Google Translate as another choice.
+- Google Translate as another choice to translate pages with.
 - More than one floating tab for each set, and split views and floating tabs that outlast a restart **(default)**.
 
 **Never:**

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -114,6 +115,7 @@ data class BrowserSettings(
     /** The bars whose buttons the user chose; [barButtons] has the defaults for the others. */
     val customBarButtons: Map<BarForm, BarButtons> = emptyMap(),
     val gestures: BarGestures = BarGestures(),
+    val translationOffers: TranslationOfferSettings = TranslationOfferSettings(),
 ) {
     fun barButtons(form: BarForm): BarButtons = customBarButtons[form] ?: form.defaultButtons
 
@@ -123,6 +125,15 @@ data class BrowserSettings(
 
     val isDevConsoleOn: Boolean get() = developerMode && devConsoleEnabled
 }
+
+/** When Fetch offers to translate a page by itself, and what the user said it never should. */
+data class TranslationOfferSettings(
+    val enabled: Boolean = true,
+    /** BCP 47 tags, as the engine names a page's language. */
+    val neverLanguages: Set<String> = emptySet(),
+    /** Origins, such as `https://example.com`. */
+    val neverSites: Set<String> = emptySet(),
+)
 
 interface SettingsRepository {
     val settings: Flow<BrowserSettings>
@@ -176,6 +187,9 @@ interface SettingsRepository {
 
     /** Stores what [change] makes of the gestures as they are by then, so quick changes never undo each other. */
     suspend fun changeGestures(change: (BarGestures) -> BarGestures)
+
+    /** Stores what [change] makes of them as they are by then. */
+    suspend fun changeTranslationOffers(change: (TranslationOfferSettings) -> TranslationOfferSettings)
 }
 
 /**
@@ -216,6 +230,7 @@ internal class DataStoreSettingsRepository(
                             .mapNotNull { form -> prefs[form.key]?.let { form to BarButtons.decode(it, form) } }
                             .toMap(),
                     gestures = prefs.gestures(),
+                    translationOffers = prefs.translationOffers(),
                 )
             }
 
@@ -344,6 +359,15 @@ internal class DataStoreSettingsRepository(
         }
     }
 
+    override suspend fun changeTranslationOffers(change: (TranslationOfferSettings) -> TranslationOfferSettings) {
+        store.edit { prefs ->
+            val after = change(prefs.translationOffers())
+            prefs[TRANSLATION_OFFERS] = after.enabled
+            prefs[TRANSLATION_NEVER_LANGUAGES] = after.neverLanguages
+            prefs[TRANSLATION_NEVER_SITES] = after.neverSites
+        }
+    }
+
     private companion object {
         val COLLAPSE = stringPreferencesKey("collapse_strategy")
         val PILL_SIDE = stringPreferencesKey("url_pill_side")
@@ -377,6 +401,9 @@ internal class DataStoreSettingsRepository(
         val HOLD_MENU = stringPreferencesKey("gesture_hold_menu")
         val HOLD_MINI_PILL = stringPreferencesKey("gesture_hold_mini_pill")
         val PULL_DOWN = stringPreferencesKey("gesture_pull_down")
+        val TRANSLATION_OFFERS = booleanPreferencesKey("translation_offers")
+        val TRANSLATION_NEVER_LANGUAGES = stringSetPreferencesKey("translation_never_languages")
+        val TRANSLATION_NEVER_SITES = stringSetPreferencesKey("translation_never_sites")
 
         /** The switch that [PULL_DOWN] was before it had choices. Read until the user makes one, never written. */
         val PULL_TO_REFRESH = booleanPreferencesKey("pull_to_refresh")
@@ -413,6 +440,15 @@ internal class DataStoreSettingsRepository(
                 holds(UNFOLDED_SWIPE_UP_HOLD) && this[UNFOLDED_SWIPE_UP].toChoice<SwipeUp>() == null
             return this[SWIPE_UP].toChoice(
                 if (holds(SWIPE_UP_HOLD) || holdsUnfolded) SwipeUp.TabSwitcher else BarGestures().swipeUp,
+            )
+        }
+
+        fun Preferences.translationOffers(): TranslationOfferSettings {
+            val defaults = TranslationOfferSettings()
+            return TranslationOfferSettings(
+                enabled = this[TRANSLATION_OFFERS] ?: defaults.enabled,
+                neverLanguages = this[TRANSLATION_NEVER_LANGUAGES] ?: defaults.neverLanguages,
+                neverSites = this[TRANSLATION_NEVER_SITES] ?: defaults.neverSites,
             )
         }
 

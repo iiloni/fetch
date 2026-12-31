@@ -20,6 +20,8 @@ data class PageTranslation(
     val pair: LanguagePair? = null,
     /** Why the last translation of this page did not come about, until another is asked for. */
     val problem: TranslationProblem? = null,
+    /** [pageLanguage] if it can be translated and there is little doubt of it, so that a translation can be offered unasked. */
+    val certainLanguage: String? = null,
 ) {
     /** A translation is asked for, or showing. */
     val isOn: Boolean get() = stage != Stage.Original

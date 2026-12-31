@@ -176,6 +176,7 @@ import org.iloni.fetch.ui.bar.StripTabMenuState
 import org.iloni.fetch.ui.bar.TabStripGroup
 import org.iloni.fetch.ui.bar.TabStripItem
 import org.iloni.fetch.ui.bar.ToTopChrome
+import org.iloni.fetch.ui.bar.TranslationOfferChrome
 import org.iloni.fetch.ui.bar.WindowChrome
 import org.iloni.fetch.ui.bar.addressLabel
 import org.iloni.fetch.ui.bar.addressStandIn
@@ -255,7 +256,11 @@ import org.iloni.fetch.ui.tabs.rememberTabSelection
 import org.iloni.fetch.ui.translate.GoogleFailureNotice
 import org.iloni.fetch.ui.translate.TranslatablePage
 import org.iloni.fetch.ui.translate.TranslationFailureNotice
+import org.iloni.fetch.ui.translate.TranslationOfferMenu
 import org.iloni.fetch.ui.translate.rememberIsTranslated
+import org.iloni.fetch.ui.translate.rememberTranslatedPage
+import org.iloni.fetch.ui.translate.rememberTranslationOffer
+import org.iloni.fetch.ui.translate.translationOfferItems
 import org.iloni.fetch.ui.window.EdgePark
 import org.iloni.fetch.ui.window.PARK_HANDLE_DEPTH
 import org.iloni.fetch.ui.window.edge
@@ -336,6 +341,8 @@ fun BrowserScreen(
     var parkedMenu by remember { mutableStateOf<LinkPeek?>(null) }
     // The closed tab whose pill was held, for the choice of where it comes back.
     var reopenMenu by remember { mutableStateOf<String?>(null) }
+    // The menu of the offer to translate the page.
+    var offerMenuOpen by remember { mutableStateOf(false) }
     // The tab in the floating window that was a preview just now, for as long as that has yet to turn into the window.
     var floatedPeek by remember { mutableStateOf<String?>(null) }
     val appIcon by appIcons.current.collectAsStateWithLifecycle()
@@ -581,6 +588,16 @@ fun BrowserScreen(
         }
     }
 
+    // The address of the page whose offered translation the user took. It ends with that page, and with the sheet it opens.
+    var offerTakenFor by remember { mutableStateOf<String?>(null) }
+    if (offerTakenFor != null && (offerTakenFor != page.url || librarySheet != LibrarySheet.Translate)) {
+        offerTakenFor = null
+    }
+
+    // The user has met Google's copy of the page at this address, or is about to: the page itself needs no offer in words any more.
+    fun notOfferedAgain(url: String) =
+        controller.translationOffers.made(GoogleTranslate.originalOf(url) ?: url, tabs.isPrivate)
+
     fun openSheet(
         sheet: LibrarySheet,
         search: Boolean = false,
@@ -588,6 +605,7 @@ fun BrowserScreen(
     ) {
         sheetSearches = search
         sheetHeld = byHold
+        offerTakenFor = null
         librarySheet = sheet
         sheetParked = false
     }
@@ -1254,6 +1272,7 @@ fun BrowserScreen(
             tabPicker.drop()
             parkedMenu = null
             reopenMenu = null
+            offerMenuOpen = false
             switcherVisit++
         }
     }
@@ -1267,6 +1286,7 @@ fun BrowserScreen(
                     !isCovered &&
                     (librarySheet == null || sheetParked) &&
                     editedGroup == null && !selectionMenuOpen && parkedMenu == null && reopenMenu == null &&
+                    !offerMenuOpen &&
                     controller.linkMenu.value == null && controller.peek.value == null &&
                     controller.pendingAppLink.value == null &&
                     controller.session.value.let {
@@ -1987,6 +2007,34 @@ fun BrowserScreen(
                         null
                     }
                 }
+            val offerSettings = rememberLibraryWriter()
+            val shownUrl = page.url.takeIf { page.isOnWeb && page.hasPage }
+            val offer =
+                rememberTranslationOffer(
+                    offers = controller.translationOffers,
+                    session = session,
+                    // A copy of Google's says it is in the original's language.
+                    url = shownUrl?.takeIf { GoogleTranslate.originalOf(it) == null },
+                    isPrivate = tabs.isPrivate,
+                    settings = storedSettings?.translationOffers,
+                    isInSight = barAnchor.showsOffer,
+                    isHeld = offerMenuOpen,
+                )
+            val offerShown = offer != null && chromeAtRest && !switcherPull.isHeld
+            val translated =
+                rememberTranslatedPage(session, shownUrl)?.takeIf { chromeAtRest && !switcherPull.isHeld }
+            if (offerMenuOpen && !offerShown) offerMenuOpen = false
+            val offerItems =
+                offer?.let {
+                    translationOfferItems(it) { change ->
+                        haptics.confirm()
+                        if (tabs.isPrivate) {
+                            controller.translationOffers.changePrivate(change)
+                        } else {
+                            offerSettings { settings.changeTranslationOffers(change) }
+                        }
+                    }
+                }
             val reducedMotion = FetchTheme.motion.reducedMotion
             // Of two pages it is over the one it scrolls.
             val toTopPane = focusedPane?.takeIf { split != null && !splitView.isMaximized }
@@ -2144,13 +2192,34 @@ fun BrowserScreen(
                                         area.bounds(PanePose.pane(SplitSlot.First, splitView.liveRatio)).bottom
                                 }.takeIf { toTopPane == SplitSlot.First && splitRoom.axis == SplitAxis.Down },
                         ),
+                    offer =
+                        translated?.let {
+                            TranslationOfferChrome(
+                                language = it.language,
+                                isTranslated = true,
+                                onTranslate = { pageActions[BarAction.Translate]?.onClick?.invoke() },
+                                onDismiss = it.onHide,
+                            )
+                        } ?: TranslationOfferChrome(
+                            language = offer?.takeIf { offerShown }?.language,
+                            isSmall = offer?.isSmall == true,
+                            onTranslate = {
+                                offer?.onTake?.invoke()
+                                pageActions[BarAction.Translate]?.onClick?.invoke()
+                                offerTakenFor = page.url
+                            },
+                            onDismiss = { offer?.onDismiss?.invoke() },
+                            hold =
+                                GestureAction(stringResource(R.string.translate_offer_more)) { offerMenuOpen = true },
+                            moreActions = offerItems.orEmpty().map { GestureAction(it.label, it.onClick) },
+                        ),
                 )
             }
-            // Above Back / Forward, a closed tab's pill, a parked preview, a window's pill and the button to the page's top while
+            // Above Back / Forward, a closed tab's pill, a parked preview, a window's pill, the offer of a translation and the button to the page's top while
             // they show, so they never overlap.
             val pillShown =
                 navigationShown || reopenable != null ||
-                    ((parkedShown || windowAtTop?.shown == true) && mode == BarMode.Browsing)
+                    ((parkedShown || windowAtTop?.shown == true || barAnchor.showsOffer) && mode == BarMode.Browsing)
             val bannerLift by animateDpAsState(
                 (FetchTheme.spacing.touchTarget + FetchTheme.spacing.pillMargin) *
                     maxOf(if (pillShown) 1 else 0, barAnchor.toTopRow),
@@ -2184,6 +2253,13 @@ fun BrowserScreen(
                 items = reopenItems,
                 anchor = { barAnchor.reopenBounds.translate(-tabDrag.origin) },
                 onDismiss = { reopenMenu = null },
+            )
+            TranslationOfferMenu(
+                open = offerMenuOpen,
+                url = page.url,
+                items = offerItems.orEmpty(),
+                anchor = { barAnchor.offerBounds.translate(-tabDrag.origin) },
+                onDismiss = { offerMenuOpen = false },
             )
             val write = rememberLibraryWriter()
             val resources = LocalResources.current
@@ -2333,9 +2409,17 @@ fun BrowserScreen(
                             session = it,
                             translator = controller.translator,
                             url = page.url,
+                            isTakenUp = offerTakenFor == page.url,
+                            onOriginal = { controller.translationOffers.made(page.url, tabs.isPrivate) },
                             service = browserSettings.translationService,
-                            onGoogle = { language -> controller.translateWithGoogle(it, language) },
-                            onGoogleOriginal = { controller.showOriginalOfGoogle(it) },
+                            onGoogle = { language ->
+                                notOfferedAgain(page.url)
+                                controller.translateWithGoogle(it, language)
+                            },
+                            onGoogleOriginal = {
+                                notOfferedAgain(page.url)
+                                controller.showOriginalOfGoogle(it)
+                            },
                         )
                     },
                 isPrivate = tabs.isPrivate,
