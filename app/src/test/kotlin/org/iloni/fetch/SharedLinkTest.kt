@@ -21,6 +21,9 @@ class SharedLinkTest {
             "http://[::1]:8080/",
             "https://münchen.example/straße",
             "https://en.wikipedia.org/wiki/Fetch_(folklore)",
+            "https://en.wikipedia.org/wiki/Apple_Inc.",
+            "https://example.com/wiki/Jeopardy!",
+            "https://fa.wikipedia.org/wiki/\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645",
         )) {
             assertLink(link, link)
             assertLink(link, " $link\n")
@@ -31,7 +34,14 @@ class SharedLinkTest {
     fun theFirstLinkIsTakenOutOfTheTextAroundIt() {
         assertLink("https://one.example/", "Look at this: https://one.example/ and http://two.example/")
         assertLink("https://one.example/", "A title\nhttps://one.example/\n\nSent from an app")
-        assertLink("https://one.example/", "Look:https://one.example/")
+        for (before in listOf("Look:", "Read more...", "Great article.", "-")) {
+            assertLink("https://one.example/", before + "https://one.example/")
+        }
+        for (mark in listOf("*", "**", "_", "~~")) {
+            assertLink("https://one.example", "$mark" + "https://one.example" + "$mark")
+            assertLink("https://one.example", "See $mark" + "https://one.example" + "$mark.")
+        }
+        assertLink("https://one.example/a_", "See https://one.example/a_")
         assertLink("https://one.example/", "看https://one.example/，很好")
         assertLink("https://one.example/", "http:// is not one, https://one.example/ is")
     }
@@ -76,6 +86,7 @@ class SharedLinkTest {
             "intent://scan/#Intent;scheme=zxing;end",
             "about:config",
             "xhttps://example.com",
+            "git+https://example.com",
             "https://",
             "https://...",
             "https:///etc/hosts",
@@ -90,6 +101,7 @@ class SharedLinkTest {
         assertLink("https://example.com/", "https://example.com/\u202Egpj.exe")
         assertLink("https://example.com/", "https://example.com/\u0000javascript:alert(1)")
         assertLink("https://example.com/", "https://example.com/\u200B")
+        assertLink("https://example.com/", "https://example.com/\u200D")
     }
 
     @Test(timeout = 10_000)
@@ -97,7 +109,7 @@ class SharedLinkTest {
         val many = 500_000
         assertLink(null, "http:///".repeat(many / 8))
         assertLink("https://example.com/", "https://example.com/" + ")".repeat(many))
-        assertLink("https://example.com/", "https://example.com/" + ".".repeat(many))
+        assertLink("https://example.com/", "See https://example.com/" + ".".repeat(many))
         val nested = "https://example.com/" + "(".repeat(many) + ")".repeat(many)
         assertLink(nested, nested)
     }

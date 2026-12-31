@@ -2,7 +2,6 @@ package org.iloni.fetch
 
 import android.content.Intent
 import android.net.Uri
-import android.os.BadParcelableException
 import android.os.Bundle
 import android.os.Looper
 import android.text.SpannedString
@@ -334,7 +333,7 @@ class IncomingLinksTest {
         )
         val unreadable =
             object : Intent(ACTION_SEND) {
-                override fun getCharSequenceExtra(name: String?): CharSequence = throw BadParcelableException("hostile")
+                override fun getCharSequenceExtra(name: String?): CharSequence = throw RuntimeException("hostile")
             }
         assertNull(incomingWebUrl(unreadable))
     }

@@ -3,7 +3,6 @@ package org.iloni.fetch
 import android.content.Intent
 import android.content.res.Configuration
 import android.content.res.Resources
-import android.os.BadParcelableException
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
@@ -462,7 +461,8 @@ internal fun incomingWebUrl(intent: Intent?): String? {
 private fun sharedText(intent: Intent): CharSequence? =
     try {
         intent.getCharSequenceExtra(Intent.EXTRA_TEXT)
-    } catch (_: BadParcelableException) {
-        // Android 12 reads all extras at once, and another app can put in one of a class that Fetch lacks.
+    } catch (_: RuntimeException) {
+        // Android 12 reads all extras at once, and another app can put in one of a class that Fetch lacks. For a
+        // Serializable it then throws just this, not a BadParcelableException.
         null
     }
