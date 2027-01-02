@@ -171,6 +171,10 @@ internal fun shareBookmarks(
     bookmarks: List<Bookmark>,
 ) {
     val urls = sharedUrls(bookmarks.map { it.url })
+    if (urls.isEmpty()) {
+        Toast.makeText(context.applicationContext, R.string.bookmarks_share_too_long, Toast.LENGTH_LONG).show()
+        return
+    }
     val send =
         Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
@@ -195,9 +199,10 @@ internal fun shareBookmarks(
 /** As many of [urls], each once, as fit in one message between apps, which Android limits to 1 MB for all at a time. */
 internal fun sharedUrls(urls: List<String>): List<String> {
     var length = 0
-    return urls.distinct().takeWhile { url ->
-        length += url.length + 1
-        length <= MAX_SHARED_TEXT
+    return urls.distinct().filter { url ->
+        val fits = length + url.length + 1 <= MAX_SHARED_TEXT
+        if (fits) length += url.length + 1
+        fits
     }
 }
 

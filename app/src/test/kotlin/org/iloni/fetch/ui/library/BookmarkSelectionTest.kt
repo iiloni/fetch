@@ -266,6 +266,10 @@ class BookmarkSelectionTest {
         val urls = (1..10).map { "https://$it.example/".padEnd(30_000, 'a') }
         assertEquals(urls.take(3), sharedUrls(urls))
         assertEquals(urls.take(1), sharedUrls(listOf(urls[0], urls[0])))
+        // One that is too long by itself does not keep the others back.
+        val tooLong = "data:".padEnd(MAX_SHARED_TEXT, 'a')
+        assertEquals(urls.take(3), sharedUrls(listOf(tooLong) + urls))
+        assertTrue(sharedUrls(listOf(tooLong)).isEmpty())
     }
 
     @Test

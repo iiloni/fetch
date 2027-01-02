@@ -235,10 +235,19 @@ internal abstract class BookmarkDao(
         updatedAt: Long,
     ) {
         val into = parentId.ifExists()
-        for (id in folderIds) {
-            if (into == null || !isWithin(into, folderId = id)) moveFolder(id, into, updatedAt)
+        val parents = allFolders().associate { it.id to it.parentId }
+
+        fun around(folderId: Long?) = generateSequence(folderId) { parents[it] }
+        val moving = folderIds.toSet() - around(into).toSet()
+        for (id in moving) {
+            if (around(parents[id]).none { it in moving }) moveFolder(id, into, updatedAt)
         }
-        for (id in bookmarkIds) move(id, into, updatedAt)
+        if (bookmarkIds.isEmpty()) return
+        // As they were before the folders moved, which changes nothing about what is in those.
+        val places = allBookmarks().associate { it.id to it.folderId }
+        for (id in bookmarkIds) {
+            if (around(places[id]).none { it in moving }) move(id, into, updatedAt)
+        }
     }
 
     @Transaction

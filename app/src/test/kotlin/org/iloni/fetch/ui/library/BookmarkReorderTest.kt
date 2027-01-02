@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -208,6 +209,42 @@ class BookmarkReorderTest {
                 .second
                 .indexOf(1L)
         assertTrue("the list scrolled to its end under the finger: $at", at >= 56)
+    }
+
+    @Test
+    fun aHeldRowNeverLeavesItsGroupBehind() {
+        bookmarks.folders.value = (1L..30L).map { BookmarkFolder(it + 100, "Folder $it.", null, 0, 0, it.toInt()) }
+        showSheet()
+        list().performScrollToIndex(33)
+        compose.waitForIdle()
+        val by = centerY("Three") - list().fetchSemanticsNode().boundsInRoot.top
+        press("Three")
+        list().performTouchInput { repeat(STEPS) { moveBy(Offset(0f, -by / STEPS)) } }
+        compose.waitForIdle()
+        row("Three").assertIsDisplayed()
+        row("Two").assertIsDisplayed()
+        release()
+        assertEquals(listOf(null to listOf(3L, 1L, 2L)), bookmarks.reorders)
+        row("Three").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h600dp")
+    fun movedOnWithoutADragARowStaysInSight() {
+        bookmarks.folders.value = (1L..40L).map { BookmarkFolder(it + 100, "Folder $it.", null, 0, 0, it.toInt()) }
+        showSheet()
+        repeat(25) {
+            row("Folder 1.")
+                .fetchSemanticsNode()
+                .config[SemanticsActions.CustomActions]
+                .single { it.label == "Move later" }
+                .let { action -> compose.runOnIdle { action.action() } }
+            compose.waitForIdle()
+            val dock = compose.onNodeWithTag(LIBRARY_DOCK_TAG).fetchSemanticsNode().boundsInRoot
+            val at = row("Folder 1.").fetchSemanticsNode().boundsInRoot
+            assertTrue("the row is above the dock: $at, $dock", at.bottom <= dock.top + 1f)
+        }
+        row("Folder 1.").assert(hasStateDescription("26 of 40"))
     }
 
     @Test

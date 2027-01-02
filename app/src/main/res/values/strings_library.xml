@@ -72,9 +72,10 @@
     <string name="bookmarks_share">Share</string>
     <string name="bookmarks_share_selected">Share selected addresses</string>
     <plurals name="bookmarks_share_limit">
-        <item quantity="one">Only the first address can be shared at once</item>
-        <item quantity="other">Only the first %1$d addresses can be shared at once</item>
+        <item quantity="one">Only %1$d address can be shared at once</item>
+        <item quantity="other">Only %1$d addresses can be shared at once</item>
     </plurals>
+    <string name="bookmarks_share_too_long">Too long to share</string>
     <string name="bookmarks_delete_selected">Delete selected</string>
     <string name="bookmarks_delete_selected_body">Shortcuts pinned to the new tab page stay.</string>
     <string name="bookmarks_delete_selected_folders_body">This includes everything inside the selected folders. Shortcuts pinned to the new tab page stay.</string>

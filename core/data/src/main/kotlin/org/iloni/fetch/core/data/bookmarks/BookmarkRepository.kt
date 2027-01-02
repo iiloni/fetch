@@ -93,7 +93,8 @@ interface BookmarkRepository {
 
     /**
      * Moves folders, with everything in them, and bookmarks into [parentId], all at once. What is there
-     * already stays as it is, and so does a folder that [parentId] is or is in.
+     * already stays as it is, and so does a folder that [parentId] is or is in. What is in a folder that moves
+     * goes with it, and stays in it though it is named too.
      */
     suspend fun moveAll(
         folderIds: List<Long>,

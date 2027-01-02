@@ -480,7 +480,8 @@ fun BookmarksSheetContent(
             onMoveAll = { parentId ->
                 finish {
                     haptics.confirm()
-                    rowFocus.leave(chosen.keys, content.keys)
+                    // Results go on listing them, and some are there already.
+                    if (!searching && parentId != folder?.id) rowFocus.leave(chosen.keys, content.keys)
                     actions.onMoveAll(chosen.folders.map { it.id }, chosen.bookmarks.map { it.id }, parentId)
                 }
             },

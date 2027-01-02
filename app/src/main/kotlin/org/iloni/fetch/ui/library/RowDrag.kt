@@ -44,6 +44,7 @@ import org.iloni.fetch.core.design.FetchHaptics
 import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sign
 
 /** Rows side by side in a list that trade places among themselves: their [keys], the first at [start] in the list. */
@@ -121,14 +122,21 @@ internal class RowDrag(
         grid.layoutInfo.viewportSize.height
             .toFloat()
 
-    /** How hard the finger pulls at an end of the list, from -1 at its top to 1 at its foot. */
+    /**
+     * How hard the finger pulls at an end of the list, from -1 at its top to 1 at its foot. Nothing once the end of
+     * the row's own group is in sight: it can go no further, and its place would leave the list without it.
+     */
     val pull: Float
         get() {
             val at = finger
             if (at == null || !isMoving || scrollZone <= 0f) return 0f
+            val group = heldKey?.let(::groupOf) ?: return 0f
             val up = ((scrollZone - at.y) / scrollZone).coerceIn(0f, 1f)
             val down = ((at.y - (listHeight - foot - scrollZone)) / scrollZone).coerceIn(0f, 1f)
-            return down - up
+            val pull = down - up
+            val end = placeAt(if (pull < 0f) group.start else group.start + group.keys.lastIndex) ?: return pull
+            val isInSight = if (pull < 0f) end.offset.y >= 0 else end.offset.y + end.size.height <= listHeight - foot
+            return if (isInSight) 0f else pull
         }
 
     /** [rows] as the list shows them. Ones the order does not know keep their places. */
@@ -157,6 +165,12 @@ internal class RowDrag(
     }
 
     private fun groupOf(key: String): RowGroup? = shown.firstOrNull { key in it.keys }
+
+    private fun placeAt(index: Int): LazyGridItemInfo? =
+        grid.layoutInfo.visibleItemsInfo.firstOrNull {
+            it.index ==
+                index
+        }
 
     private fun rowOf(key: String): LazyGridItemInfo? = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
 
@@ -252,22 +266,29 @@ internal class RowDrag(
         val from = group.keys.indexOf(key)
         val to = from + places
         if (!isEnabled || heldKey != null || to !in group.keys.indices) return false
+        val row = rowOf(key)
         rearrange(group, from, to)
-        keepInSight(group.start + to, isLater = places > 0)
+        keepInSight(group.start + to, row, isLater = places > 0)
         groupOf(key)?.let { onReorder(it.keys) }
         return true
     }
 
-    /** Scrolls for a row that goes to [index] with no finger to scroll for it, or its focus would go with it. */
+    /** Scrolls for the [row] that goes to [index] with no finger to scroll for it, or its focus would go with it. */
     private fun keepInSight(
         index: Int,
+        row: LazyGridItemInfo?,
         isLater: Boolean,
     ) {
-        val place = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+        val place = placeAt(index)
         if (isLater) {
-            val end = place?.let { it.offset.y + it.size.height } ?: (listHeight.toInt() + 1)
-            if (end <= listHeight - foot) return
-            grid.requestScrollToItem(grid.firstVisibleItemIndex + 1, grid.firstVisibleItemScrollOffset)
+            // Out of sight it is on the next line, which is about as high.
+            val end =
+                place?.let { it.offset.y + it.size.height }
+                    ?: row?.let { it.offset.y + 2 * it.size.height + grid.layoutInfo.mainAxisItemSpacing }
+                    ?: return
+            val hidden = (end - (listHeight - foot)).roundToInt()
+            if (hidden <= 0) return
+            grid.requestScrollToItem(grid.firstVisibleItemIndex, grid.firstVisibleItemScrollOffset + hidden)
         } else if (place == null || place.offset.y < 0) {
             grid.requestScrollToItem(index)
         }

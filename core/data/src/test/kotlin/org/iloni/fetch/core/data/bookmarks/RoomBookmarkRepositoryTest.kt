@@ -206,6 +206,31 @@ class RoomBookmarkRepositoryTest {
             assertEquals(listOf("Home/", "Work/", "Work/Project/", "Loose", "Work/Project/There"), outline())
         }
 
+    @Test
+    fun whatIsInAMovingFolderStaysInItThoughItIsNamedToo() =
+        runTest {
+            val news = repository.addFolder("News")
+            val archive = repository.addFolder("Archive", news)
+            val reading = repository.addFolder("Reading")
+            val site = repository.add("Site", "https://site.example/", news)
+            val old = repository.add("Old", "https://old.example/", archive)
+            val loose = repository.add("Loose", "https://loose.example/")
+
+            repository.moveAll(listOf(archive, news), listOf(old, site, loose), reading)
+
+            assertEquals(
+                listOf(
+                    "Reading/",
+                    "Reading/News/",
+                    "Reading/News/Archive/",
+                    "Reading/Loose",
+                    "Reading/News/Archive/Old",
+                    "Reading/News/Site",
+                ).sorted(),
+                outline().sorted(),
+            )
+        }
+
     private suspend fun titlesIn(folderId: Long?) = tree().bookmarksIn(folderId).map { it.title }
 
     private suspend fun namesIn(parentId: Long?) = tree().foldersIn(parentId).map { it.name }

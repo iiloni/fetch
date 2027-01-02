@@ -333,7 +333,7 @@ internal fun menuActions(
             label = action.label,
             shortLabel = action.shortLabel ?: action.label,
             icon = action.icon,
-            // The star and the pin stay open, so the change shows on them.
+            // The star and the pin stay open, so the change shows on them. A new bookmark's editor closes the menu itself.
             onClick =
                 if (action.id == BarAction.Bookmark || action.id == BarAction.PinPage) {
                     menu.whileOpen(action.onClick)
