@@ -41,6 +41,7 @@ import org.iloni.fetch.core.engine.PageImageResult
 import org.iloni.fetch.core.engine.PageLink
 import org.iloni.fetch.core.engine.PagePlace
 import org.iloni.fetch.core.engine.PageSelection
+import org.iloni.fetch.core.engine.PageText
 import org.iloni.fetch.core.engine.PageTranslation
 import org.iloni.fetch.core.engine.TrackingProtection
 
@@ -563,6 +564,16 @@ class FakeEngineSession(
         pageEdgeSamples++
         val top = pageTopColor.takeUnless { isClosed || !state.value.hasPage } ?: return null
         return PageEdgeColors(top, background = pageBackground ?: top, bottom = pageBottomColor ?: top)
+    }
+
+    /** What [extractText] finds on the page, in any session but a private one. */
+    var readableText: PageText? = null
+    var textExtractions = 0
+        private set
+
+    override suspend fun extractText(maxChars: Int): PageText? {
+        textExtractions++
+        return readableText.takeUnless { isClosed || isPrivate || state.value.isBlank }
     }
 
     /** What find in page searches. */

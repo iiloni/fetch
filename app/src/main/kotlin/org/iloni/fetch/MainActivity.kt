@@ -44,6 +44,7 @@ import org.iloni.fetch.tier.rememberFoldsBetweenTiers
 import org.iloni.fetch.tier.rememberWindowGeometry
 import org.iloni.fetch.ui.FetchAppTheme
 import org.iloni.fetch.ui.RecentsCover
+import org.iloni.fetch.ui.ai.AiSettingsPage
 import org.iloni.fetch.ui.browser.BrowserScreen
 import org.iloni.fetch.ui.browser.pagePlaceAtStart
 import org.iloni.fetch.ui.downloads.DownloadNotices
@@ -158,6 +159,7 @@ class MainActivity : ComponentActivity() {
                         downloadNotices = downloadNotices,
                         media = container.mediaTracker,
                         images = container.images,
+                        summaries = container.summaries,
                         onOpenSettings = { page ->
                             settingsOpenPage = page
                             settingsOpen = true
@@ -188,6 +190,7 @@ class MainActivity : ComponentActivity() {
                             TranslationPageHost(container.browser.translator)
                             TranslationOfferPage(container.settings)
                         },
+                        aiContent = { AiSettingsPage(container.ai, container.aiClient) },
                         sitesContent = { SitesPageHost(container.browser.siteSettings) },
                         siteDataContent = { state -> SiteDataListHost(container.browser.siteData, state) },
                         openPage = settingsOpenPage,
