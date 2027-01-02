@@ -54,7 +54,9 @@ import org.iloni.fetch.core.engine.PagePlace
 import org.iloni.fetch.core.engine.PageSelection
 import org.iloni.fetch.core.engine.PageTranslation
 import org.iloni.fetch.core.engine.PageTranslator
+import org.iloni.fetch.core.engine.PageVideo
 import org.iloni.fetch.core.engine.SitePermissionChoice
+import org.iloni.fetch.core.engine.VideoCommand
 import org.iloni.fetch.core.engine.pageBackgroundColor
 import org.iloni.fetch.core.engine.pageImageOf
 import org.iloni.fetch.core.engine.pageLinkOf
@@ -120,6 +122,7 @@ internal class GeckoEngineSession(
     private val iconLoader: PageIconLoader,
     private val imageLoader: PageImageLoader,
     private val linkPreviews: LinkPreviewHelper,
+    private val videoControls: VideoControlsHelper,
     private val translator: PageTranslator,
     private val privateSessions: PrivateSessions,
     capturePolicy: CapturePolicy,
@@ -163,6 +166,9 @@ internal class GeckoEngineSession(
 
     private val mutableFavicon = MutableStateFlow<EngineFavicon?>(null)
     override val favicon: StateFlow<EngineFavicon?> = mutableFavicon.asStateFlow()
+
+    private val mutableVideo = MutableStateFlow<PageVideo?>(null)
+    override val video: StateFlow<PageVideo?> = mutableVideo.asStateFlow()
 
     private var iconJob: Job? = null
 
@@ -305,6 +311,7 @@ internal class GeckoEngineSession(
         session.textInput.setDelegate(keyboard)
         iconHelper.attach(session, ::onPageIcons)
         linkPreviews.attach(session, ::onLinkTap)
+        videoControls.attach(session) { mutableVideo.value = it }
         if (windowFor == null) {
             open()
         } else {
@@ -608,6 +615,8 @@ internal class GeckoEngineSession(
         mediaSession?.stop()
     }
 
+    override fun controlVideo(command: VideoCommand) = videoControls.send(session, command)
+
     override fun setShelved(shelved: Boolean) {
         if (!closed) setHushed(shelved)
     }
@@ -743,6 +752,8 @@ internal class GeckoEngineSession(
         scope.cancel()
         iconHelper.detach(session)
         linkPreviews.detach(session)
+        videoControls.detach(session)
+        mutableVideo.value = null
         // Whatever followed this tab's media (the system controls) lets it go.
         mediaSession = null
         mutableState.update { it.copy(media = it.media.deactivated(), isCapturing = false) }

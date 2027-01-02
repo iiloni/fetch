@@ -77,6 +77,12 @@ interface BrowserEngine {
      */
     fun setLinkPreviews(previews: LinkPreviews)
 
+    /**
+     * Has sessions tell of a fullscreen video ([EngineSession.video]) and take [EngineSession.controlVideo]. Off at
+     * first. Remembered until the engine starts; never starts it.
+     */
+    fun setVideoControls(enabled: Boolean)
+
     /** What a session's page logs and asks the network for, for the dev console. Off until it is enabled. */
     val devConsole: DevConsoleBridge
 

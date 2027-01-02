@@ -13,6 +13,7 @@ import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
+import org.iloni.fetch.core.data.settings.VideoControlsMode
 import org.iloni.fetch.core.engine.BrowserEngine
 import org.iloni.fetch.core.engine.LinkPreviews
 import org.iloni.fetch.core.engine.TrackingProtection
@@ -52,6 +53,18 @@ internal fun CoroutineScope.bindLinkPreviews(
 ): Job =
     launch {
         settings.map { it.linkPreviews.toEngine() }.distinctUntilChanged().collect(engine::setLinkPreviews)
+    }
+
+/** Has pages in [engine] tell of their fullscreen video while Fetch has controls for it. */
+internal fun CoroutineScope.bindVideoControls(
+    settings: Flow<BrowserSettings>,
+    engine: BrowserEngine,
+): Job =
+    launch {
+        settings
+            .map { it.videoControls != VideoControlsMode.Off }
+            .distinctUntilChanged()
+            .collect(engine::setVideoControls)
     }
 
 /** Has the dev console ready in [engine] while developer mode and its own switch are both on, and gone otherwise. */

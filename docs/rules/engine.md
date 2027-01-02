@@ -24,8 +24,8 @@ paths:
 
 ## Built-in extensions
 
-- Raise an extension's manifest version with any change to it, or installed copies stay. That goes for all five in
-  `assets/extensions`: `favicons`, `darkpages`, `sitedata`, `linkpreviews` and `devconsole`.
+- Raise an extension's manifest version with any change to it, or installed copies stay. That goes for all six in
+  `assets/extensions`: `favicons`, `darkpages`, `sitedata`, `linkpreviews`, `videocontrols` and `devconsole`.
 - What a page can keep a reference to, such as a wrapped `console.log`, must go on working once the extension is gone: a function
   exported from a content script throws then.
 - Never log, store or act on what the dev console is told: it is the page's word, with cookies and sign-in headers in it. Only

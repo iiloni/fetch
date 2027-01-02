@@ -34,10 +34,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.iloni.fetch.appicon.AppIcon
 import org.iloni.fetch.core.data.settings.ThemeMode
+import org.iloni.fetch.core.data.settings.VideoControlsMode
 import org.iloni.fetch.core.engine.LinkKind
+import org.iloni.fetch.core.engine.VideoCommand
 import org.iloni.fetch.downloads.DownloadNotifications
 import org.iloni.fetch.homescreen.HomeScreenShortcuts
 import org.iloni.fetch.media.applyPictureInPicture
+import org.iloni.fetch.media.enterPictureInPicture
+import org.iloni.fetch.media.hasPictureInPicture
 import org.iloni.fetch.media.pictureInPictureSpec
 import org.iloni.fetch.tier.LayoutTierPolicy
 import org.iloni.fetch.tier.rememberFoldsBetweenTiers
@@ -63,6 +67,7 @@ import org.iloni.fetch.ui.translate.TranslationPageHost
 import org.iloni.fetch.ui.translate.TranslationServiceHost
 import org.iloni.fetch.ui.updates.UpdatePromptHost
 import org.iloni.fetch.ui.updates.UpdatesHost
+import org.iloni.fetch.ui.video.VideoControlsHost
 
 /**
  * The one activity. It handles size, density, orientation, color mode and keyboard changes
@@ -194,6 +199,13 @@ class MainActivity : ComponentActivity() {
                         isPrivate = tabs.isPrivate,
                     )
                     val session by container.browser.session.collectAsStateWithLifecycle()
+                    val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
+                    VideoControlsHost(
+                        session = session,
+                        mode = settings?.videoControls ?: VideoControlsMode.Off,
+                        isAside = inPictureInPicture || settingsOpen,
+                        onPictureInPicture = ::enterPictureInPicture.takeIf { hasPictureInPicture },
+                    )
                     val stage by container.browser.stageSession.collectAsStateWithLifecycle()
                     val paired by container.browser.pairedSession.collectAsStateWithLifecycle()
                     val floating by container.browser.floatingSession.collectAsStateWithLifecycle()
@@ -321,8 +333,11 @@ class MainActivity : ComponentActivity() {
         // Closing the small window stops the activity before it leaves picture-in-picture;
         // expanding it brings the activity back. Only a closed window pauses the media.
         if (!info.isInPictureInPictureMode && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-            appContainer.browser.session.value
-                ?.pauseMedia()
+            appContainer.browser.session.value?.run {
+                pauseMedia()
+                // One without sound has no media session to pause it through.
+                controlVideo(VideoCommand.Pause)
+            }
         }
     }
 

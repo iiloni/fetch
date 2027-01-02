@@ -87,6 +87,7 @@ pages).
 | Visits | Reported as they happen, never for private sessions |
 | Downloads | `EngineEvent.DownloadRequested`, for a response the engine will not display. `downloadRequestOf` builds the `DownloadRequest`: file name from `Content-Disposition` or the URL, type, length, the page it came from and Gecko's own response `body` |
 | Media | `EngineSessionState.media` (`MediaPlaybackState`), from GeckoView's media session, with `playMedia`, `pauseMedia` and `stopMedia` |
+| The fullscreen video | `video` (`PageVideo`), the page's word, with `controlVideo` (`VideoCommand`) |
 
 ## What a page waits on
 
@@ -105,7 +106,7 @@ pages).
 
 ## Built-in extensions
 
-GeckoView has no API for five things, so each has a small extension of Fetch's own in `assets/extensions`:
+GeckoView has no API for six things, so each has a small extension of Fetch's own in `assets/extensions`:
 
 | Extension | Installed by | What it does |
 | --- | --- | --- |
@@ -113,6 +114,7 @@ GeckoView has no API for five things, so each has a small extension of Fetch's o
 | `darkpages` | `DarkPagesHelper`, the first time a page is to be darkened | Darkens light pages with Dark Reader's bundled engine |
 | `sitedata` | `SiteDataHelper`, when first asked | Counts cookies, and passes on only sites and counts |
 | `linkpreviews` | `LinkPreviewHelper`, while previews are on, or from the first preview on | Hands tapped links over rather than have them followed |
+| `videocontrols` | `VideoControlsHelper`, while Fetch's video controls are not off | Tells of the video that has the whole screen, controls it and hides the site's controls under Fetch's ([downloads.md](downloads.md)) |
 | `devconsole` | `DevConsoleHelper`, only while the dev console is on | Tells of one page's console, requests and storage, runs what the user types and changes what they edit ([devconsole.md](devconsole.md)) |
 
 **Dark pages.** `BrowserEngine.setDarkPages` and `setDarkPageSites` feed `LiveDarkPages`, with `setDarkPagesPaused` over both. `DarkPagesHelper` sends the extension `DarkPages` over a native port and sets the preferred
@@ -129,6 +131,11 @@ Unlike Dark Reader's, `detector.js` converts `oklch()`, `lab()`, `color()` and t
 unless its session `setOffersLinkPreviews`, as tabs' do. A preview's `setKeepsTabLinks` instead: whatever the setting, its pages and their own
 frames report only links for a new tab. For the length of a tap on a link or its card, `watchOpen` in `links.js` also looks at what the page asks `window.open` for. A tap becomes `EngineEvent.LinkTapped` (`LinkTap`, with the link's place in the window).
 `scripts/tests/link_previews.test.mjs` tests it.
+
+**Video controls.** `BrowserEngine.setVideoControls` turns them on. `video.js` is in every frame, as embedded players are, and connects to `VideoControlsHelper` only while
+something in that frame is fullscreen. It picks the video that fills the window, in shadow trees too, and tells where it is once a second and with each change. While Fetch's controls show,
+`background.js` adds a user style sheet to that frame which hides all but the video. `scripts/tests/video_controls.test.mjs` and the end-to-end `VideoControlsTest` test it. It
+and `linkpreviews` come and go through the same `BuiltInExtension`.
 
 ## uBlock Origin
 

@@ -157,6 +157,7 @@ fun SettingsHost(
             onOpenLink = onOpenLink,
             onGestures = { change -> writer.write { changeGestures(change) } },
             onLinkPreviews = { mode -> writer.write { setLinkPreviews(mode) } },
+            onVideoControls = { mode -> writer.write { setVideoControls(mode) } },
             onPreviewExpansion = { expansion -> writer.write { setPreviewExpansion(expansion) } },
             onFloatedPage = { choice -> writer.write { setFloatedPage(choice) } },
             onDeveloperMode = { enabled -> writer.write { setDeveloperMode(enabled) } },

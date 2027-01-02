@@ -17,7 +17,7 @@ import org.mozilla.geckoview.WebExtension
 @RunWith(AndroidJUnit4::class)
 class LinkPreviewHelperTest {
     /** Answers installs and removals only when the test says so. */
-    private class FakeExtension : LinkPreviewHelper.Extension {
+    private class FakeExtension : OptionalExtension {
         val asked = mutableListOf<String>()
         val delegates = mutableMapOf<GeckoSession, WebExtension.MessageDelegate>()
         private var onFound: ((Boolean) -> Unit)? = null

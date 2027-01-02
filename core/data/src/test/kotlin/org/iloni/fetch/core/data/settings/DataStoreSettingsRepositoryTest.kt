@@ -583,6 +583,20 @@ class DataStoreSettingsRepositoryTest {
         }
 
     @Test
+    fun videoControlsAreStoredAndBehindAButtonUnlessTheUserSaysOtherwise() =
+        runTest {
+            val store = store()
+            val repository = DataStoreSettingsRepository(store)
+            assertEquals(VideoControlsMode.Button, repository.settings.first().videoControls)
+            for (mode in VideoControlsMode.entries) {
+                repository.setVideoControls(mode)
+                assertEquals(BrowserSettings(videoControls = mode), repository.settings.first())
+            }
+            store.edit { it[stringPreferencesKey("video_controls")] = "from_a_later_version" }
+            assertEquals(VideoControlsMode.Button, repository.settings.first().videoControls)
+        }
+
+    @Test
     fun whereAnExpandedPreviewGoesIsStoredAndANewTabUnlessTheUserSaysOtherwise() =
         runTest {
             val store = store()

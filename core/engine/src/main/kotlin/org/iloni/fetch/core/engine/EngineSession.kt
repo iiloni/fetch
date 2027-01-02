@@ -171,6 +171,15 @@ interface EngineSession : AutoCloseable {
     fun stopMedia()
 
     /**
+     * The video that has the whole screen, in a frame of the page too, or null without one and unless
+     * [BrowserEngine.setVideoControls] asks for it. It is the page's word, apart from [EngineSessionState.isFullScreen].
+     */
+    val video: StateFlow<PageVideo?>
+
+    /** Does what the user asks to the [video], and nothing without one. */
+    fun controlVideo(command: VideoCommand)
+
+    /**
      * Puts the page aside, or takes it back: a tab the user closed that may still return. While
      * [shelved], the page is hidden as far as it can tell and makes no sound: what it plays is paused, which
      * it otherwise is not in the background, and the page is muted. Taken back, it goes on from there.

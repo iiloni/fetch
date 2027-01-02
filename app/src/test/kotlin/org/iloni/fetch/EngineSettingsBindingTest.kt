@@ -14,6 +14,7 @@ import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
+import org.iloni.fetch.core.data.settings.VideoControlsMode
 import org.iloni.fetch.core.engine.LinkPreviews
 import org.iloni.fetch.core.engine.TrackingProtection
 import org.iloni.fetch.core.engine.testing.FakeBrowserEngine
@@ -65,6 +66,19 @@ class EngineSettingsBindingTest {
             assertEquals(LinkPreviews.OtherSites, engine.linkPreviews)
             settings.setLinkPreviews(LinkPreviewMode.AllLinks)
             assertEquals(LinkPreviews.All, engine.linkPreviews)
+        }
+
+    @Test
+    fun pagesTellOfTheirVideoWhileFetchHasControlsForIt() =
+        runTest(UnconfinedTestDispatcher()) {
+            val settings = FakeSettingsRepository()
+            val engine = FakeBrowserEngine()
+            backgroundScope.bindVideoControls(settings.settings, engine)
+            assertTrue(engine.videoControls)
+            settings.setVideoControls(VideoControlsMode.Off)
+            assertFalse(engine.videoControls)
+            settings.setVideoControls(VideoControlsMode.Instead)
+            assertTrue(engine.videoControls)
         }
 
     @Test
