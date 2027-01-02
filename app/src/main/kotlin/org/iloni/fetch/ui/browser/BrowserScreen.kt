@@ -149,6 +149,7 @@ import org.iloni.fetch.ui.BackStepHandler
 import org.iloni.fetch.ui.DismissScrim
 import org.iloni.fetch.ui.HoldTooltip
 import org.iloni.fetch.ui.HoldTooltipState
+import org.iloni.fetch.ui.KeyboardPrivacy
 import org.iloni.fetch.ui.LocalFavicons
 import org.iloni.fetch.ui.RecentsCover
 import org.iloni.fetch.ui.bar.AddressLabel
@@ -207,6 +208,7 @@ import org.iloni.fetch.ui.floating.rememberFloatingTabWindow
 import org.iloni.fetch.ui.floating.sideToOpenAt
 import org.iloni.fetch.ui.floating.sideToRemember
 import org.iloni.fetch.ui.icons.FetchIcons
+import org.iloni.fetch.ui.library.AddedBookmarkEditor
 import org.iloni.fetch.ui.library.LibraryRepositories
 import org.iloni.fetch.ui.library.addMissing
 import org.iloni.fetch.ui.library.displayUrl
@@ -385,6 +387,8 @@ fun BrowserScreen(
     var editedGroup by remember { mutableStateOf<String?>(null) }
     var switcherShowsPrivate by rememberSaveable { mutableStateOf(false) }
     var librarySheet by rememberSaveable { mutableStateOf<LibrarySheet?>(null) }
+    // The bookmark a page was just given, whose editor is open.
+    var addedBookmark by rememberSaveable { mutableStateOf<Long?>(null) }
     // Pushed to the screen's edge, where only its handle is left: the page and the bar are in use again.
     var sheetParked by rememberSaveable { mutableStateOf(false) }
     val sheetOpen = librarySheet != null && !sheetParked
@@ -1784,6 +1788,10 @@ fun BrowserScreen(
                     watched =
                         !page.isBlank &&
                             (menu.isPresent || BarAction.Bookmark in pinned || BarAction.Bookmarks in pinned),
+                    onAdd = { id ->
+                        menuOpen = false
+                        addedBookmark = id
+                    },
                 )
             val pin =
                 rememberPinToggle(
@@ -2381,6 +2389,15 @@ fun BrowserScreen(
                 handleShift = handles.console,
                 beside = floatingTabWindow.edge,
             )
+            KeyboardPrivacy(tabs.isPrivate) {
+                AddedBookmarkEditor(
+                    id = addedBookmark.takeUnless { covered || pictureInPicture },
+                    bookmarks = library.bookmarks,
+                    shortcuts = shortcuts,
+                    order = browserSettings.bookmarkOrder,
+                    onClose = { addedBookmark = null },
+                )
+            }
             LibrarySheetHost(
                 sheet = librarySheet,
                 library = library,
@@ -2389,6 +2406,12 @@ fun BrowserScreen(
                     librarySheet = null
                     controller.submit(url, searchTemplate)
                 },
+                onOpenTabs = { urls ->
+                    librarySheet = null
+                    controller.openTabs(urls, searchTemplate)
+                },
+                bookmarkOrder = browserSettings.bookmarkOrder,
+                onBookmarkOrderChange = { order -> settingsWriter.write { setBookmarkOrder(order) } },
                 onDismiss = { librarySheet = null },
                 downloads = downloads,
                 site =

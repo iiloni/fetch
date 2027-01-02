@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import org.iloni.fetch.core.data.bookmarks.BookmarkOrder
 import java.io.IOException
 
 /** How the floating bar gets out of the way while a page scrolls (spec: Scroll collapse). */
@@ -93,6 +94,8 @@ data class BrowserSettings(
     val expandOnlyOnTap: Boolean = false,
     /** Whether a pinned tab is only its site's icon in the Expanded tier's tab strip. */
     val pinnedTabsAsIcons: Boolean = true,
+    /** How the Bookmarks sheet sorts each folder. Chosen there. */
+    val bookmarkOrder: BookmarkOrder = BookmarkOrder.Own,
     /** Whether light pages are given dark colors, but for sites that differ (`SiteOverride`). */
     val darkPages: Boolean = false,
     /** Whether the dark theme is drawn on true black rather than warm graphite. */
@@ -155,6 +158,8 @@ interface SettingsRepository {
 
     suspend fun setPinnedTabsAsIcons(enabled: Boolean)
 
+    suspend fun setBookmarkOrder(order: BookmarkOrder)
+
     suspend fun setDarkPages(enabled: Boolean)
 
     suspend fun setPureBlack(enabled: Boolean)
@@ -213,6 +218,7 @@ internal class DataStoreSettingsRepository(
                     preferLiveBlur = prefs[LIVE_BLUR] ?: defaults.preferLiveBlur,
                     expandOnlyOnTap = prefs[EXPAND_ONLY_ON_TAP] ?: defaults.expandOnlyOnTap,
                     pinnedTabsAsIcons = prefs[PINNED_TABS_AS_ICONS] ?: defaults.pinnedTabsAsIcons,
+                    bookmarkOrder = prefs[BOOKMARK_ORDER].toEnum(defaults.bookmarkOrder),
                     darkPages = prefs[DARK_PAGES] ?: defaults.darkPages,
                     pureBlack = prefs[PURE_BLACK] ?: defaults.pureBlack,
                     siteTint = prefs[SITE_TINT] ?: defaults.siteTint,
@@ -265,6 +271,10 @@ internal class DataStoreSettingsRepository(
 
     override suspend fun setPinnedTabsAsIcons(enabled: Boolean) {
         store.edit { it[PINNED_TABS_AS_ICONS] = enabled }
+    }
+
+    override suspend fun setBookmarkOrder(order: BookmarkOrder) {
+        store.edit { it[BOOKMARK_ORDER] = order.name }
     }
 
     override suspend fun setDarkPages(enabled: Boolean) {
@@ -377,6 +387,7 @@ internal class DataStoreSettingsRepository(
         val LIVE_BLUR = booleanPreferencesKey("prefer_live_blur")
         val EXPAND_ONLY_ON_TAP = booleanPreferencesKey("expand_only_on_tap")
         val PINNED_TABS_AS_ICONS = booleanPreferencesKey("pinned_tabs_as_icons")
+        val BOOKMARK_ORDER = stringPreferencesKey("bookmark_order")
         val DARK_PAGES = booleanPreferencesKey("dark_pages")
         val PURE_BLACK = booleanPreferencesKey("pure_black")
         val SITE_TINT = booleanPreferencesKey("site_tint")

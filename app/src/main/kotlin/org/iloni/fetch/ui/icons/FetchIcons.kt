@@ -584,6 +584,18 @@ object FetchIcons {
         }
     }
 
+    /** Lines from long to short. */
+    val Sort: ImageVector by lazy {
+        icon("Sort") {
+            moveTo(4f, 7f)
+            lineTo(20f, 7f)
+            moveTo(4f, 12f)
+            lineTo(15f, 12f)
+            moveTo(4f, 17f)
+            lineTo(10f, 17f)
+        }
+    }
+
     /** A checked box; [Deselect] is the empty one. */
     val Select: ImageVector by lazy {
         icon("Select") {

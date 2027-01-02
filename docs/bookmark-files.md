@@ -51,6 +51,9 @@ below), so a bookmark typed in as `about:` or `mailto:` is in the file but does 
 | `url` | bookmarks | The full address. |
 | `createdAt`, `updatedAt` | folders and bookmarks | Milliseconds since 1970 in UTC. Missing or future dates become the time of the import. |
 
+The order of `children` is the order they are in, folders and bookmarks each among themselves: Fetch writes a folder's folders
+before its bookmarks. HTML files keep the order in the same way. Files from before Fetch had an order of its own are by name, and read the same.
+
 Keys may come in any order. Readers pass over keys they do not know, so adding one does not need a new
 version. The version goes up when an older Fetch would misread a file, and Fetch refuses files with a
 version newer than it knows.
@@ -61,6 +64,7 @@ version newer than it knows.
   one of the same name in the same place, if there is one; the second of two that share a name is
   joined with the second. An exact match goes first, then one that only differs in its spaces, which HTML does
   not keep. Nothing is renamed, moved or deleted.
+- What is new goes **last** in its folder, in the file's order. What is there already keeps its place.
 - A bookmark is **skipped** when its folder already has one with the same address. The same address in
   another folder is kept, as the file has it there on purpose. Importing a file twice therefore adds
   nothing the second time.

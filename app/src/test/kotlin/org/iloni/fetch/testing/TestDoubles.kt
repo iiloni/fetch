@@ -22,6 +22,7 @@ import org.iloni.fetch.appicon.LauncherEntries
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.FaviconStore
 import org.iloni.fetch.browser.TabThumbnailStore
+import org.iloni.fetch.core.data.bookmarks.BookmarkOrder
 import org.iloni.fetch.core.data.history.HistoryRepository
 import org.iloni.fetch.core.data.settings.BarButtons
 import org.iloni.fetch.core.data.settings.BarForm
@@ -102,6 +103,10 @@ class FakeSettingsRepository(
 
     override suspend fun setPinnedTabsAsIcons(enabled: Boolean) {
         current.update { it.copy(pinnedTabsAsIcons = enabled) }
+    }
+
+    override suspend fun setBookmarkOrder(order: BookmarkOrder) {
+        current.update { it.copy(bookmarkOrder = order) }
     }
 
     override suspend fun setDarkPages(enabled: Boolean) {

@@ -162,10 +162,11 @@ internal fun LazyItemScope.rowMotion(): Modifier {
     return Modifier.animateItem(motion.quick(), motion.placement(), motion.quick())
 }
 
+/** The same in a grid. One that something else [moves] only comes and goes. */
 @Composable
-internal fun LazyGridItemScope.rowMotion(): Modifier {
+internal fun LazyGridItemScope.rowMotion(moves: Boolean = false): Modifier {
     val motion = FetchTheme.motion
-    return Modifier.animateItem(motion.quick(), motion.placement(), motion.quick())
+    return Modifier.animateItem(motion.quick(), if (moves) null else motion.placement(), motion.quick())
 }
 
 private fun FetchMotion.placement() = if (reducedMotion) null else pane(IntOffset(1, 1))
@@ -210,6 +211,15 @@ internal class RowFocus(
         if (isTouch && accessibility?.isTouchExplorationEnabled != true) return
         val index = keys.indexOf(key)
         if (index >= 0) heir = keys.getOrNull(index + 1) ?: keys.getOrNull(index - 1)
+    }
+
+    /** The rows [leaving] are about to go together: on to the one after them all, or before. */
+    fun leave(
+        leaving: Set<Any>,
+        keys: List<Any>,
+    ) {
+        val last = keys.lastOrNull { it in leaving } ?: return
+        leaves(last, keys.filter { it == last || it !in leaving })
     }
 }
 

@@ -17,6 +17,8 @@ dock) and 0003 (sheets at the side).
     of reach at once.
   - `rowMotion` moves rows, and `StartsAtTop` is for a new search.
   - `RowFocus` hands keyboard and TalkBack focus on from a deleted row.
+- `LibrarySelection.kt` has the header and the bar while several rows are being selected, over `ItemSelection` (`ui/`), which the tab
+  switcher shares. Bookmarks and Downloads add their own actions (`BookmarkSelection.kt`, `DownloadSelection.kt`). A `LibraryRow` with `onHold` can be held, and shows whether it is `selected`.
 - `LibraryPeriods.kt` groups rows by how long ago they were (`groupByPeriod`), anew as a day begins. Each list names the periods it uses.
 - `SwipeRow` lets a row be swiped to either side for a `SwipeAction`. `SwipeReveal`, the tile that grows behind it, is History's too.
 
@@ -32,8 +34,15 @@ dock) and 0003 (sheets at the side).
 
 - `BookmarksSheet` shows one folder at a time over its path (`FolderPathRow`), its folders two abreast where the sheet is wide enough, with a More menu
   (`LibraryMenuButton`).
+- `BookmarkEditor.kt` has a bookmark's dialog, and `AddedBookmarkEditor`, which opens it over the browser for a page that was just bookmarked:
+  `rememberBookmarkToggle` (`ui/browser/PageActions.kt`) tells `BrowserScreen` which that is.
 - `BookmarkFolders.kt` has the dialogs: a folder's name and place, the folder picker, which leaves out a folder being moved, and what
   deleting one takes along.
+- `BookmarkSelection.kt` has what can be done with several: its bar, what is asked first, and sharing. `ChosenBookmarks` is what is
+  chosen of the place on screen, and its `reach` everything in the folders among it. The tabs are opened by `BrowserController.openTabs`.
+- `RowDrag` (`RowDrag.kt`) puts the rows of a lazy grid in order by hand, in groups that keep to themselves. `dragsRows` on the list follows the finger
+  ahead of the rows, `draggedRow` draws a row where it is and has TalkBack's actions, and `RowDragOrder` shows a new order until it is stored. A hold
+  both selects and lifts: moved on from there, `ItemSelection.undoHold` takes the choice back. Only in the user's own `BookmarkOrder`, and not in results.
 - `BookmarkTransfer` imports and exports through Android's document picker, off the main thread, with a dialog from its progress to its
   result. The formats are in [`docs/bookmark-files.md`](../bookmark-files.md).
 
@@ -49,7 +58,6 @@ In `ui/downloads`:
   composed again as bytes arrive. It checks off one that finishes in sight. It also keeps which rows are swiped out and which dialog is open, by id: each is
   shown for what is in the list by then.
 - `ManageDownloads.kt` has what can be done to them (`DownloadActions`), the share sheet's intent and what is said when something goes wrong.
-- `DownloadDialogs.kt` asks before deleting and for a new name. `DownloadSelection.kt` has the header and the bar while several are being selected, over
-  `ItemSelection` (`ui/`), which the tab switcher shares.
+- `DownloadDialogs.kt` asks before deleting and for a new name. `DownloadSelection.kt` has the header and the bar while several are being selected.
 
 What saves, deletes and renames the files is in [downloads.md](downloads.md).

@@ -209,6 +209,9 @@ internal data class TileCorners(
     val bottomStart: Boolean,
 ) {
     companion object {
+        /** A tile on its own, as one lifted out of its group is. */
+        val All = TileCorners(topStart = true, topEnd = true, bottomEnd = true, bottomStart = true)
+
         /** Those of tile [index] of [count], filled in rows of [columns], the last of which it may span. */
         fun of(
             index: Int,

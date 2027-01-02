@@ -48,6 +48,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.R
+import org.iloni.fetch.core.data.bookmarks.Bookmark
 import org.iloni.fetch.core.data.bookmarks.BookmarkCounts
 import org.iloni.fetch.core.data.bookmarks.BookmarkFolder
 import org.iloni.fetch.core.data.bookmarks.BookmarkTree
@@ -194,8 +195,8 @@ internal fun FolderField(
 
 /**
  * Picks a folder, or the top level, out of all of them, or a new one in the folder [selected] now.
- * [moving] is a folder looking for a new place: it cannot go into itself, so it is left out with all
- * that is in it.
+ * [moving] are folders looking for a new place: none can go into itself, so they are left out with all
+ * that is in them. Without [marksSelected] what is moving comes from several places, and none is marked.
  */
 @Composable
 internal fun FolderPickerDialog(
@@ -204,7 +205,8 @@ internal fun FolderPickerDialog(
     onPick: (folderId: Long?) -> Unit,
     onAddFolder: AddFolder,
     onDismiss: () -> Unit,
-    moving: Long? = null,
+    moving: Set<Long> = emptySet(),
+    marksSelected: Boolean = true,
 ) {
     val folders = remember(tree, moving) { tree.outline.without(moving) }
     var naming by rememberSaveable { mutableStateOf(false) }
@@ -226,11 +228,12 @@ internal fun FolderPickerDialog(
                 )
             }
             item(key = "top", contentType = "folder") {
+                val isSelected = marksSelected && selected == null
                 PickerRow(
                     icon = FetchIcons.Bookmarks,
                     label = stringResource(R.string.bookmarks_title),
-                    isSelected = selected == null,
-                    modifier = Modifier.selectable(selected == null, role = Role.RadioButton) { onPick(null) },
+                    isSelected = isSelected,
+                    modifier = Modifier.selectable(isSelected, role = Role.RadioButton) { onPick(null) },
                 )
             }
             items(folders, key = { (folder, _) -> folder.id }, contentType = { "folder" }) { (folder, depth) ->
@@ -266,13 +269,15 @@ internal fun FolderPickerDialog(
 /** Adds a folder, and says which it is once it is there. */
 internal typealias AddFolder = (name: String, parentId: Long?, onAdded: (id: Long) -> Unit) -> Unit
 
-/** The outline but for [folderId] and what is in it. */
-private fun List<Pair<BookmarkFolder, Int>>.without(folderId: Long?): List<Pair<BookmarkFolder, Int>> {
-    val start = indexOfFirst { (folder, _) -> folder.id == folderId }
-    if (start < 0) return this
-    val depth = this[start].second
-    val inside = drop(start + 1).takeWhile { (_, other) -> other > depth }.size
-    return take(start) + drop(start + 1 + inside)
+/** The outline but for the folders [folderIds] and what is in them. */
+private fun List<Pair<BookmarkFolder, Int>>.without(folderIds: Set<Long>): List<Pair<BookmarkFolder, Int>> {
+    if (folderIds.isEmpty()) return this
+    // How deep the folder being left out is, while what is in it goes by.
+    var outside = Int.MAX_VALUE
+    return filter { (folder, depth) ->
+        if (depth <= outside) outside = if (folder.id in folderIds) depth else Int.MAX_VALUE
+        outside == Int.MAX_VALUE
+    }
 }
 
 @Composable
@@ -411,7 +416,7 @@ internal fun FolderDialog(
             },
             onAddFolder = onAddFolder,
             onDismiss = { picking = false },
-            moving = folder?.id,
+            moving = setOfNotNull(folder?.id),
         )
     }
 }
@@ -449,6 +454,8 @@ internal fun FolderRow(
     subtitle: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    selected: Boolean? = null,
+    onHold: (() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     LibraryIconRow(
@@ -457,7 +464,33 @@ internal fun FolderRow(
         subtitle = subtitle,
         onClick = onClick,
         inTile = true,
+        selected = selected,
+        onHold = onHold,
         modifier = modifier.testTag(BOOKMARK_FOLDER_ROW_TAG),
+        trailing = trailing,
+    )
+}
+
+/** A bookmark in the bookmarks list: its address, or what else the [subtitle] says, under its name. */
+@Composable
+internal fun BookmarkRow(
+    bookmark: Bookmark,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String = displayUrl(bookmark.url),
+    selected: Boolean? = null,
+    onHold: (() -> Unit)? = null,
+    trailing: @Composable RowScope.() -> Unit = {},
+) {
+    LibraryRow(
+        title = bookmark.title.ifBlank { displayUrl(bookmark.url) },
+        subtitle = subtitle,
+        url = bookmark.url,
+        onClick = onClick,
+        inTile = true,
+        selected = selected,
+        onHold = onHold,
+        modifier = modifier.testTag(BOOKMARK_ROW_TAG),
         trailing = trailing,
     )
 }
@@ -477,6 +510,7 @@ private val PATH_OVERLAP = 10.dp
 private val PICKER_MAX_HEIGHT = 360.dp
 
 internal const val BOOKMARK_PATH_TAG = "bookmark_path"
+internal const val BOOKMARK_ROW_TAG = "bookmark_row"
 internal const val BOOKMARK_FOLDER_ROW_TAG = "bookmark_folder_row"
 internal const val BOOKMARK_FOLDER_FIELD_TAG = "bookmark_folder_field"
 internal const val FOLDER_PICKER_TAG = "folder_picker"

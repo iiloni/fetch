@@ -91,7 +91,7 @@ In `ui/tabs`:
   Places are measured from the grid's bottom, and the list scrolls from there (`reverseScrolling`), so what changes above a card never moves it. `SwitcherPlan.places` are from the top row down, as TalkBack
   reads them and scrolls. A tapped group header stays in place as the list scrolls along (`GridChanges.toScroll`). A group (`switcherEntries`; a collapsed one keeps its tabs on screen) is one tinted
   `TabGroupCard`, always the grid's whole width.
-- `TabSelection` (an `ItemSelection`, `ui/`, shared with Downloads) is hoisted in `BrowserScreen`. Holding a card or header, or Select, starts it, and a drag on from the hold extends it. The dock's glass widens into its bar
+- `TabSelection` (an `ItemSelection`, `ui/`, shared with the library sheets) is hoisted in `BrowserScreen`. Holding a card or header, or Select, starts it, and a drag on from the hold extends it. The dock's glass widens into its bar
   (`DockMorph`, holding `BulkBar`: Select all, Group, Pin or Unpin, Bookmark, Split for exactly two, Close). `inOrder` has the tabs as they were chosen.
 - `TabGroupDialogs.kt` has the group's name and color, the group picker and the confirmation before several private tabs close. `ClosePinnedTabsDialog` asks
   before a selection with pinned tabs does.

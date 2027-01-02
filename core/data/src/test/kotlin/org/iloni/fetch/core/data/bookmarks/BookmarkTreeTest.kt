@@ -23,7 +23,32 @@ class BookmarkTreeTest {
                     bookmark(4, "Notes", 5),
                     bookmark(5, "Wiki", 1),
                 ),
+            order = BookmarkOrder.Name,
         )
+
+    @Test
+    fun eachLevelIsInTheUsersOrderOrByName() {
+        val own =
+            BookmarkTree(
+                folders = listOf(folder(1, "a", null).copy(position = 7), folder(2, "b", null).copy(position = 3)),
+                bookmarks =
+                    listOf(
+                        bookmark(1, "a", 1).copy(position = 1),
+                        bookmark(2, "b", 1),
+                        bookmark(3, "c", null).copy(position = 9),
+                    ),
+            )
+        assertEquals(listOf("b", "a"), own.foldersIn(null).map { it.name })
+        assertEquals(listOf("b", "a"), own.bookmarksIn(1).map { it.title })
+        assertEquals(listOf("b", "a"), own.outline.map { (folder, _) -> folder.name })
+        // All of them together have no order but their names'.
+        assertEquals(listOf("a", "b", "c"), own.bookmarks.map { it.title })
+
+        val byName = own.sorted(BookmarkOrder.Name)
+        assertEquals(listOf("a", "b"), byName.foldersIn(null).map { it.name })
+        assertEquals(listOf("a", "b"), byName.bookmarksIn(1).map { it.title })
+        assertEquals(listOf("b", "a"), byName.sorted(BookmarkOrder.Own).foldersIn(null).map { it.name })
+    }
 
     @Test
     fun eachLevelIsSortedByNameIgnoringCase() {
@@ -84,6 +109,23 @@ class BookmarkTreeTest {
             ),
             steps,
         )
+    }
+
+    @Test
+    fun whatIsChosenIsReachedOnceHoweverItIsNested() {
+        val work = tree.folder(1)!!
+        val archive = tree.folder(4)!!
+        val (notes, zulu) = listOf("Notes", "Zulu").map { title -> tree.bookmarks.single { it.title == title } }
+
+        for (folders in listOf(listOf(work, archive), listOf(archive, work))) {
+            val reach = tree.reach(folders, listOf(notes, zulu))
+            assertEquals(BookmarkCounts(folders = 4, bookmarks = 4), reach.counts)
+        }
+        assertEquals(
+            listOf("Notes", "Plan", "Wiki", "Zulu"),
+            tree.reach(listOf(work), listOf(zulu)).bookmarks.map { it.title },
+        )
+        assertTrue(tree.reach(listOf(tree.folder(2)!!), emptyList()).bookmarks.isEmpty())
     }
 
     @Test

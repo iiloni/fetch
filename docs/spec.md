@@ -225,7 +225,7 @@ From top to bottom:
 - **On a phone on its side** the switches and settings share a row, or with six settings the switches and places, so that all of it fits. In another **short window** what is
   between the two rows of icons scrolls, starting at its end, and dissolves into the glass where there is more. Where the text is too large for all this, that
   part is a list, and the icons over it name themselves while held, as those under it do **(default)**.
-- The star and the pin leave the menu open, to show the change. Everything else closes it.
+- The pin leaves the menu open, to show the change, and so does the star when it takes a bookmark away. Everything else closes it.
 
 ### Reopening a closed tab
 
@@ -765,16 +765,30 @@ ends. Rows make room and close up as others come and go. With reduced motion thi
 Two sheets opened from the menu:
 
 - **Bookmarks**: search, the open folder's folders (two beside each other where the sheet is wide enough) and then its
-  bookmarks, each by name, and a
+  bookmarks, and a
   dialog to add, edit or delete a bookmark. Each bookmark can be pinned to the new tab page
   from the list or the dialog **(default)**.
+  - **Bookmarking a page opens its bookmark's dialog**, from the menu, a button of the bar or a hold: it is bookmarked already, and can be
+    renamed, put in a folder or removed there. Done, Back and a tap outside keep it. Bookmarking several tabs from the
+    switcher opens none **(default)**.
   - **Folders nest** to any depth. A tap opens one, coming in from the end, and the path under its name, Back or the dock's
     arrow leads out again, before Back closes the sheet. A folder can be added, renamed, moved with all
     that is in it (never into itself) and deleted. A bookmark's dialog chooses its folder, or
     makes a new one on the way **(default)**.
   - **Deleting a folder deletes what is in it**, once a dialog has said how many folders and bookmarks
     that is; an empty one goes at once. Shortcuts pinned to the new tab page stay **(default)**.
-  - **Search** looks in every folder, folders' names included, and says where each match is. In a folder,
+  - **Selecting several** starts by holding a row, a folder's too, or with the button at the top, and works in search results as well.
+    The dock turns into a bar, as in Downloads: Select all or Deselect, Move (to a folder, or a new one), Open (each in a tab of
+    its own in the mode showing, the first of them in sight), Share (the addresses, as text) and Delete. Opening and
+    sharing a folder take every bookmark in it, at any depth; more than 15 tabs are asked about first. Deleting asks and says how
+    many folders and bookmarks go, but for one bookmark or empty folder alone. Back ends the selection first **(default)**.
+  - **The order is the user's own**: a row that is held and then moved goes with the finger, and is stored where it is let go.
+    Folders stay ahead of bookmarks, each in an order of its own, and the list scrolls at its ends. What is added, moved or
+    imported goes last in its folder. Back, a second finger or a fold calls a drag off. TalkBack has **Move earlier** and
+    **Move later** in its place. Bookmarks from before this keep the order by name that they had **(default)**.
+  - **Sort by name** in the sheet's menu shows every folder by name instead, and has no dragging. The user's own order is kept for
+    when it is turned off **(default)**.
+  - **Search** looks in every folder, folders' names included, by name, and says where each match is. In a folder,
     Back leaves the results for that folder first **(default)**.
   - **Import and export** go through Android's document picker, from the sheet's menu: the HTML file other
     browsers read and write, or Fetch's own JSON, which has everything

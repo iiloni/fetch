@@ -61,9 +61,16 @@ class ItemSelection<K : Any> {
      * drag carries the choice on from them ([dragTo]).
      */
     fun hold(ids: List<K>) {
-        val before = chosen.orEmpty()
-        chosen = before + ids
+        val before = chosen
+        chosen = before.orEmpty() + ids
         drag = Drag(before, ids)
+    }
+
+    /** What is held turned out not to be a choice: everything is as it was before [hold]. */
+    fun undoHold() {
+        val drag = drag ?: return
+        chosen = drag.before
+        this.drag = null
     }
 
     /**
@@ -77,7 +84,7 @@ class ItemSelection<K : Any> {
         val drag = drag ?: return false
         val spots = (drag.held + ids).map(order::indexOf).filter { it >= 0 }
         if (chosen == null || spots.isEmpty()) return false
-        val now = drag.before + order.subList(spots.min(), spots.max() + 1)
+        val now = drag.before.orEmpty() + order.subList(spots.min(), spots.max() + 1)
         if (now == chosen) return false
         chosen = now
         return true
@@ -98,9 +105,9 @@ class ItemSelection<K : Any> {
         drag = null
     }
 
-    /** What was chosen [before] the hold, and what is [held]. */
+    /** What was chosen [before] the hold, null if nothing was being selected, and what is [held]. */
     private class Drag<K>(
-        val before: Set<K>,
+        val before: Set<K>?,
         val held: List<K>,
     )
 }

@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.iloni.fetch.core.data.FetchDatabase
 import org.iloni.fetch.core.data.likePattern
+import org.iloni.fetch.core.data.shortcuts.inOrder
 
 // Deleting a folder never cascades or orphans by itself: the default foreign key action refuses it
 // while anything is inside, so only `deleteFolder`, which removes the contents first, can.
@@ -33,6 +34,8 @@ internal data class BookmarkFolderEntity(
     @ColumnInfo(name = "parent_id") val parentId: Long?,
     @ColumnInfo(name = "created_at") val createdAtEpochMs: Long,
     @ColumnInfo(name = "updated_at") val updatedAtEpochMs: Long,
+    /** Its place among those beside it. There are gaps. */
+    @ColumnInfo(defaultValue = "0") val position: Int = 0,
 )
 
 @Entity(
@@ -49,6 +52,8 @@ internal data class BookmarkEntity(
     @ColumnInfo(name = "folder_id") val folderId: Long?,
     @ColumnInfo(name = "created_at") val createdAtEpochMs: Long,
     @ColumnInfo(name = "updated_at") val updatedAtEpochMs: Long,
+    /** Its place among those beside it. There are gaps. */
+    @ColumnInfo(defaultValue = "0") val position: Int = 0,
 )
 
 @Dao
@@ -89,14 +94,37 @@ internal abstract class BookmarkDao(
     protected abstract suspend fun insert(entities: List<BookmarkEntity>)
 
     @Query(
-        "UPDATE bookmarks SET title = :title, url = :url, folder_id = :folderId, updated_at = :updatedAt WHERE id = :id",
+        "UPDATE bookmarks SET title = :title, url = :url, updated_at = :updatedAt WHERE id = :id",
     )
     protected abstract suspend fun change(
         id: Long,
         title: String,
         url: String,
+        updatedAt: Long,
+    )
+
+    /** Leaves one that is there already where it is. */
+    @Query(
+        "UPDATE bookmarks SET folder_id = :folderId, updated_at = :updatedAt, " +
+            "position = (SELECT COALESCE(MAX(position) + 1, 0) FROM bookmarks WHERE folder_id IS :folderId) " +
+            "WHERE id = :id AND folder_id IS NOT :folderId",
+    )
+    protected abstract suspend fun move(
+        id: Long,
         folderId: Long?,
         updatedAt: Long,
+    )
+
+    @Query("SELECT COALESCE(MAX(position) + 1, 0) FROM bookmarks WHERE folder_id IS :folderId")
+    protected abstract suspend fun nextPosition(folderId: Long?): Int
+
+    @Query("SELECT id, position FROM bookmarks WHERE folder_id IS :folderId ORDER BY position, id")
+    protected abstract suspend fun places(folderId: Long?): List<Place>
+
+    @Query("UPDATE bookmarks SET position = :position WHERE id = :id")
+    protected abstract suspend fun place(
+        id: Long,
+        position: Int,
     )
 
     @Query("DELETE FROM bookmarks WHERE id = :id")
@@ -115,12 +143,35 @@ internal abstract class BookmarkDao(
     @Insert
     protected abstract suspend fun insertFolder(entity: BookmarkFolderEntity): Long
 
-    @Query("UPDATE bookmark_folders SET name = :name, parent_id = :parentId, updated_at = :updatedAt WHERE id = :id")
+    @Query("UPDATE bookmark_folders SET name = :name, updated_at = :updatedAt WHERE id = :id")
     protected abstract suspend fun changeFolder(
         id: Long,
         name: String,
+        updatedAt: Long,
+    )
+
+    /** Leaves one that is there already where it is. */
+    @Query(
+        "UPDATE bookmark_folders SET parent_id = :parentId, updated_at = :updatedAt, " +
+            "position = (SELECT COALESCE(MAX(position) + 1, 0) FROM bookmark_folders WHERE parent_id IS :parentId) " +
+            "WHERE id = :id AND parent_id IS NOT :parentId",
+    )
+    protected abstract suspend fun moveFolder(
+        id: Long,
         parentId: Long?,
         updatedAt: Long,
+    )
+
+    @Query("SELECT COALESCE(MAX(position) + 1, 0) FROM bookmark_folders WHERE parent_id IS :parentId")
+    protected abstract suspend fun nextFolderPosition(parentId: Long?): Int
+
+    @Query("SELECT id, position FROM bookmark_folders WHERE parent_id IS :parentId ORDER BY position, id")
+    protected abstract suspend fun folderPlaces(parentId: Long?): List<Place>
+
+    @Query("UPDATE bookmark_folders SET position = :position WHERE id = :id")
+    protected abstract suspend fun placeFolder(
+        id: Long,
+        position: Int,
     )
 
     @Query("DELETE FROM bookmarks WHERE folder_id IN $FOLDER_AND_INSIDE")
@@ -134,7 +185,10 @@ internal abstract class BookmarkDao(
     private suspend fun Long?.ifExists(): Long? = this?.takeIf { folderExists(it) }
 
     @Transaction
-    open suspend fun add(entity: BookmarkEntity): Long = insert(entity.copy(folderId = entity.folderId.ifExists()))
+    open suspend fun add(entity: BookmarkEntity): Long {
+        val folderId = entity.folderId.ifExists()
+        return insert(entity.copy(folderId = folderId, position = nextPosition(folderId)))
+    }
 
     @Transaction
     open suspend fun update(
@@ -143,11 +197,16 @@ internal abstract class BookmarkDao(
         url: String,
         folderId: Long?,
         updatedAt: Long,
-    ) = change(id, title, url, folderId.ifExists(), updatedAt)
+    ) {
+        move(id, folderId.ifExists(), updatedAt)
+        change(id, title, url, updatedAt)
+    }
 
     @Transaction
-    open suspend fun addFolder(entity: BookmarkFolderEntity): Long =
-        insertFolder(entity.copy(parentId = entity.parentId.ifExists()))
+    open suspend fun addFolder(entity: BookmarkFolderEntity): Long {
+        val parentId = entity.parentId.ifExists()
+        return insertFolder(entity.copy(parentId = parentId, position = nextFolderPosition(parentId)))
+    }
 
     @Transaction
     open suspend fun updateFolder(
@@ -157,7 +216,8 @@ internal abstract class BookmarkDao(
         updatedAt: Long,
     ): Boolean {
         if (!folderExists(id) || (parentId != null && isWithin(parentId, folderId = id))) return false
-        changeFolder(id, name, parentId.ifExists(), updatedAt)
+        moveFolder(id, parentId.ifExists(), updatedAt)
+        changeFolder(id, name, updatedAt)
         return true
     }
 
@@ -165,6 +225,54 @@ internal abstract class BookmarkDao(
     open suspend fun deleteFolder(id: Long) {
         deleteBookmarksWithin(id)
         deleteFoldersWithin(id)
+    }
+
+    @Transaction
+    open suspend fun moveAll(
+        folderIds: List<Long>,
+        bookmarkIds: List<Long>,
+        parentId: Long?,
+        updatedAt: Long,
+    ) {
+        val into = parentId.ifExists()
+        val parents = allFolders().associate { it.id to it.parentId }
+
+        fun around(folderId: Long?) = generateSequence(folderId) { parents[it] }
+        val moving = folderIds.toSet() - around(into).toSet()
+        for (id in moving) {
+            if (around(parents[id]).none { it in moving }) moveFolder(id, into, updatedAt)
+        }
+        if (bookmarkIds.isEmpty()) return
+        // As they were before the folders moved, which changes nothing about what is in those.
+        val places = allBookmarks().associate { it.id to it.folderId }
+        for (id in bookmarkIds) {
+            if (around(places[id]).none { it in moving }) move(id, into, updatedAt)
+        }
+    }
+
+    @Transaction
+    open suspend fun reorderFolders(
+        parentId: Long?,
+        ids: List<Long>,
+    ) = folderPlaces(parentId).inOrder(ids) { it.id }.forEachIndexed { position, folder ->
+        if (folder.position != position) placeFolder(folder.id, position)
+    }
+
+    @Transaction
+    open suspend fun reorderBookmarks(
+        folderId: Long?,
+        ids: List<Long>,
+    ) = places(folderId).inOrder(ids) { it.id }.forEachIndexed { position, bookmark ->
+        if (bookmark.position != position) place(bookmark.id, position)
+    }
+
+    @Transaction
+    open suspend fun deleteAll(
+        folderIds: List<Long>,
+        bookmarkIds: List<Long>,
+    ) {
+        bookmarkIds.forEach { delete(it) }
+        folderIds.forEach { deleteFolder(it) }
     }
 
     @Transaction
@@ -192,6 +300,7 @@ internal abstract class BookmarkDao(
             }
         }
         val folderIds = ArrayList<Long>(imported.folders.size)
+        val nextFolder = HashMap<Long?, Int>()
         var foldersAdded = 0
 
         fun idOf(place: Int): Long? = if (place == ImportedBookmarks.TOP) null else folderIds[place]
@@ -203,29 +312,40 @@ internal abstract class BookmarkDao(
                     ?: run {
                         foldersAdded++
                         val createdAt = date(folder.createdAtEpochMs) ?: now
+                        val position = nextFolder[parentId] ?: nextFolderPosition(parentId)
+                        nextFolder[parentId] = position + 1
                         insertFolder(
                             BookmarkFolderEntity(
                                 name = folder.name,
                                 parentId = parentId,
                                 createdAtEpochMs = createdAt,
                                 updatedAtEpochMs = date(folder.updatedAtEpochMs) ?: createdAt,
+                                position = position,
                             ),
                         )
                     }
         }
 
-        val saved = allBookmarks().mapTo(HashSet()) { it.folderId to it.url }
+        val saved = HashSet<Pair<Long?, String>>()
+        val next = HashMap<Long?, Int>()
+        for (bookmark in allBookmarks()) {
+            saved += bookmark.folderId to bookmark.url
+            next[bookmark.folderId] = maxOf(next[bookmark.folderId] ?: 0, bookmark.position + 1)
+        }
         val added =
             imported.bookmarks.mapNotNull { page ->
                 val folderId = idOf(page.folder)
                 if (!saved.add(folderId to page.url)) return@mapNotNull null
                 val createdAt = date(page.createdAtEpochMs) ?: now
+                val position = next[folderId] ?: 0
+                next[folderId] = position + 1
                 BookmarkEntity(
                     title = page.title,
                     url = page.url,
                     folderId = folderId,
                     createdAtEpochMs = createdAt,
                     updatedAtEpochMs = date(page.updatedAtEpochMs) ?: createdAt,
+                    position = position,
                 )
             }
         // In parts, so that cancelling does not have to wait for all of them.
@@ -237,6 +357,12 @@ internal abstract class BookmarkDao(
             unsupported = imported.unsupported,
         )
     }
+
+    /** Where a folder or bookmark is among those beside it. */
+    data class Place(
+        val id: Long,
+        val position: Int,
+    )
 
     private companion object {
         const val IMPORT_CHUNK = 500
@@ -316,6 +442,27 @@ internal class RoomBookmarkRepository(
 
     override suspend fun deleteFolder(id: Long) = dao.deleteFolder(id)
 
+    override suspend fun moveAll(
+        folderIds: List<Long>,
+        bookmarkIds: List<Long>,
+        parentId: Long?,
+    ) = dao.moveAll(folderIds, bookmarkIds, parentId, clock())
+
+    override suspend fun reorderFolders(
+        parentId: Long?,
+        ids: List<Long>,
+    ) = dao.reorderFolders(parentId, ids)
+
+    override suspend fun reorderBookmarks(
+        folderId: Long?,
+        ids: List<Long>,
+    ) = dao.reorderBookmarks(folderId, ids)
+
+    override suspend fun deleteAll(
+        folderIds: List<Long>,
+        bookmarkIds: List<Long>,
+    ) = dao.deleteAll(folderIds, bookmarkIds)
+
     override suspend fun import(imported: ImportedBookmarks): BookmarkImportSummary =
         withContext(Dispatchers.Default) { dao.addAll(imported, clock()) }
 
@@ -330,6 +477,7 @@ internal class RoomBookmarkRepository(
             folderId = folderId,
             createdAtEpochMs = createdAtEpochMs,
             updatedAtEpochMs = updatedAtEpochMs,
+            position = position,
         )
 
     private fun BookmarkFolderEntity.toFolder() =
@@ -339,5 +487,6 @@ internal class RoomBookmarkRepository(
             parentId = parentId,
             createdAtEpochMs = createdAtEpochMs,
             updatedAtEpochMs = updatedAtEpochMs,
+            position = position,
         )
 }

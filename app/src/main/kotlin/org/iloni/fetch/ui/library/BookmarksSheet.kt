@@ -35,6 +35,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,7 +44,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -58,12 +61,14 @@ import org.iloni.fetch.R
 import org.iloni.fetch.core.data.bookmarks.Bookmark
 import org.iloni.fetch.core.data.bookmarks.BookmarkFileFormat
 import org.iloni.fetch.core.data.bookmarks.BookmarkFolder
+import org.iloni.fetch.core.data.bookmarks.BookmarkOrder
 import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
 import org.iloni.fetch.core.data.bookmarks.BookmarkTree
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.ui.BackStep
 import org.iloni.fetch.ui.BackStepHandler
+import org.iloni.fetch.ui.ItemSelection
 import org.iloni.fetch.ui.browser.MenuItem
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.rememberBackPreview
@@ -79,9 +84,9 @@ data class BookmarkDraft(
 )
 
 /**
- * The Bookmarks sheet bound to its repositories: opens a page through [onOpen], and pins
- * bookmarks to the new tab page through [shortcuts]. In a folder it takes Back, to go up to the
- * one around it, while [takesBack].
+ * The Bookmarks sheet bound to its repositories: opens a page through [onOpen], several in tabs of their own
+ * through [onOpenTabs], and pins bookmarks to the new tab page through [shortcuts]. Each folder is in [order]. It
+ * takes Back while [takesBack], to end a selection and, in a folder, to go up to the one around it.
  */
 @Composable
 fun BookmarksSheet(
@@ -89,16 +94,20 @@ fun BookmarksSheet(
     shortcuts: ShortcutRepository,
     onOpen: (url: String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenTabs: (urls: List<String>) -> Unit = {},
+    order: BookmarkOrder = BookmarkOrder.Own,
+    onOrderChange: (BookmarkOrder) -> Unit = {},
     takesBack: Boolean = true,
     searchReady: Boolean = false,
 ) {
+    val context = LocalContext.current
     val tree by remember(bookmarks) { bookmarks.tree() }.collectAsStateWithLifecycle(initialValue = null)
     val pinnedUrls by remember(shortcuts) { shortcuts.pinnedUrls() }.collectAsStateWithLifecycle(initialValue = null)
     val write = rememberLibraryWriter()
     val transfer = rememberBookmarkTransfer(bookmarks)
     val pickers = rememberBookmarkPickers(transfer)
     BookmarksSheetContent(
-        tree = tree,
+        tree = remember(tree, order) { tree?.sorted(order) },
         pinnedUrls = pinnedUrls,
         actions =
             BookmarkActions(
@@ -116,6 +125,15 @@ fun BookmarksSheet(
                     write { bookmarks.updateFolder(folder.id, name, parentId) }
                 },
                 onDeleteFolder = { folder -> write { bookmarks.deleteFolder(folder.id) } },
+                onOpenAll = onOpenTabs,
+                onShare = { shareBookmarks(context, it) },
+                onMoveAll = { folderIds, bookmarkIds, parentId ->
+                    write { bookmarks.moveAll(folderIds, bookmarkIds, parentId) }
+                },
+                onDeleteAll = { folderIds, bookmarkIds -> write { bookmarks.deleteAll(folderIds, bookmarkIds) } },
+                onReorderFolders = { parentId, ids -> write { bookmarks.reorderFolders(parentId, ids) } },
+                onReorderBookmarks = { folderId, ids -> write { bookmarks.reorderBookmarks(folderId, ids) } },
+                onOrderChange = onOrderChange,
                 onImport = pickers.onImport,
                 onExport = pickers.onExport,
             ),
@@ -138,6 +156,17 @@ class BookmarkActions(
     val onSaveFolder: (folder: BookmarkFolder, name: String, parentId: Long?) -> Unit = { _, _, _ -> },
     /** Deletes a folder with all that is in it. */
     val onDeleteFolder: (BookmarkFolder) -> Unit = {},
+    /** Opens each in a tab of its own. */
+    val onOpenAll: (urls: List<String>) -> Unit = {},
+    val onShare: (List<Bookmark>) -> Unit = {},
+    val onMoveAll: (folderIds: List<Long>, bookmarkIds: List<Long>, parentId: Long?) -> Unit = { _, _, _ -> },
+    /** Deletes them, folders with all that is in them. */
+    val onDeleteAll: (folderIds: List<Long>, bookmarkIds: List<Long>) -> Unit = { _, _ -> },
+    /** Puts what is directly in a folder in the order of its ids. */
+    val onReorderFolders: (parentId: Long?, ids: List<Long>) -> Unit = { _, _ -> },
+    val onReorderBookmarks: (folderId: Long?, ids: List<Long>) -> Unit = { _, _ -> },
+    /** Chooses how every folder is sorted. */
+    val onOrderChange: (BookmarkOrder) -> Unit = {},
     /** Picks a file to import, or one to export to. */
     val onImport: () -> Unit = {},
     val onExport: (BookmarkFileFormat) -> Unit = {},
@@ -185,6 +214,13 @@ private sealed interface SheetDialog : Serializable {
     data class DeleteFolder(
         val id: Long,
     ) : SheetDialog
+
+    /** For what is being selected. */
+    data object MoveChosen : SheetDialog
+
+    data object OpenChosen : SheetDialog
+
+    data object DeleteChosen : SheetDialog
 }
 
 /** What the sheet shows: a folder, with the top level as the one with no [Folder.id], or what a search finds. */
@@ -208,16 +244,21 @@ private class PlaceContent(
         if (query.isNotBlank()) tree.bookmarks.filter { it.matches(query) } else tree.bookmarksIn(folder?.id)
 
     /** The rows' keys, in their order. */
-    val keys: List<Any> by lazy { folders.map { folderKey(it.id) } + bookmarks.map { bookmarkKey(it.id) } }
+    val keys: List<String> by lazy { folders.map { folderKey(it.id) } + bookmarks.map { bookmarkKey(it.id) } }
+
+    fun chosen(selection: ItemSelection<String>) =
+        ChosenBookmarks(
+            tree = tree,
+            folders = folders.filter { folderKey(it.id) in selection },
+            bookmarks = bookmarks.filter { bookmarkKey(it.id) in selection },
+        )
 }
-
-private fun folderKey(id: Long) = "folder:$id"
-
-private fun bookmarkKey(id: Long) = "bookmark:$id"
 
 /**
  * The Bookmarks sheet's content: one folder at a time, its folders before its bookmarks, or what a
- * search finds in all of them, with dialogs to add, edit, move or delete either. Stateless towards
+ * search finds in all of them, with dialogs to add, edit, move or delete either. Holding a row starts
+ * selecting several, and what can be done with them takes the dock's place. Dragged on from the hold, it is
+ * moved instead, if [tree] is in the user's own order ([RowDrag]). Stateless towards
  * data; it reports changes through [actions]. [tree] and [pinnedUrls] are null until they first load; the
  * list and the dialogs wait for both, so a dialog never starts from a pin state that has not loaded yet.
  */
@@ -243,11 +284,14 @@ fun BookmarksSheetContent(
     val hasSomething = shown.folders.isNotEmpty() || shown.bookmarks.isNotEmpty()
 
     val focus = LocalFocusManager.current
+    val haptics = FetchTheme.haptics
     val rowFocus = rememberRowFocus()
+    val selection = remember { ItemSelection<String>() }
 
     /** Whatever was searched for is over then, and so is typing. */
     fun open(folderId: Long?) {
         focus.clearFocus()
+        selection.end()
         query = ""
         openFolderId = folderId
     }
@@ -261,10 +305,40 @@ fun BookmarksSheetContent(
     LaunchedEffect(searching) { if (!searching) places.removeState(RESULTS) }
     // A gesture has nothing to draw here: the sheet stays where it is.
     val preview = rememberBackPreview()
-    BackStepHandler(BackStep(preview) { back() }.takeIf { takesBack && folder != null })
+    BackStepHandler(
+        BackStep(preview) { if (selection.isActive) selection.end() else back() }
+            .takeIf { takesBack && (selection.isActive || folder != null) },
+    )
 
     val place = if (searching) Place.Results else Place.Folder(folder?.id)
     val content = remember(shown, folder, query) { PlaceContent(shown, folder.takeUnless { searching }, query) }
+
+    // Of what is here, and for as long as there is anything.
+    LaunchedEffect(place, content.keys.isEmpty()) { selection.end() }
+    val chosen = remember(content, selection.inOrder) { content.chosen(selection) }
+
+    /** What was chosen has been seen to. */
+    fun finish(action: () -> Unit) {
+        dialog = null
+        action()
+        selection.end()
+    }
+
+    fun openChosen() =
+        finish {
+            haptics.confirm()
+            actions.onOpenAll(chosen.reach.bookmarks.map { it.url })
+        }
+
+    fun deleteChosen() =
+        finish {
+            haptics.reject()
+            rowFocus.leave(chosen.keys, content.keys)
+            // Up from them first, rather than all the way once they are gone.
+            val folderIds = chosen.folders.map { it.id }
+            shown.path(openFolderId).firstOrNull { it.id in folderIds }?.let { openFolderId = it.parentId }
+            actions.onDeleteAll(folderIds, chosen.bookmarks.map { it.id })
+        }
 
     /** Further in is deeper. A folder that is gone was below wherever its going leads. */
     fun depth(place: Place): Int? =
@@ -276,37 +350,91 @@ fun BookmarksSheetContent(
     LibraryListSheet(
         modifier = modifier,
         header = {
-            LibraryHeader(
-                action = {
-                    BookmarksMenu(
-                        folder = folder,
-                        hasSomething = hasSomething,
-                        actions = actions,
-                        onDialog = { dialog = it },
-                    )
-                },
+            LibrarySelectionHeader(
+                selecting = selection.isActive,
+                count = chosen.count,
+                onEndSelection = selection::end,
+                endTag = BOOKMARK_SELECT_END_TAG,
+                below = { PathRow(content, ::open) },
             ) {
-                // Not before it is known where that is: a sheet restored in a folder is simply there.
-                if (loaded) {
-                    LibraryPlaces(key = place, value = content, depth = ::depth) { _, at -> PlaceHeader(at, ::open) }
-                } else {
-                    PlaceHeader(content, ::open)
+                LibraryHeader(
+                    action = {
+                        if (loaded && content.keys.isNotEmpty()) {
+                            LibraryIconButton(
+                                icon = FetchIcons.Select,
+                                contentDescription = stringResource(R.string.bookmarks_select),
+                                onClick = {
+                                    focus.clearFocus()
+                                    selection.start()
+                                },
+                                modifier = Modifier.testTag(BOOKMARK_SELECT_TAG),
+                            )
+                        }
+                        BookmarksMenu(
+                            folder = folder,
+                            order = shown.order,
+                            hasSomething = hasSomething,
+                            actions = actions,
+                            onDialog = { dialog = it },
+                        )
+                    },
+                ) {
+                    // Not before it is known where that is: a sheet restored in a folder is simply there.
+                    if (loaded) {
+                        LibraryPlaces(key = place, value = content, depth = ::depth) { _, at ->
+                            PlaceHeader(at, ::open)
+                        }
+                    } else {
+                        PlaceHeader(content, ::open)
+                    }
                 }
             }
         },
         dock = {
-            LibraryDock(
-                query = query,
-                onQueryChange = { query = it },
-                onBack = if (folder != null) ::back else null,
-                searchReady = searchReady,
-                action = {
-                    LibraryAddButton(
-                        label = stringResource(R.string.bookmarks_add),
-                        onClick = { dialog = SheetDialog.EditBookmark(null) },
+            // Only as the sheet opens, not again as the dock comes back after a selection.
+            val opensSearch = remember(searchReady) { booleanArrayOf(searchReady) }
+            SideEffect { if (selection.isActive) opensSearch[0] = false }
+            LibraryPlaces(
+                key = selection.isActive,
+                value = Unit,
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.BottomCenter,
+            ) { isSelecting, _ ->
+                if (isSelecting) {
+                    BookmarksBulkBar(
+                        keys = content.keys,
+                        chosen = chosen,
+                        selection = selection,
+                        onMove = { dialog = SheetDialog.MoveChosen },
+                        onOpen = {
+                            if (chosen.reach.bookmarks.size > MAX_TABS_UNASKED) {
+                                dialog = SheetDialog.OpenChosen
+                            } else {
+                                openChosen()
+                            }
+                        },
+                        onShare = { finish { actions.onShare(chosen.reach.bookmarks.toList()) } },
+                        onDelete = {
+                            // As from its dialog, one alone goes without asking.
+                            val isOne = chosen.reach.counts.run { folders + bookmarks } == 1
+                            if (isOne) deleteChosen() else dialog = SheetDialog.DeleteChosen
+                        },
                     )
-                },
-            )
+                } else {
+                    LibraryDock(
+                        query = query,
+                        onQueryChange = { query = it },
+                        onBack = if (folder != null) ::back else null,
+                        searchReady = opensSearch[0],
+                        action = {
+                            LibraryAddButton(
+                                label = stringResource(R.string.bookmarks_add),
+                                onClick = { dialog = SheetDialog.EditBookmark(null) },
+                            )
+                        },
+                    )
+                }
+            }
         },
     ) { padding ->
         if (loaded) {
@@ -319,6 +447,7 @@ fun BookmarksSheetContent(
                         isEmptyLibrary = !hasSomething,
                         contentPadding = padding,
                         rowFocus = rowFocus,
+                        selection = selection,
                         onOpenFolder = { open(it.id) },
                         onEditFolder = { dialog = SheetDialog.EditFolder(it.id) },
                         onEdit = { dialog = SheetDialog.EditBookmark(it.id) },
@@ -335,6 +464,7 @@ fun BookmarksSheetContent(
             tree = shown,
             pinnedUrls = pinnedUrls.orEmpty(),
             folderId = folder?.id,
+            chosen = chosen,
             actions = actions,
             onDialogChange = { dialog = it },
             onDelete = { deleted ->
@@ -347,6 +477,16 @@ fun BookmarksSheetContent(
                 if (shown.path(folder?.id).any { it.id == deleted.id }) open(deleted.parentId)
                 actions.onDeleteFolder(deleted)
             },
+            onMoveAll = { parentId ->
+                finish {
+                    haptics.confirm()
+                    // Results go on listing them, and some are there already.
+                    if (!searching && parentId != folder?.id) rowFocus.leave(chosen.keys, content.keys)
+                    actions.onMoveAll(chosen.folders.map { it.id }, chosen.bookmarks.map { it.id }, parentId)
+                }
+            },
+            onOpenAll = ::openChosen,
+            onDeleteAll = ::deleteChosen,
         )
     }
 }
@@ -355,6 +495,7 @@ fun BookmarksSheetContent(
 @Composable
 private fun BookmarksMenu(
     folder: BookmarkFolder?,
+    order: BookmarkOrder,
     hasSomething: Boolean,
     actions: BookmarkActions,
     onDialog: (SheetDialog) -> Unit,
@@ -376,6 +517,17 @@ private fun BookmarksMenu(
                         tag = BOOKMARKS_EDIT_FOLDER_TAG,
                     )
                 },
+                MenuItem(
+                    label = stringResource(R.string.bookmarks_sort_by_name),
+                    icon = FetchIcons.Sort,
+                    onClick = {
+                        actions.onOrderChange(
+                            if (order == BookmarkOrder.Name) BookmarkOrder.Own else BookmarkOrder.Name,
+                        )
+                    },
+                    tag = BOOKMARKS_SORT_TAG,
+                    checked = order == BookmarkOrder.Name,
+                ),
                 MenuItem(
                     label = stringResource(R.string.bookmarks_import),
                     icon = FetchIcons.Import,
@@ -414,10 +566,18 @@ private fun PlaceHeader(
             text = folder?.let { folderTitle(it) } ?: stringResource(R.string.bookmarks_title),
             modifier = Modifier.padding(start = SHEET_TEXT_INSET),
         )
-        if (folder != null) {
-            FolderPathRow(around = content.tree.path(folder.id).dropLast(1), onSelect = onSelect)
-        }
+        PathRow(content, onSelect)
     }
+}
+
+/** The way back to the folders around the open one, if there are any. */
+@Composable
+private fun PathRow(
+    content: PlaceContent,
+    onSelect: (folderId: Long?) -> Unit,
+) {
+    val folder = content.folder ?: return
+    FolderPathRow(around = content.tree.path(folder.id).dropLast(1), onSelect = onSelect)
 }
 
 /**
@@ -430,10 +590,14 @@ private fun BookmarkDialogs(
     tree: BookmarkTree,
     pinnedUrls: Set<String>,
     folderId: Long?,
+    chosen: ChosenBookmarks,
     actions: BookmarkActions,
     onDialogChange: (SheetDialog?) -> Unit,
     onDelete: (Bookmark) -> Unit,
     onDeleteFolder: (BookmarkFolder) -> Unit,
+    onMoveAll: (parentId: Long?) -> Unit,
+    onOpenAll: () -> Unit,
+    onDeleteAll: () -> Unit,
 ) {
     val haptics = FetchTheme.haptics
     val close = { onDialogChange(null) }
@@ -452,6 +616,7 @@ private fun BookmarkDialogs(
             is SheetDialog.EditBookmark -> dialog.id != null && bookmark == null
             is SheetDialog.EditFolder -> dialog.id != null && folder == null
             is SheetDialog.DeleteFolder -> folder == null
+            SheetDialog.MoveChosen, SheetDialog.OpenChosen, SheetDialog.DeleteChosen -> chosen.isEmpty
             null -> false
         }
     LaunchedEffect(gone) { if (gone) close() }
@@ -525,6 +690,31 @@ private fun BookmarkDialogs(
             }
         }
 
+        SheetDialog.MoveChosen -> {
+            FolderPickerDialog(
+                tree = tree,
+                selected = chosen.parentId,
+                onPick = onMoveAll,
+                onAddFolder = actions.onAddFolder,
+                onDismiss = close,
+                moving = chosen.folders.mapTo(mutableSetOf()) { it.id },
+                marksSelected = chosen.areTogether,
+            )
+        }
+
+        SheetDialog.OpenChosen -> {
+            OpenManyDialog(count = chosen.reach.bookmarks.size, onOpen = onOpenAll, onDismiss = close)
+        }
+
+        SheetDialog.DeleteChosen -> {
+            val only = chosen.folders.singleOrNull()?.takeIf { chosen.bookmarks.isEmpty() }
+            if (only != null) {
+                DeleteFolderDialog(only, tree.counts(only.id), onDelete = onDeleteAll, onDismiss = close)
+            } else {
+                DeleteBookmarksDialog(chosen, onDelete = onDeleteAll, onDismiss = close)
+            }
+        }
+
         null -> {
             Unit
         }
@@ -539,6 +729,7 @@ private fun BookmarkPlace(
     isEmptyLibrary: Boolean,
     contentPadding: PaddingValues,
     rowFocus: RowFocus,
+    selection: ItemSelection<String>,
     onOpenFolder: (BookmarkFolder) -> Unit,
     onEditFolder: (BookmarkFolder) -> Unit,
     onEdit: (Bookmark) -> Unit,
@@ -559,6 +750,7 @@ private fun BookmarkPlace(
                     state = state,
                     contentPadding = contentPadding,
                     rowFocus = rowFocus,
+                    selection = selection,
                     onOpenFolder = onOpenFolder,
                     onEditFolder = onEditFolder,
                     onEdit = onEdit,
@@ -607,13 +799,54 @@ private fun BookmarkGrid(
     state: LazyGridState,
     contentPadding: PaddingValues,
     rowFocus: RowFocus,
+    selection: ItemSelection<String>,
     onOpenFolder: (BookmarkFolder) -> Unit,
     onEditFolder: (BookmarkFolder) -> Unit,
     onEdit: (Bookmark) -> Unit,
     actions: BookmarkActions,
 ) {
-    val folders = content.folders
-    val bookmarks = content.bookmarks
+    // Results come from everywhere, so they have no order to change.
+    val canReorder = content.query.isBlank() && content.tree.order == BookmarkOrder.Own
+    val drag =
+        rememberRowDrag(
+            grid = state,
+            enabled = canReorder,
+            foot = contentPadding.calculateBottomPadding(),
+            inset = contentPadding.calculateLeftPadding(LocalLayoutDirection.current),
+            onDragStart = selection::undoHold,
+            onDrop = selection::drop,
+        )
+    val folders = drag.arrange(content.folders) { folderKey(it.id) }
+    val bookmarks = drag.arrange(content.bookmarks) { bookmarkKey(it.id) }
+    RowDragOrder(
+        drag = drag,
+        shown = rowGroups(folders, bookmarks),
+        stored = rowGroups(content.folders, content.bookmarks),
+        onReorder = { keys ->
+            val folderIds = folders.associate { folderKey(it.id) to it.id }
+            val bookmarkIds = bookmarks.associate { bookmarkKey(it.id) to it.id }
+            if (keys.first() in folderIds) {
+                actions.onReorderFolders(content.folder?.id, keys.mapNotNull(folderIds::get))
+            } else {
+                actions.onReorderBookmarks(content.folder?.id, keys.mapNotNull(bookmarkIds::get))
+            }
+        },
+    )
+    val haptics = FetchTheme.haptics
+    val focus = LocalFocusManager.current
+
+    fun choose(key: String) {
+        haptics.tabSwitch()
+        selection.toggle(listOf(key))
+    }
+
+    fun hold(key: String) {
+        haptics.holdArm()
+        // Typing a search is over.
+        focus.clearFocus()
+        selection.hold(listOf(key))
+        if (!drag.onHold(key)) selection.drop()
+    }
 
     @Composable
     fun subtitle(
@@ -628,7 +861,12 @@ private fun BookmarkGrid(
         val columns = if (maxWidth >= TWO_COLUMNS_FROM) 2 else 1
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
-            modifier = Modifier.fillMaxSize().dissolvingEdges(state, hasDock = true).testTag(BOOKMARK_LIST_TAG),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .dissolvingEdges(state, hasDock = true)
+                    .testTag(BOOKMARK_LIST_TAG)
+                    .dragsRows(drag),
             state = state,
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(TILE_GAP),
@@ -641,21 +879,33 @@ private fun BookmarkGrid(
                 span = { index, _ -> GridItemSpan(if (index == folders.lastIndex) columns - index % columns else 1) },
                 contentType = { _, _ -> "folder" },
             ) { index, folder ->
+                val key = folderKey(folder.id)
+                val isRaised = drag.isRaised(key)
                 FolderRow(
                     folder = folder,
                     subtitle = subtitle(countsText(content.tree.counts(folder.id)), folder.parentId),
-                    onClick = { onOpenFolder(folder) },
+                    onClick = { if (selection.isActive) choose(key) else onOpenFolder(folder) },
+                    selected = if (selection.isActive) key in selection else null,
+                    onHold = { hold(key) },
                     modifier =
-                        rowMotion()
-                            .libraryTile(TileCorners.of(index, folders.size, columns))
-                            .inheritsFocus(rowFocus, folderKey(folder.id)),
+                        rowMotion(moves = isRaised)
+                            .draggedRow(drag, key, index, folders.size, movable = canReorder && !selection.isActive)
+                            .libraryTile(
+                                if (isRaised) TileCorners.All else TileCorners.of(index, folders.size, columns),
+                            ).inheritsFocus(rowFocus, key),
                 ) {
-                    LibraryIconButton(
-                        icon = FetchIcons.Edit,
-                        contentDescription = stringResource(R.string.bookmarks_folder_edit_one, folderTitle(folder)),
-                        onClick = { onEditFolder(folder) },
-                        tint = FetchTheme.colors.contentMuted,
-                    )
+                    RowButtons(count = 1, shown = !selection.isActive) {
+                        LibraryIconButton(
+                            icon = FetchIcons.Edit,
+                            contentDescription =
+                                stringResource(
+                                    R.string.bookmarks_folder_edit_one,
+                                    folderTitle(folder),
+                                ),
+                            onClick = { onEditFolder(folder) },
+                            tint = FetchTheme.colors.contentMuted,
+                        )
+                    }
                 }
             }
             if (folders.isNotEmpty() && bookmarks.isNotEmpty()) {
@@ -669,27 +919,61 @@ private fun BookmarkGrid(
                 span = { _, _ -> GridItemSpan(maxLineSpan) },
                 contentType = { _, _ -> "bookmark" },
             ) { index, bookmark ->
-                LibraryRow(
-                    title = bookmark.title.ifBlank { displayUrl(bookmark.url) },
+                val key = bookmarkKey(bookmark.id)
+                val isRaised = drag.isRaised(key)
+                BookmarkRow(
+                    bookmark = bookmark,
                     subtitle = subtitle(displayUrl(bookmark.url), bookmark.folderId),
-                    url = bookmark.url,
-                    onClick = { actions.onOpen(bookmark.url) },
-                    inTile = true,
+                    onClick = { if (selection.isActive) choose(key) else actions.onOpen(bookmark.url) },
+                    selected = if (selection.isActive) key in selection else null,
+                    onHold = { hold(key) },
                     modifier =
-                        rowMotion()
-                            .libraryTile(TileCorners.of(index, bookmarks.size))
-                            .inheritsFocus(rowFocus, bookmarkKey(bookmark.id)),
+                        rowMotion(moves = isRaised)
+                            .draggedRow(drag, key, index, bookmarks.size, movable = canReorder && !selection.isActive)
+                            .libraryTile(if (isRaised) TileCorners.All else TileCorners.of(index, bookmarks.size))
+                            .inheritsFocus(rowFocus, key),
                 ) {
-                    PinButton(bookmark, bookmark.url in pinnedUrls, actions.onPinChange)
-                    LibraryIconButton(
-                        icon = FetchIcons.Edit,
-                        contentDescription = stringResource(R.string.bookmarks_edit_one, bookmark.title),
-                        onClick = { onEdit(bookmark) },
-                        tint = FetchTheme.colors.contentMuted,
-                    )
+                    RowButtons(count = 2, shown = !selection.isActive) {
+                        PinButton(bookmark, bookmark.url in pinnedUrls, actions.onPinChange)
+                        LibraryIconButton(
+                            icon = FetchIcons.Edit,
+                            contentDescription = stringResource(R.string.bookmarks_edit_one, bookmark.title),
+                            onClick = { onEdit(bookmark) },
+                            tint = FetchTheme.colors.contentMuted,
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+/** Folders and bookmarks each have an order of their own, with a gap between them if there are both. */
+private fun rowGroups(
+    folders: List<BookmarkFolder>,
+    bookmarks: List<Bookmark>,
+): List<RowGroup> =
+    listOf(
+        RowGroup(start = 0, keys = folders.map { folderKey(it.id) }),
+        RowGroup(
+            start = if (folders.isEmpty()) 0 else folders.size + 1,
+            keys = bookmarks.map { bookmarkKey(it.id) },
+        ),
+    )
+
+/** A row's [count] buttons. Their room stays while they are not [shown], so that the names keep their lines. */
+@Composable
+private fun RowButtons(
+    count: Int,
+    shown: Boolean,
+    buttons: @Composable () -> Unit,
+) {
+    if (shown) {
+        buttons()
+    } else {
+        Spacer(
+            Modifier.size(FetchTheme.spacing.touchTarget * count, FetchTheme.spacing.touchTarget),
+        )
     }
 }
 
@@ -730,125 +1014,6 @@ private fun PinButton(
     }
 }
 
-@Composable
-private fun BookmarkEditorDialog(
-    tree: BookmarkTree,
-    initial: Bookmark?,
-    initiallyPinned: Boolean,
-    defaultFolderId: Long?,
-    onAddFolder: AddFolder,
-    onDismiss: () -> Unit,
-    onSave: (BookmarkDraft) -> Unit,
-    onDelete: (() -> Unit)?,
-) {
-    val colors = FetchTheme.colors
-    var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
-    var url by rememberSaveable(initial?.id) { mutableStateOf(initial?.url.orEmpty()) }
-    var folderId by
-        rememberSaveable(initial?.id) { mutableStateOf(if (initial != null) initial.folderId else defaultFolderId) }
-    var pickingFolder by rememberSaveable { mutableStateOf(false) }
-    var pinned by rememberSaveable(initial?.id) { mutableStateOf(initiallyPinned) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = FetchTheme.shapes.dialog,
-        containerColor = colors.surfaceElevated,
-        title = {
-            Text(
-                text = stringResource(if (initial == null) R.string.bookmarks_add else R.string.bookmarks_edit),
-                style = FetchTheme.typography.title,
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(stringResource(R.string.bookmarks_field_title)) },
-                    singleLine = true,
-                    shape = FetchTheme.shapes.control,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    modifier = Modifier.fillMaxWidth().testTag(BOOKMARK_TITLE_FIELD_TAG),
-                )
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text(stringResource(R.string.bookmarks_field_url)) },
-                    singleLine = true,
-                    shape = FetchTheme.shapes.control,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                    modifier = Modifier.fillMaxWidth().testTag(BOOKMARK_URL_FIELD_TAG),
-                )
-                FolderField(
-                    tree = tree,
-                    folderId = folderId,
-                    onClick = { pickingFolder = true },
-                    modifier = Modifier.padding(top = FetchTheme.spacing.sm),
-                )
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = FetchTheme.spacing.touchTarget)
-                            .toggleable(value = pinned, role = Role.Switch, onValueChange = { pinned = it }),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.bookmarks_pin_to_new_tab),
-                        style = FetchTheme.typography.body,
-                        color = colors.content,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(checked = pinned, onCheckedChange = null)
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = url.isNotBlank(),
-                onClick = {
-                    val normalizedUrl = normalizeUrlInput(url)
-                    onSave(
-                        BookmarkDraft(
-                            id = initial?.id,
-                            title = title.trim().ifEmpty { displayUrl(normalizedUrl) },
-                            url = normalizedUrl,
-                            folderId = folderId,
-                            pinned = pinned,
-                        ),
-                    )
-                },
-            ) {
-                Text(stringResource(R.string.bookmarks_save))
-            }
-        },
-        dismissButton = {
-            Row {
-                if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
-                        Text(stringResource(R.string.bookmarks_delete), color = colors.destructive)
-                    }
-                }
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.library_cancel))
-                }
-            }
-        },
-    )
-    if (pickingFolder) {
-        FolderPickerDialog(
-            tree = tree,
-            selected = folderId,
-            onPick = {
-                folderId = it
-                pickingFolder = false
-            },
-            onAddFolder = onAddFolder,
-            onDismiss = { pickingFolder = false },
-        )
-    }
-}
-
 private fun BookmarkFolder.matches(query: String): Boolean = name.contains(query.trim(), ignoreCase = true)
 
 private fun Bookmark.matches(query: String): Boolean {
@@ -885,10 +1050,9 @@ private val TWO_COLUMNS_FROM = 560.dp
 private val PIN_SIZE = 22.dp
 
 internal const val BOOKMARK_LIST_TAG = "bookmark_list"
-internal const val BOOKMARK_TITLE_FIELD_TAG = "bookmark_title_field"
-internal const val BOOKMARK_URL_FIELD_TAG = "bookmark_url_field"
 internal const val BOOKMARKS_NEW_FOLDER_TAG = "bookmarks_new_folder"
 internal const val BOOKMARKS_EDIT_FOLDER_TAG = "bookmarks_edit_folder"
+internal const val BOOKMARKS_SORT_TAG = "bookmarks_sort"
 internal const val BOOKMARKS_IMPORT_TAG = "bookmarks_import"
 internal const val BOOKMARKS_EXPORT_HTML_TAG = "bookmarks_export_html"
 internal const val BOOKMARKS_EXPORT_JSON_TAG = "bookmarks_export_json"

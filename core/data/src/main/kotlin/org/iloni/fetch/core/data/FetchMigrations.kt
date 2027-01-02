@@ -137,6 +137,52 @@ internal object FetchMigrations {
             }
         }
 
+    /**
+     * Gives bookmarks and their folders an order of their own, starting with the one they were shown in until
+     * then: by name, ignoring case, and by id for those of one name.
+     */
+    val MIGRATION_7_8 =
+        object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `bookmark_folders` ADD COLUMN `position` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `bookmarks` ADD COLUMN `position` INTEGER NOT NULL DEFAULT 0")
+                db.placeByName("SELECT `id`, `parent_id`, `name` FROM `bookmark_folders`", "bookmark_folders")
+                db.placeByName("SELECT `id`, `folder_id`, `title` FROM `bookmarks`", "bookmarks")
+            }
+
+            /** Not in SQL, whose NOCASE only knows the letters of ASCII: `Ä` and `ä` would part. */
+            private fun SupportSQLiteDatabase.placeByName(
+                rows: String,
+                table: String,
+            ) {
+                class Row(
+                    val id: Long,
+                    val parent: Long?,
+                    val name: String,
+                )
+                val all =
+                    query(rows).use { cursor ->
+                        buildList {
+                            while (cursor.moveToNext()) {
+                                val parent = if (cursor.isNull(1)) null else cursor.getLong(1)
+                                add(Row(cursor.getLong(0), parent, cursor.getString(2)))
+                            }
+                        }
+                    }
+                compileStatement("UPDATE `$table` SET `position` = ? WHERE `id` = ?").use { update ->
+                    for (beside in all.groupBy { it.parent }.values) {
+                        beside
+                            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, Row::name).thenBy { it.id })
+                            .forEachIndexed { position, row ->
+                                update.bindLong(1, position.toLong())
+                                update.bindLong(2, row.id)
+                                update.executeUpdateDelete()
+                            }
+                    }
+                }
+            }
+        }
+
     val ALL: Array<Migration> =
-        arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+        arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
 }

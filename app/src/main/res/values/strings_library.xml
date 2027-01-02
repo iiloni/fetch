@@ -19,6 +19,10 @@
 
     <string name="bookmarks_title">Bookmarks</string>
     <string name="bookmarks_add">Add bookmark</string>
+    <!-- The dialog that opens once a page is bookmarked. Leaving it in any way but Remove keeps the bookmark. -->
+    <string name="bookmarks_added">Bookmark added</string>
+    <string name="bookmarks_done">Done</string>
+    <string name="bookmarks_remove">Remove</string>
     <string name="bookmarks_edit">Edit bookmark</string>
     <string name="bookmarks_delete">Delete</string>
     <string name="bookmarks_save">Save</string>
@@ -56,6 +60,27 @@
     </plurals>
     <!-- bookmarks_count_folders, then bookmarks_count. -->
     <string name="bookmarks_count_both">%1$s and %2$s</string>
+    <string name="bookmarks_select">Select bookmarks</string>
+    <string name="bookmarks_move">Move</string>
+    <string name="bookmarks_move_selected">Move selected to a folder</string>
+    <string name="bookmarks_open">Open</string>
+    <string name="bookmarks_open_selected">Open selected in new tabs</string>
+    <plurals name="bookmarks_open_many_title">
+        <item quantity="one">Open %1$d tab?</item>
+        <item quantity="other">Open %1$d tabs?</item>
+    </plurals>
+    <string name="bookmarks_share">Share</string>
+    <string name="bookmarks_share_selected">Share selected addresses</string>
+    <plurals name="bookmarks_share_limit">
+        <item quantity="one">Only %1$d address can be shared at once</item>
+        <item quantity="other">Only %1$d addresses can be shared at once</item>
+    </plurals>
+    <string name="bookmarks_share_too_long">Too long to share</string>
+    <string name="bookmarks_delete_selected">Delete selected</string>
+    <string name="bookmarks_delete_selected_body">Shortcuts pinned to the new tab page stay.</string>
+    <string name="bookmarks_delete_selected_folders_body">This includes everything inside the selected folders. Shortcuts pinned to the new tab page stay.</string>
+    <!-- In the menu, with a check while it is on. Off, bookmarks are in the user's own order. -->
+    <string name="bookmarks_sort_by_name">Sort by name</string>
     <string name="bookmarks_import">Import bookmarks</string>
     <string name="bookmarks_export_html">Export as HTML</string>
     <string name="bookmarks_export_html_detail">For any browser</string>
