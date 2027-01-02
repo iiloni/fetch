@@ -15,6 +15,7 @@ import org.iloni.fetch.core.data.settings.SideSwipe
 import org.iloni.fetch.core.data.settings.SwipeDown
 import org.iloni.fetch.core.data.settings.SwipeUp
 import org.iloni.fetch.core.data.settings.TabCountHold
+import org.iloni.fetch.core.engine.HistoryDirection
 import org.iloni.fetch.ui.actions.BrowserAction
 import org.iloni.fetch.ui.actions.label
 import org.iloni.fetch.ui.bar.BarGestureActions
@@ -47,6 +48,8 @@ internal class GestureHooks(
     /** Bookmarks the page, while there is one that is not bookmarked. */
     val onBookmark: (() -> Unit)?,
     val onOpenDownloadsFolder: () -> Unit,
+    /** Opens the tab's pages that Back or Forward leads to, while there are any. */
+    val tabHistory: (HistoryDirection) -> GestureAction?,
     /** Dark web pages, on or off, while the app is dark. */
     val darkPages: GestureAction?,
     val onOpenSettings: ((SettingsPage) -> Unit)?,
@@ -242,6 +245,10 @@ private fun buttonHold(
 
         ButtonHold.SearchBookmarks -> {
             sheet(LibrarySheet.Bookmarks, search = true)
+        }
+
+        ButtonHold.TabHistory -> {
+            hooks.tabHistory(if (button == BarAction.Forward) HistoryDirection.Forward else HistoryDirection.Back)
         }
 
         ButtonHold.History -> {

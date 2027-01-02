@@ -581,11 +581,23 @@ class FetchDriver(
         x: Float,
         y: Float,
         selector: BySelector,
+    ) = holdAt(width * x, height * y, selector)
+
+    /** Holds a finger on [control] until [selector] is there for it. */
+    fun hold(
+        control: BySelector,
+        selector: BySelector,
+    ) = atRest(control).let { holdAt(it.exactCenterX(), it.exactCenterY(), selector) }
+
+    private fun holdAt(
+        x: Float,
+        y: Float,
+        selector: BySelector,
     ) {
         val down = SystemClock.uptimeMillis()
 
         fun send(action: Int) {
-            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, width * x, height * y, 0)
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
             event.source = InputDevice.SOURCE_TOUCHSCREEN
             inject(event, sync = false)
             event.recycle()

@@ -76,6 +76,7 @@ val ButtonHold.label: Int
             ButtonHold.BookmarkPage -> R.string.menu_bookmark_add
             ButtonHold.Bookmarks -> R.string.menu_bookmarks
             ButtonHold.SearchBookmarks -> R.string.hold_search_bookmarks
+            ButtonHold.TabHistory -> R.string.hold_tab_history
             ButtonHold.History -> R.string.menu_history
             ButtonHold.SearchHistory -> R.string.hold_search_history
             ButtonHold.NewTab -> R.string.menu_new_tab

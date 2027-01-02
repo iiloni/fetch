@@ -122,6 +122,15 @@ interface EngineSession : AutoCloseable {
     fun goForward()
 
     /**
+     * The pages of this session's history in [direction], the nearest first, without those that [goBack] and [goForward]
+     * pass over because the user never touched them. It asks the engine, which can take a moment.
+     */
+    suspend fun historyPages(direction: HistoryDirection): List<EngineHistoryPage>
+
+    /** Goes straight to [page], one of [historyPages]. Nothing happens if the history has another page there by now. */
+    fun goToHistoryPage(page: EngineHistoryPage)
+
+    /**
      * Asks sites for their desktop (or mobile) layout. Without [reload] the change applies
      * from the next navigation, so the current page is neither lost to it nor laid out anew (ADR 0003), and
      * [EngineSessionState.desktopMode] keeps the current page's mode until then.
@@ -321,6 +330,17 @@ interface EngineSession : AutoCloseable {
  * opaque and has no serialized form on purpose, so a private tab's can never be written down.
  */
 interface EngineSessionSnapshot
+
+enum class HistoryDirection { Back, Forward }
+
+/** A page in a session's history. */
+data class EngineHistoryPage(
+    /** Its place in the history, from the oldest. */
+    val index: Int,
+    val url: String,
+    /** Empty for a page that gave none. */
+    val title: String,
+)
 
 /** A session's page and navigation state. */
 data class EngineSessionState(

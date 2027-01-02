@@ -133,7 +133,7 @@ Each button does one more thing when held, the first of these unless the user ch
 
 | Button | Held |
 | --- | --- |
-| Back, Forward | `History`, `Search history` |
+| Back, Forward | `Tab history`, the pages they lead to in the tab; `History`, `Search history` |
 | Reload | `Hard reload`, past the cache |
 | Share | `Copy address` |
 | Bookmark | `Bookmarks`, `Search bookmarks` |
@@ -154,7 +154,14 @@ The tab count and the menu button have the choices they have under *Gestures*, t
 - **Nothing is closed or lost by a hold** unless the user chose that: no default closes a tab, and `Bookmark this page` only adds,
   never taking a bookmark away **(default)**.
 - **A choice is the button's**, on every form of the bar and wherever it stands. The floating Back and Forward are not
-  buttons of the bar and have none **(default)**.
+  buttons of the bar: they always have `Tab history` **(default)**.
+- **Tab history** is a small menu over the button, with the pages that Back or Forward leads to in this tab, the nearest first: the site's icon and
+  the page's title, or its address without one. A tap goes straight to a page.
+  - Pages that Back itself passes over, as the user never touched them, are left out. A list too long for the menu scrolls: the engine keeps 50 pages **(default)**.
+  - **The page a tab was opened from** comes last, marked `Closes this tab`, as going there by Back does. So does the page that a kept preview replaced,
+    without the mark. Another app that Back would return to is not a page, and is left out **(default)**.
+  - A dimmed button has nothing to show, and holding it does nothing. The menu closes once the page or the tab is another.
+  - Someone who had chosen what these buttons do keeps that. For all others it took the place of `History` **(default)**.
 - **It is chosen in Customize toolbar**, on the card that a tap on a button of the bar opens between the bar and the tray. A tap in the tray adds
   the button instead, so its card is a second tap away. While a button is dragged there is no card.
 - **What the icon is** shows in the tray of Customize toolbar, under a mouse, and when it is held while its hold is `Off`. Where nothing

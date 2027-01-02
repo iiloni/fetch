@@ -49,6 +49,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
@@ -134,6 +135,7 @@ import org.iloni.fetch.core.engine.EngineFindState
 import org.iloni.fetch.core.engine.EnginePermissionRequest
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
+import org.iloni.fetch.core.engine.HistoryDirection
 import org.iloni.fetch.core.engine.PageEdgeColors
 import org.iloni.fetch.core.engine.PageSelection
 import org.iloni.fetch.core.engine.RenderBackend
@@ -344,6 +346,8 @@ fun BrowserScreen(
     var reopenMenu by remember { mutableStateOf<String?>(null) }
     // The menu of the offer to translate the page.
     var offerMenuOpen by remember { mutableStateOf(false) }
+    // The tab's pages that Back or Forward leads to, for the one that was held.
+    val historyMenu = rememberHistoryMenuState()
     // The tab in the floating window that was a preview just now, for as long as that has yet to turn into the window.
     var floatedPeek by remember { mutableStateOf<String?>(null) }
     val appIcon by appIcons.current.collectAsStateWithLifecycle()
@@ -1274,6 +1278,7 @@ fun BrowserScreen(
             parkedMenu = null
             reopenMenu = null
             offerMenuOpen = false
+            historyMenu.close()
             switcherVisit++
         }
     }
@@ -1287,7 +1292,7 @@ fun BrowserScreen(
                     !isCovered &&
                     (librarySheet == null || sheetParked) &&
                     editedGroup == null && !selectionMenuOpen && parkedMenu == null && reopenMenu == null &&
-                    !offerMenuOpen &&
+                    !offerMenuOpen && historyMenu.shown == null &&
                     controller.linkMenu.value == null && controller.peek.value == null &&
                     controller.pendingAppLink.value == null &&
                     controller.session.value.let {
@@ -1865,6 +1870,28 @@ fun BrowserScreen(
                     collapse.expand()
                 }
 
+            val pageBefore = controller.pageBeforeFirst()
+            val tabHistoryLabel = stringResource(R.string.hold_tab_history)
+
+            fun tabHistory(direction: HistoryDirection): GestureAction? {
+                val isBack = direction == HistoryDirection.Back
+                val shownSession = session ?: return null
+                if (if (isBack) !page.canGoBack && pageBefore == null else !page.canGoForward) return null
+                return GestureAction(
+                    label = tabHistoryLabel,
+                    done = null,
+                    onPlace = { barAnchor.navigationOnBar[direction.button] = it.boundsInRoot() },
+                ) {
+                    historyMenu.open(
+                        shownSession,
+                        direction,
+                        pageBefore.takeIf { isBack },
+                        // The page that this one took the place of is in this very tab.
+                        closesTab = pageBefore?.id != tabs.activeTabId,
+                    )
+                }
+            }
+
             // Whatever is done with it, the selection has served its purpose.
             fun withSelection(use: (String) -> Unit) {
                 val text = selection?.text ?: return
@@ -1919,6 +1946,7 @@ fun BrowserScreen(
                             onOpenSheet = { sheet, search -> openSheet(sheet, search, byHold = true) },
                             onBookmark = bookmark.add?.takeIf { pageActions[BarAction.Bookmark]?.enabled == true },
                             onOpenDownloadsFolder = { openDownloadsFolder(context) },
+                            tabHistory = ::tabHistory,
                             darkPages =
                                 darkPagesAction(browserSettings.darkPages) { on ->
                                     settingsWriter.write { setDarkPages(on) }
@@ -2025,6 +2053,10 @@ fun BrowserScreen(
             val translated =
                 rememberTranslatedPage(session, shownUrl)?.takeIf { chromeAtRest && !switcherPull.isHeld }
             if (offerMenuOpen && !offerShown) offerMenuOpen = false
+            historyMenu.keepFor(
+                session.takeIf { chromeAtRest && mode == BarMode.Browsing && !switcherPull.isHeld },
+                page.url,
+            )
             val offerItems =
                 offer?.let {
                     translationOfferItems(it) { change ->
@@ -2116,6 +2148,8 @@ fun BrowserScreen(
                             canGoBack = tabBack != null || parksWithBack,
                             canGoForward = page.canGoForward,
                             behindSwitcher = switcherShows,
+                            holdBack = tabHistory(HistoryDirection.Back),
+                            holdForward = tabHistory(HistoryDirection.Forward),
                             // Also while it is aside: it is back with what else is over the page.
                             clearOf =
                                 tabs.floating?.side?.takeIf {
@@ -2261,6 +2295,16 @@ fun BrowserScreen(
                 items = offerItems.orEmpty(),
                 anchor = { barAnchor.offerBounds.translate(-tabDrag.origin) },
                 onDismiss = { offerMenuOpen = false },
+            )
+            HistoryMenu(
+                state = historyMenu,
+                isPrivate = tabs.isPrivate,
+                anchor = { button ->
+                    val places = barAnchor.run { if (button in buttonsForMenu) navigationOnBar else floatingNavigation }
+                    places[button]?.translate(-tabDrag.origin) ?: Rect.Zero
+                },
+                onPage = controller::goToHistoryPage,
+                onPageBefore = { controller.backFromFirstPage() },
             )
             val write = rememberLibraryWriter()
             val resources = LocalResources.current

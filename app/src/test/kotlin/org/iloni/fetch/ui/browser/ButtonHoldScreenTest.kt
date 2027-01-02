@@ -448,7 +448,12 @@ class ButtonHoldScreenTest {
 
     @Test
     fun aHoldNeedsNoTapThatDoesSomething() {
-        show(BarAction.Bookmark, BarAction.Forward, BarAction.Reload)
+        show(
+            BarAction.Bookmark,
+            BarAction.Forward,
+            BarAction.Reload,
+            gestures = choosing(BarAction.Forward, ButtonHold.History),
+        )
         val config = button(BarAction.Bookmark).fetchSemanticsNode().config
         assertNull(config.getOrNull(SemanticsActions.OnClick))
         assertEquals("Unavailable", config[SemanticsProperties.StateDescription])
@@ -495,7 +500,14 @@ class ButtonHoldScreenTest {
     @Test
     fun everyButtonThatOffersAHoldHasItsFirstOneOnTheBar() {
         show()
-        load()
+        val session = load()
+        // With a page either way, for Back and Forward.
+        compose.runOnIdle {
+            session.followLink("https://example.com/second")
+            session.followLink("https://example.com/third")
+            session.goBack()
+            session.finishLoading(title = "A page")
+        }
         for (button in BarAction.entries.filter { it.holds.isNotEmpty() }) {
             compose.runOnIdle { use(button) }
             compose.waitForIdle()

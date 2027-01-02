@@ -182,7 +182,9 @@ internal fun Modifier.holdToName(
     // As it was when the finger came down: a hold can leave itself nothing more to do, and a button that
     // stopped taking holds there would let go of the touch, for the bar to swipe with.
     if (!pressed) button.holds = perform != null
-    val placed = onPlaced { button.place = it }
+    // Dimmed, it takes no clicks, and only those tell of a mouse; a button that can still be held does so itself.
+    val namedByMouse = if (enabled || perform != null) Modifier else Modifier.hoverable(naming.interactions)
+    val placed = onPlaced { button.place = it }.then(namedByMouse)
     return when {
         perform == null && namedByHold -> {
             placed.holdToName(naming, enabled, onClick)

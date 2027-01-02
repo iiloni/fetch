@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.R
+import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.design.FetchMotion
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlass
@@ -43,6 +44,8 @@ import org.iloni.fetch.ui.icons.FetchIcons
  * Back and Forward on a small glass pill of their own, which [BrowserBar] floats by the thumb
  * (spec: The bar), so the page's history is a thumb away rather than in the menu. Each button
  * dims while there is nowhere to go that way, and is left out (null) once it is a button on the bar.
+ *
+ * Holding either does [holdBack] or [holdForward], while there is one.
  *
  * It flies in from the screen edge on [towardLeft]'s side on the bar spring, and flies back out
  * past that edge when [visible] turns off, rather than shrinking with the pill as it collapses.
@@ -60,6 +63,8 @@ internal fun NavigationPill(
     onBack: () -> Unit,
     onForward: () -> Unit,
     modifier: Modifier = Modifier,
+    holdBack: GestureAction? = null,
+    holdForward: GestureAction? = null,
     anchor: BarAnchor? = null,
     behindSwitcher: Boolean = false,
 ) {
@@ -114,6 +119,11 @@ internal fun NavigationPill(
                         reach = if (towardLeft) -(bounds.right + shadow) else rootWidth - bounds.left + shadow
                         anchor?.navigationBounds = bounds
                         anchor?.navigationReach = reach
+                        anchor?.floatingNavigation =
+                            listOfNotNull(
+                                BarAction.Back.takeIf { back != null },
+                                BarAction.Forward.takeIf { forward != null },
+                            ).sharing(bounds, rtl)
                     }.graphicsLayer { translationX = away.value * reach }
                     .then(lending)
                     // The switcher over it takes the taps; this keeps the keyboard and TalkBack out too.
@@ -132,6 +142,7 @@ internal fun NavigationPill(
                     label = stringResource(R.string.bar_back),
                     onClick = onBack,
                     enabled = back,
+                    hold = holdBack,
                     shape = shape,
                     // Arrows point the way the reading direction goes back and forward.
                     mirrored = rtl,
@@ -144,6 +155,7 @@ internal fun NavigationPill(
                     label = stringResource(R.string.bar_forward),
                     onClick = onForward,
                     enabled = forward,
+                    hold = holdForward,
                     shape = shape,
                     mirrored = rtl,
                     modifier = Modifier.testTag(NAV_FORWARD_TAG),
@@ -151,6 +163,18 @@ internal fun NavigationPill(
             }
         }
     }
+}
+
+/** Where each of these buttons is on a pill at [bounds], which they share evenly. */
+private fun List<BarAction>.sharing(
+    bounds: Rect,
+    rtl: Boolean,
+): Map<BarAction, Rect> {
+    val width = bounds.width / size.coerceAtLeast(1)
+    return (if (rtl) reversed() else this)
+        .mapIndexed { i, button ->
+            button to Rect(bounds.left + width * i, bounds.top, bounds.left + width * (i + 1), bounds.bottom)
+        }.toMap()
 }
 
 /** Whether the Back / Forward pill shows: only over a page the pill is browsing. */

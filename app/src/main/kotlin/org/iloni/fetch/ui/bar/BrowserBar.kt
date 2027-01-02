@@ -69,6 +69,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -203,6 +204,9 @@ data class NavigationChrome(
     val canGoForward: Boolean = false,
     val behindSwitcher: Boolean = false,
     val clearOf: ScreenSide? = null,
+    /** What holding each does, or null with nothing to show. */
+    val holdBack: GestureAction? = null,
+    val holdForward: GestureAction? = null,
 )
 
 /** Callbacks from the bar; the screen decides what each does. */
@@ -334,6 +338,10 @@ class BarAnchor {
     /** Where the Back / Forward pill rests, in the root's pixels, or [Rect.Zero] while there is none. */
     var navigationBounds: Rect by mutableStateOf(Rect.Zero)
         internal set
+
+    /** Where Back and Forward are on that pill, for what opens over them: those on the bar are in [navigationOnBar]. */
+    internal var floatingNavigation: Map<BarAction, Rect> by mutableStateOf(emptyMap())
+    internal val navigationOnBar = mutableStateMapOf<BarAction, Rect>()
 
     /** What it shows, without its glass, recorded every time it is drawn. */
     var navigationFace: GraphicsLayer? = null
@@ -770,6 +778,8 @@ fun BrowserBar(
                 canGoForward = navigation.canGoForward.takeIf { floats(BarAction.Forward) },
                 onBack = actions.onBack,
                 onForward = actions.onForward,
+                holdBack = navigation.holdBack,
+                holdForward = navigation.holdForward,
                 modifier = Modifier.align(BiasAbsoluteAlignment(navSide, 1f)),
                 anchor = anchor,
                 behindSwitcher = navigation.behindSwitcher,
@@ -1766,6 +1776,7 @@ private fun PinnedButton(
         modifier =
             modifier
                 .testTag(barButtonTag(action.id))
+                .then(hold?.onPlace?.let { Modifier.onGloballyPositioned(it) } ?: Modifier)
                 .then(
                     if (checked != null) {
                         Modifier.semantics { toggleableState = ToggleableState(checked) }

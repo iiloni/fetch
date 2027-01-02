@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
@@ -276,7 +277,7 @@ private fun SuggestionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(spacing.md),
     ) {
-        SiteIcon(suggestion, isPrivate)
+        SiteIcon(suggestion.url, suggestion.address, isPrivate)
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
             Text(
                 text = suggestion.title,
@@ -309,27 +310,30 @@ private fun SuggestionRow(
  * reading a saved one marks its file as used, and would tell that the site was visited.
  */
 @Composable
-private fun SiteIcon(
-    suggestion: Suggestion,
+internal fun SiteIcon(
+    url: String,
+    /** As it is shown, for the initial. */
+    address: String,
     isPrivate: Boolean,
     modifier: Modifier = Modifier,
+    size: Dp = SITE_ICON_SIZE,
 ) {
     val colors = FetchTheme.colors
-    val icon = rememberFavicon(suggestion.url, isPrivate)
+    val icon = rememberFavicon(url, isPrivate)
     if (icon != null) {
-        FaviconPlate(icon, SITE_ICON_SIZE, modifier)
+        FaviconPlate(icon, size, modifier)
         return
     }
     Box(
         modifier =
             modifier
-                .size(SITE_ICON_SIZE)
+                .size(size)
                 .background(if (isPrivate) colors.privateAccent else colors.accentSubtle, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text =
-                suggestion.address
+                address
                     .firstOrNull { it.isLetterOrDigit() }
                     ?.uppercase()
                     .orEmpty(),

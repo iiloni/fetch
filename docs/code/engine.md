@@ -49,6 +49,7 @@ pages).
 - `LayoutMode` holds the engine's desktop or mobile settings back until the tab requests another page, as the engine uses them on the page
   showing too: the viewport at its next resize, the user agent at once. It gives the page its own back when a load comes to nothing. `HistoryEntry.document`
   tells Back and Forward to another page from those within one (`pushState`), which load nothing.
+- `historyPages` has the engine flush its state first, as the last it sent can be seconds old, and lists every entry that Back or Forward would stop at (`historySteps`).
 - Sessions save and restore their engine state. `flushState` brings it up to date first. `FirstPageGate` keeps the blank document Gecko opens with from
   passing for the page asked for, and a restored new tab page's history, which Gecko never reports. `EarlySteps` holds Back and Forward until a
   restored page is there, for a second at most, as Gecko can lose them before.

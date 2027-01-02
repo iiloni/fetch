@@ -1,6 +1,7 @@
 package org.iloni.fetch.core.engine.gecko
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.iloni.fetch.core.engine.HistoryDirection
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,6 +27,23 @@ class HistoryDestinationTest {
         assertEquals(0, destination(2, -1, false, false, false))
         assertEquals(2, destination(0, 1, false, false, false))
         assertEquals("there is nowhere to go", -1, destination(0, -1, true, true))
+    }
+
+    @Test
+    fun theStepsOfADirectionAreTheNearestFirst() {
+        fun steps(
+            current: Int,
+            direction: HistoryDirection,
+            vararg used: Boolean,
+            skipsNearest: Boolean = true,
+        ) = historySteps(current, direction, used.size, skipsNearest) { used[it] }
+
+        val used = booleanArrayOf(false, true, false, true, true, false, true, false)
+        assertEquals(listOf(3, 1, 0), steps(4, HistoryDirection.Back, *used))
+        assertEquals(listOf(6, 7), steps(4, HistoryDirection.Forward, *used))
+        assertEquals("only the nearest", listOf(2, 1, 0), steps(3, HistoryDirection.Back, *used, skipsNearest = false))
+        assertEquals(emptyList<Int>(), steps(0, HistoryDirection.Back, *used))
+        assertEquals(emptyList<Int>(), steps(7, HistoryDirection.Forward, *used))
     }
 
     @Test

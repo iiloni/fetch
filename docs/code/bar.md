@@ -130,6 +130,9 @@ the highlights. The engine's side is `PageFinder`.
 - `NavigationPill`, from `NavigationChrome`, floats in either tier while the pill browses a loaded page: above the Compact pill's start, lifted
   with it by a swipe up, or at the Expanded screen edge away from the URL pill. It flies in from and out past that side.
   A floating tab's window at a side has it at the other one (`NavigationChrome.clearOf`).
+- Holding either, or the same button on the bar with `ButtonHold.TabHistory`, opens `HistoryMenu` (`ui/browser`): a `PeekMenuFrame` over `BarAnchor.floatingNavigation`, or
+  `navigationOnBar`, which `GestureAction.onPlace` keeps. `EngineSession.historyPages` has the pages and `goToHistoryPage` goes to one. `BrowserController.pageBeforeFirst` is the last row,
+  which takes the step of `backFromFirstPage`. `HistoryMenuState.keepFor` closes it for another page, tab or layer of the chrome.
 - Back takes system Back's steps in the tab. The ad blocker banner moves up above the pill, and the toolbar height the
   engine is told counts it. It steps aside with the bar's pill and for the menu, sheets and switcher.
 - `ReopenPill`, from `ReopenChrome`, stands beside it for a few seconds with the tab the user closed last, or in its place where there is
