@@ -72,6 +72,12 @@ interface EngineSession : AutoCloseable {
      */
     val footBar: StateFlow<Float> get() = NoFootBar
 
+    /**
+     * Whether the page fits the screen and doesn't scroll itself, as a chat with a list inside it, by the page's own word. Known from when a
+     * field in it got the focus, and false before.
+     */
+    val fitsScreen: Boolean get() = false
+
     /** Loads [url] as given; resolve typed input with [AddressResolver] first. */
     fun loadUrl(url: String)
 

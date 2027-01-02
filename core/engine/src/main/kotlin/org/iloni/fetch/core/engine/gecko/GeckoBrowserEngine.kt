@@ -78,6 +78,7 @@ class GeckoBrowserEngine(
             }
             installer.attach(GeckoExtensionHost(runtime.webExtensionController))
             iconHelper = PageIconHelper(runtime.webExtensionController)
+            fitHelper = PageFitHelper(runtime.webExtensionController)
             iconLoader = PageIconLoader(GeckoIconFetcher(runtime), IsolatedSvgIconDrawer(appContext))
             imageLoader = PageImageLoader(GeckoImageFetcher(runtime))
             darkPages.attach(DarkPagesHelper(runtime)::apply)
@@ -91,6 +92,7 @@ class GeckoBrowserEngine(
 
     // Set as the runtime starts, which every session waits for.
     private lateinit var iconHelper: PageIconHelper
+    private lateinit var fitHelper: PageFitHelper
     private lateinit var iconLoader: PageIconLoader
     private lateinit var imageLoader: PageImageLoader
     private var linkPreviewHelper: LinkPreviewHelper? = null
@@ -168,6 +170,7 @@ class GeckoBrowserEngine(
             externalApps,
             appPermissions,
             iconHelper,
+            fitHelper,
             iconLoader,
             imageLoader,
             checkNotNull(linkPreviewHelper),

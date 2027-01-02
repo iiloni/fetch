@@ -256,6 +256,7 @@ class FakeEngineSession(
         private set
     var visibleToolbarHeight = 0
         private set
+    override var fitsScreen = false
     var isToolbarBehindKeyboard = false
         private set
     var isClosed = false

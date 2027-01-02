@@ -2,12 +2,14 @@ package org.iloni.fetch.core.engine
 
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.viewinterop.AndroidView
 import org.iloni.fetch.core.engine.gecko.FetchGeckoView
@@ -27,7 +29,10 @@ import org.iloni.fetch.core.engine.gecko.GeckoEngineSession
  * shorter, once as the keyboard comes and once as it goes rather than with every frame, since a page is laid out anew
  * each time. The page then keeps its layout and has the field being typed in above the keyboard.
  *
- * A session without a native view (a test double) shows an empty box, which can have the focus as a page does.
+ * [covered] is how many pixels at the foot of this the keyboard is over instead, with this as tall as without it: for a page that
+ * [fits the screen][EngineSession.fitsScreen], which then changes in one step. A new height of this gets to it later than the rest.
+ *
+ * A session without a native view (a test double) shows an empty box where its page is in sight, which can have the focus as a page does.
  */
 @Composable
 fun EngineSurface(
@@ -38,10 +43,17 @@ fun EngineSurface(
     onPullEnd: (released: Boolean) -> Unit = {},
     pullsUp: Boolean = false,
     keyboard: Int = 0,
+    covered: Int = 0,
 ) {
     when (session) {
-        is GeckoEngineSession -> GeckoEngineSurface(session, backend, onPull, onPullEnd, pullsUp, keyboard, modifier)
-        else -> Box(modifier.testTag(ENGINE_SURFACE_TAG).focusable())
+        is GeckoEngineSession -> {
+            GeckoEngineSurface(session, backend, onPull, onPullEnd, pullsUp, keyboard, covered, modifier)
+        }
+
+        else -> {
+            val inSight = with(LocalDensity.current) { Modifier.padding(bottom = covered.toDp()) }
+            Box(modifier.then(inSight).testTag(ENGINE_SURFACE_TAG).focusable())
+        }
     }
 }
 
@@ -56,6 +68,7 @@ private fun GeckoEngineSurface(
     onPullEnd: (Boolean) -> Unit,
     pullsUp: Boolean,
     keyboard: Int,
+    covered: Int,
     modifier: Modifier = Modifier,
 ) {
     val currentOnPull by rememberUpdatedState(onPull)
@@ -99,6 +112,7 @@ private fun GeckoEngineSurface(
             update = { view ->
                 view.pullsUp = pullsUp
                 view.keyboardHeight = keyboard
+                view.coveredHeight = covered
                 if (view.useBackend(backend)) session.onSurfaceReplaced()
             },
         )

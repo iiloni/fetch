@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -81,6 +82,42 @@ class PageKeyboardTest {
         assertEquals(0, missing())
         compose.runOnIdle { isFinding = true }
         assertEquals(300, missing())
+    }
+
+    /** As a chat with its list inside it: in one step, which a new height of its view would not be (FET-242). */
+    @Test
+    fun aPageThatFitsTheScreenKeepsItsHeightUntilTheKeyboardGoes() {
+        val session = FakeEngineSession()
+        var covered by mutableIntStateOf(0)
+        var keeps = false
+        compose.setContent { keeps = keepsHeight(session, covered, isFinding) }
+
+        fun at(keyboard: Int): Boolean {
+            covered = keyboard
+            compose.waitForIdle()
+            return keeps
+        }
+        assertFalse("one that scrolls", at(300))
+        session.fitsScreen = true
+        assertFalse("not halfway", at(200))
+        at(0)
+        assertTrue(at(300))
+        session.fitsScreen = false
+        assertTrue("not halfway either", at(200))
+        at(0)
+        session.fitsScreen = true
+        isFinding = true
+        assertFalse("the engine is to scroll to what it finds", at(300))
+    }
+
+    @Test
+    fun aPageThatFitsTheScreenIsClearOfTheKeyboardToo() {
+        show(FakeEngineSession().apply { fitsScreen = true })
+        focus(inPage)
+        keyboard(300)
+        assertEquals(300, missing())
+        keyboard(0)
+        assertEquals(0, missing())
     }
 
     @Test
@@ -185,9 +222,9 @@ class PageKeyboardTest {
         compose.waitForIdle()
     }
 
-    private fun show() {
+    private fun show(session: FakeEngineSession = FakeEngineSession()) {
         val content =
-            PageContent("a", FakeEngineSession(), isPrivate = false, showsNewTabPage = true, opening = false)
+            PageContent("a", session, isPrivate = false, showsNewTabPage = true, opening = false)
         compose.setContent {
             FetchTheme {
                 Column {

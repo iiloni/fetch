@@ -12,8 +12,8 @@ paths:
 - Leave no `GeckoResult` pending: what a page waits on goes through `EngineRequestQueue`, which ends with its session.
 - A page's link goes through `EngineSession.loadLink`, never as the user's own, which only `loadUrl` is.
 - Never listen to the insets of the window's root view (`setOnApplyWindowInsetsListener` on the decor), nor let GeckoView: it has room for one listener, so of several
-  pages only the last one attached would hear of the keyboard. Tell each page its share through `EngineSurface(keyboard = …)`, and make the surface as much
-  shorter (`docs/code/pages.md`).
+  pages only the last one attached would hear of the keyboard. Tell each page its share through `EngineSurface`, and make the surface as much
+  shorter unless the page fits the screen (`docs/code/pages.md`).
 
 ## Responses and downloads
 
@@ -24,8 +24,8 @@ paths:
 
 ## Built-in extensions
 
-- Raise an extension's manifest version with any change to it, or installed copies stay. That goes for all five in
-  `assets/extensions`: `favicons`, `darkpages`, `sitedata`, `linkpreviews` and `devconsole`.
+- Raise an extension's manifest version with any change to it, or installed copies stay. That goes for all in
+  `assets/extensions`: `favicons`, `darkpages`, `sitedata`, `linkpreviews`, `devconsole`, `pagefit` and `pagefoot`.
 - What a page can keep a reference to, such as a wrapped `console.log`, must go on working once the extension is gone: a function
   exported from a content script throws then.
 - Never log, store or act on what the dev console is told: it is the page's word, with cookies and sign-in headers in it. Only

@@ -131,15 +131,38 @@ internal class FetchGeckoView(
             field = value
             tellKeyboardHeight()
             keepFieldInSight()
+            onKeyboard?.invoke()
         }
 
-    /** How much of [keyboardHeight] the page had no use of before either, as Fetch's bar was over it. The engine is not told of that. */
-    var coveredBefore = 0
+    /**
+     * How many pixels at the view's foot are behind the keyboard, where the view is as tall as without one. Whoever hears of that
+     * ([onKeyboard]) tells the engine, along with what else covers the page there ([PageFootRoom]).
+     */
+    var coveredHeight = 0
         set(value) {
             if (field == value) return
             field = value
-            tellKeyboardHeight()
+            onKeyboard?.invoke()
         }
+
+    /** [keyboardHeight] or [coveredHeight] is another. */
+    var onKeyboard: (() -> Unit)? = null
+
+    /** What of [coveredHeight] the engine is to hear of as the keyboard's. */
+    private var coveredByKeyboard = 0
+
+    fun tellCovered(byKeyboard: Int) {
+        if (coveredByKeyboard == byKeyboard) return
+        coveredByKeyboard = byKeyboard
+        tellKeyboardHeight()
+    }
+
+    /** Has the engine scroll to the field in use, above a keyboard that covers the page. */
+    fun scrollAboveKeyboard() {
+        if (coveredHeight == 0 || !hasFocus()) return
+        session?.scrollToFocusedField() ?: return
+        textureSurface?.remeasure()
+    }
 
     /** How tall the frame on screen is while it is from before the view changed its height ([keepFrameInPlace]), or 0. */
     private var lastFrameHeight = 0
@@ -219,10 +242,8 @@ internal class FetchGeckoView(
         val insets =
             WindowInsetsCompat
                 .Builder()
-                .setInsets(
-                    WindowInsetsCompat.Type.ime(),
-                    Insets.of(0, 0, 0, (keyboardHeight - coveredBefore).coerceAtLeast(0)),
-                ).build()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardHeight + coveredByKeyboard))
+                .build()
         keyboardListener?.onApplyWindowInsets(this, insets)
     }
 

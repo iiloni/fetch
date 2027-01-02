@@ -287,11 +287,12 @@ internal fun PageStage(
                                 if (session == null) {
                                     Box(shown)
                                 } else {
+                                    val behind = if (keepsHeight(session, covered, isFinding)) covered else 0
                                     EngineSurface(
                                         session = session,
                                         modifier =
                                             shown
-                                                .shorterBy(covered)
+                                                .shorterBy(covered - behind)
                                                 .takesKeys(
                                                     takesKeys && hasBar && !content.showsNewTabPage,
                                                     { keyboardHeight },
@@ -301,7 +302,8 @@ internal fun PageStage(
                                         backend = backend,
                                         onPull = { isActive && onPull(it) },
                                         onPullEnd = { if (isActive) onPullEnd(it) },
-                                        keyboard = covered,
+                                        keyboard = covered - behind,
+                                        covered = behind,
                                     )
                                 }
                                 // Out of sight there is nothing to cover, nor a fade to finish in sight.

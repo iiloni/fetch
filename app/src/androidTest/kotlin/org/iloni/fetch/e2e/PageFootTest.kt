@@ -79,6 +79,47 @@ class PageFootTest {
         }
     }
 
+    /** Gemini took a page that was too short and then grew for the keyboard going, and closed it. */
+    @Test
+    fun aChatThatAsksForItIsResizedInOneStepEachWay() {
+        fetch.shell("settings put secure show_ime_with_hard_keyboard 1")
+        try {
+            fetch.open(chat(widget = "resizes-content"))
+            fetch.awaitShown(menu)
+            awaitRest("/chat")
+            val before = said("/chat").size
+            val box = footOnGlass()
+
+            fetch.tapPage(0.4f, (box - fetch.px(70)) / fetch.height.toFloat())
+            fetch.awaitKeyboard()
+            fetch.await("the box stands on the keyboard") {
+                kotlin.math.abs(fetch.height - fetch.keyboardHeight() - footOnGlass()) <= fetch.px(12)
+            }
+            awaitRest("/chat")
+            fetch.closeKeyboard()
+            fetch.await("the box is back where it was") { kotlin.math.abs(footOnGlass() - box) <= 2 }
+            awaitRest("/chat")
+
+            val said = said("/chat").drop(before - 1)
+            val heights =
+                said.map { it.number("app") }.fold(listOf<Int>()) { all, at ->
+                    if (all.lastOrNull() ==
+                        at
+                    ) {
+                        all
+                    } else {
+                        all + at
+                    }
+                }
+            val all = said.joinToString("\n")
+            assertEquals("there and back\n$all", 3, heights.size)
+            assertEquals("as tall as before\n$all", heights.first(), heights.last())
+            assertTrue("the list is at its end again\n$all", said.last().number("end") - said.last().number("top") <= 1)
+        } finally {
+            fetch.shell("settings put secure show_ime_with_hard_keyboard 0")
+        }
+    }
+
     @Test
     fun theMessageBoxOfAChatFollowsABarThatIsPutAway() {
         fetch.open(chat())
@@ -94,10 +135,11 @@ class PageFootTest {
         assertSteps("/chat", before)
     }
 
-    private fun chat() =
+    private fun chat(widget: String = "resizes-visual") =
         page(
             "/chat",
-            "<div id='app'><div id='list'>$LINES</div><div id='bar'><textarea id='box'></textarea></div></div><script>list.scrollTop = 1e6</script>",
+            "<script>document.querySelector('meta[name=viewport]').content += ', interactive-widget=$widget'</script>" +
+                "<div id='app'><div id='list'>$LINES</div><div id='bar'><textarea id='box'></textarea></div></div><script>list.scrollTop = 1e6</script>",
             "#app { height: 100dvh; display: flex; flex-direction: column } #list { flex: 1; overflow: auto } " +
                 "#bar { padding: 8px; background: #F0F } #box { width: 80%; height: 40px; border: 0 }",
         )

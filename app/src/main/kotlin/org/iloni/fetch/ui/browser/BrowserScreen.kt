@@ -475,6 +475,7 @@ fun BrowserScreen(
     val inSight = remember { mutableSetOf<Any>() }
     // The page's scroll drives the collapse; collected here, not in composition, because it
     // changes every frame.
+    val isBehindKeyboard by rememberUpdatedState(barBehindKeyboard)
     LaunchedEffect(stageSession) {
         val current = stageSession
         val scrollY = current?.scroll?.value?.scrollY ?: 0
@@ -486,7 +487,8 @@ fun BrowserScreen(
         launch {
             var placements = current.scroll.value.placements
             current.scroll.collect { scroll ->
-                if (scroll.placements == placements) {
+                // Behind the keyboard it is the engine that brings the field in sight, and lets go of it again.
+                if (scroll.placements == placements && !isBehindKeyboard) {
                     collapse.scrolledTo(scroll.scrollY, collapsePolicy)
                 } else {
                     // A page put where it was left (reopened, gone back to) was not scrolled there.
@@ -870,10 +872,10 @@ fun BrowserScreen(
                 hidden = pageTakesScreen,
                 behindKeyboard = barBehindKeyboard,
                 overKeyboard = overKeyboard && !editing,
-                // As the bar's state has it, menus and sheets aside, so fixed content does not jump under them.
+                // As the bar's state has it, menus and sheets aside, so fixed content does not jump under them. A page still to
+                // come has its room from the start.
                 navigation =
-                    navigationFloats &&
-                        navigationPillVisible(mode, hasPage = !page.isBlank, chromeAtRest = !pageTakesScreen),
+                    navigationFloats && navigationPillVisible(mode, hasPage = true, chromeAtRest = !pageTakesScreen),
                 siteBar = siteBar.takeIf { visible === stageSession },
             )
         }

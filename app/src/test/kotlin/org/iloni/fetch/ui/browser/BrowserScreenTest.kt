@@ -381,6 +381,8 @@ class BrowserScreenTest {
         assertFalse(session.isToolbarBehindKeyboard)
         giveTheWindowAKeyboard(KEYBOARD)
         assertTrue(session.isToolbarBehindKeyboard)
+        // The engine takes the page to the field.
+        scrollTo(200, 400)
         assertEquals(covered, session.visibleToolbarHeight)
         assertEquals(full, session.dynamicToolbarMaxHeight)
         giveTheWindowAKeyboard(0)

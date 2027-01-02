@@ -1,0 +1,19 @@
+{
+  "manifest_version": 2,
+  "name": "Fetch page fit",
+  "description": "Tells Fetch whether a page fits the screen or scrolls.",
+  "version": "1.0",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "pagefit@fetch.iloni.org"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["pagefit.js"],
+      "run_at": "document_end"
+    }
+  ],
+  "permissions": ["geckoViewAddons", "nativeMessaging", "nativeMessagingFromContent"]
+}

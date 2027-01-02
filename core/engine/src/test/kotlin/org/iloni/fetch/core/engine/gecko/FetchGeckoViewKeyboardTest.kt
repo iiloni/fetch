@@ -59,19 +59,6 @@ class FetchGeckoViewKeyboardTest {
         assertEquals(listOf(0, 200), gecko[1].heard)
     }
 
-    /** Or a page as tall as the screen would grow by what Fetch's bar took of it, and its list lose its place (FET-242). */
-    @Test
-    fun whatTheBarCoveredBeforeIsNotTheKeyboards() {
-        val view = view()
-        val gecko = Gecko()
-        view.addWindowInsetsListener("keyboard", gecko)
-        view.keyboardHeight = 300
-        view.coveredBefore = 100
-        view.keyboardHeight = 0
-        view.coveredBefore = 0
-        assertEquals(listOf(0, 300, 200, 0, 0), gecko.heard)
-    }
-
     /** Its session may have heard of a keyboard in the view it had before. */
     @Test
     fun aPageHearsHowItIsAsItsViewIsAttached() {
