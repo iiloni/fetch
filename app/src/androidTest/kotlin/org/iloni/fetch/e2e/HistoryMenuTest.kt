@@ -9,6 +9,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
 
 /** Holding Back or Forward: the pages are the engine's own, and so is which of them the user never touched. */
 @RunWith(AndroidJUnit4::class)
@@ -26,23 +27,32 @@ class HistoryMenuTest {
 
     private fun row(name: String): BySelector = fetch.labelled(name)
 
-    /** Four pages in the tab showing, the second of which is never touched. */
+    /**
+     * Four pages in the tab showing. The second goes on to the third by itself, so that Back passes over it: an address
+     * typed on a page counts as having used that page.
+     */
     private fun visitFour() {
+        val third = page("Third")
+        val goesOn = CountDownLatch(1)
+        site.serve("/go") {
+            goesOn.await()
+            FixtureSite.Response()
+        }
+        val second =
+            site.page("/second", "Second", "<p>Page</p><script>fetch('/go').then(() => location = '/third')</script>")
         fetch.goTo(site, page("First"))
-        fetch.tapPage(0.5f, 0.35f)
-        fetch.goTo(site, page("Second"))
-        fetch.goTo(site, page("Third"))
-        fetch.tapPage(0.5f, 0.35f)
+        fetch.goTo(site, second)
+        goesOn.countDown()
+        fetch.awaitPage(third)
         fetch.goTo(site, page("Fourth"))
     }
 
     private fun goThroughThem() {
         fetch.hold(back, row("Third"))
-        assertTrue("the first page is always there", fetch.shows(row("First")))
+        assertTrue(fetch.shows(row("First")))
         assertFalse("Back passes over the second", fetch.shows(row("Second")))
         fetch.tap(row("First"))
         fetch.awaitPage(site.url("/first"))
-        fetch.await("there is nothing before it") { !fetch.page.canGoBack }
 
         // Right away: the engine tells of its history only seconds later by itself.
         fetch.hold(forward, row("Third"))
@@ -53,20 +63,30 @@ class HistoryMenuTest {
     }
 
     @Test
-    fun aHeldButtonGoesStraightToAPage() {
+    fun aHeldButtonGoesStraightToThePagesThatBackStopsAt() {
         fetch.open(page("Start"))
         visitFour()
-        // Nobody touched it either, but Back never passes over the first.
+        fetch.goBack()
+        fetch.awaitPage(site.url("/third"))
+        fetch.goBack()
+        fetch.awaitPage(site.url("/first"))
+
+        fetch.hold(forward, row("Fourth"))
+        assertTrue(fetch.shows(row("Third")))
+        assertFalse("Back passed over it", fetch.shows(row("Second")))
+        fetch.tap(row("Fourth"))
+        fetch.awaitPage(site.url("/fourth"))
+
         fetch.hold(back, row("Start"))
+        assertTrue(fetch.shows(row("Third")) && fetch.shows(row("First")))
+        assertFalse("Back passed over it", fetch.shows(row("Second")))
         fetch.tap(row("Start"))
         fetch.awaitPage(site.url("/start"))
-        fetch.hold(forward, row("Fourth"))
-        fetch.tap(row("Third"))
-        fetch.awaitPage(site.url("/third"))
     }
 
     @Test
     fun aPrivateTabHasItsOwn() {
+        fetch.open(page("Regular"))
         fetch.openPrivateTab()
         visitFour()
         goThroughThem()
@@ -74,12 +94,8 @@ class HistoryMenuTest {
 
     @Test
     fun aTabThatWasSuspendedStillHasIt() {
-        fetch.open(page("First"))
-        fetch.tapPage(0.5f, 0.35f)
-        fetch.goTo(site, page("Second"))
-        fetch.goTo(site, page("Third"))
-        fetch.tapPage(0.5f, 0.35f)
-        fetch.goTo(site, page("Fourth"))
+        fetch.open(page("Start"))
+        visitFour()
         val session = fetch.session
         fetch.open(page("Other"))
         fetch.leave()
