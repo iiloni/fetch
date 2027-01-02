@@ -94,7 +94,7 @@ What is submitted loads if it is an address and is searched for otherwise:
 
 The browser's actions can stand on the bar as icons, before or after the address: Back, Forward, Reload,
 Share, Bookmark, Pin page, Add to Home screen, Home, New tab, New private tab, Reopen closed tab, Bookmarks, History, Downloads, Find in page, Desktop
-site, Dark page, Split view, Floating window, Translate page, Site settings and Settings. The tab count and the menu button are buttons of the bar like
+site, Dark page, Split view, Floating window, Translate page, Ad blocker, Site settings and Settings. The tab count and the menu button are buttons of the bar like
 these, to be put anywhere on it.
 
 - **Each form of the bar has its own buttons**: the phone's pill and its two rows, the unfolded row and the unfolded two-row card
@@ -147,7 +147,7 @@ Each button does one more thing when held, the first of these unless the user ch
 | Dark page | `Site settings`, `Dark web pages`, the setting for all sites |
 | Site settings | `All sites`, the page of Settings |
 | Settings | `Customize toolbar` |
-| Pin page, Add to Home screen, Find in page, Translate page | Nothing more: holding it shows its name |
+| Pin page, Add to Home screen, Find in page, Translate page, Ad blocker | Nothing more: holding it shows its name |
 
 The tab count and the menu button have the choices they have under *Gestures*, the same settings in both places.
 
@@ -204,14 +204,14 @@ From top to bottom:
 | --- | --- |
 | **The page** | Reload (or Stop), Share, Bookmark, Pin, Shortcut (Add to Home screen) and Find, each an icon over a word, with a line under them |
 | **Switches** | Desktop site and Dark page, on one ground they share |
-| **Settings** | Split view (Exit split view in one), Float ([Floating window](#floating-tabs)), Translate ([Page translation](#page-translation)), Site settings and Settings, each an icon over its name, with the [dev console](#dev-console) before Settings once it is turned on |
+| **Settings** | Split view (Exit split view in one), Float ([Floating window](#floating-tabs)), Translate ([Page translation](#page-translation)), Ads (uBlock Origin's popup, see [Engine and privacy](#engine-and-privacy)), Site and Settings, each an icon over its name, with the [dev console](#dev-console) before Settings once it is turned on |
 | **Places** | Bookmarks, History and Downloads, each on a tile in a color of its own |
 | **Tabs** | Home (the new tab page in this tab), New tab, New private tab, Reopen closed tab (Close private tabs in private browsing), Close tab and Show all tabs (the tab count), icons alone with a line over them |
 
 - **Holding an icon without a word shows its name**, a dimmed one too, and does nothing more. Reopen closed tab also says which tab
   **(default)**.
-- **Every name under an icon is whole.** That row has five, and six with the dev console. With six, on a phone under 364 dp wide and on one on its side they are
-  Split, Site and Console there, still read out in full **(default)**.
+- **Every name under an icon is whole.** That row has six, so Split view, Ad blocker and Site settings are Split, Ads and Site there, still read out in
+  full. With the dev console there are seven: on two lines, or on one on a phone on its side **(default)**.
 - **Everything is one tap away**: there is no second level.
 - **Back and Forward are not in it**: they float beside the bar whenever they are not on it.
 - **A switch that is on has its icon on the accent.** It says no more than its name while it is just off, and otherwise On, On or Off for
@@ -1064,6 +1064,13 @@ Translate then opens Google's translated copy of the page in the tab ([ADR 0010]
   verified against a SHA-256 hash pinned in the source. It is never committed to this
   repository or bundled in an APK, which keeps both MIT-clean
   ([ADR 0004](decisions/0004-ublock-origin-amo-licensing.md)).
+- **Ad blocker, in the menu**, opens uBlock Origin's own popup in a sheet, for the page on screen. Its large button turns uBlock
+  Origin off for the site, and back on, and the page reloads by itself after either. It remembers the sites itself, for
+  private tabs too. Where it is off, the button says Ads off, in the accent color.
+  - It is about uBlock Origin alone: Tracking Protection goes on as it is set **(default)**.
+  - It is dimmed on Fetch's own pages, until uBlock Origin is installed and in private tabs, as uBlock Origin writes the
+    site's name down for good **(default)**.
+  - What the popup would open in a tab (its dashboard, its logger, its report of a page) opens nowhere, and it closes **(default)**.
 - **Dark web pages** (a setting, off by default **(default)**) gives light pages dark colors with
   Dark Reader's engine, built in ([ADR 0006](decisions/0006-dark-web-pages.md)). It only runs while
   Fetch itself is dark, by the Theme setting or, with System, the device: in light, the setting and

@@ -399,7 +399,7 @@ class OverflowMenuScreenTest {
             MENU_FIND_TAG,
         )
         assertSideBySide(MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
-        assertSideBySide(MENU_SPLIT_TAG, MENU_FLOATING_TAG, MENU_TRANSLATE_TAG, MENU_SITE_TAG, MENU_SETTINGS_TAG)
+        assertSideBySide(*ICON_TAGS)
         assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
         assertSideBySide(*TAB_TAGS)
         val down =
@@ -551,13 +551,13 @@ class OverflowMenuScreenTest {
         load("https://example.com/")
         openMenu()
         for (tag in PAGE_TAGS) compose.onNodeWithTag(tag).assertIsDisplayed()
+        assertSideBySide(*ICON_TAGS)
         assertSideBySide(MENU_DESKTOP_TAG, MENU_DARK_PAGE_TAG)
-        assertSideBySide(MENU_SPLIT_TAG, MENU_FLOATING_TAG, MENU_TRANSLATE_TAG, MENU_SITE_TAG, MENU_SETTINGS_TAG)
-        assertTrue(bounds(MENU_DARK_PAGE_TAG).right <= bounds(MENU_SPLIT_TAG).left)
-        assertTrue(bounds(MENU_SITE_TAG).top < bounds(MENU_DARK_PAGE_TAG).bottom)
         assertSideBySide(MENU_BOOKMARKS_TAG, MENU_HISTORY_TAG, MENU_DOWNLOADS_TAG)
+        assertTrue(bounds(MENU_SITE_TAG).bottom <= bounds(MENU_DARK_PAGE_TAG).top)
+        assertTrue(bounds(MENU_DARK_PAGE_TAG).right <= bounds(MENU_BOOKMARKS_TAG).left)
         assertSideBySide(*TAB_TAGS)
-        assertTrue("none of it scrolled off", bounds(MENU_DESKTOP_TAG).top >= bounds(MENU_RELOAD_TAG).bottom)
+        assertTrue("none of it scrolled off", bounds(MENU_SPLIT_TAG).top >= bounds(MENU_RELOAD_TAG).bottom)
     }
 
     /** Where [name] is, which is there in full. */
@@ -580,14 +580,20 @@ class OverflowMenuScreenTest {
         /** What shares another line. */
         others: List<String> = emptyList(),
     ) {
-        show(withHooks = true, window = window, hasConsole = names.any { it.endsWith("onsole") })
+        show(withHooks = true, window = window, hasConsole = (names.toList() + others).any { it.endsWith("onsole") })
         load("https://example.com/")
         openMenu()
         val icons = hasAnyAncestor(hasTestTag(MENU_TAG))
         val lines = listOf(names.toList(), others)
         val placed = lines.map { line -> line.map { placeOf(icons, it) } }
         for (line in placed) line.zipWithNext { a, b -> assertTrue("$a $b", a.right < b.left) }
-        assertSideBySide(MENU_SPLIT_TAG, MENU_FLOATING_TAG, MENU_TRANSLATE_TAG, MENU_SITE_TAG, MENU_SETTINGS_TAG)
+        if ("Settings" in names) {
+            assertSideBySide(*ICON_TAGS)
+        } else {
+            // On two lines.
+            assertSideBySide(MENU_SPLIT_TAG, MENU_FLOATING_TAG, MENU_TRANSLATE_TAG, MENU_AD_BLOCKER_TAG)
+            assertSideBySide(MENU_SITE_TAG, MENU_SETTINGS_TAG)
+        }
         // Read out in full, however short.
         compose.onNodeWithTag(MENU_SITE_TAG).assert(hasText("Site settings") or hasContentDescription("Site settings"))
     }
@@ -595,48 +601,70 @@ class OverflowMenuScreenTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun withTheConsoleEveryNameFitsOnAPhone() =
-        assertNamesFit(PHONE, "Split", "Float", "Translate", "Site", "Console", "Settings")
+        assertNamesFit(
+            PHONE,
+            "Split view",
+            "Float",
+            "Translate",
+            "Ad blocker",
+            others = listOf("Site settings", "Dev console", "Settings"),
+        )
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun withoutItTheyFitToo() = assertNamesFit(PHONE, "Split view", "Float", "Translate", "Site settings", "Settings")
+    fun withoutItTheyFitToo() = assertNamesFit(PHONE, "Split", "Float", "Translate", "Ads", "Site", "Settings")
 
     @Test
     @Config(qualifiers = "w360dp-h780dp")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun onANarrowerPhoneTheyAreShorterBesideTheConsole() =
-        assertNamesFit(WindowGeometry(360f, 780f), "Split", "Float", "Translate", "Site", "Console", "Settings")
+        assertNamesFit(
+            WindowGeometry(360f, 780f),
+            "Split",
+            "Float",
+            "Translate",
+            "Ads",
+            others = listOf("Site", "Console", "Settings"),
+        )
 
     @Test
     @Config(qualifiers = "w320dp-h640dp")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun onTheNarrowestPhoneTheyFitAsWell() =
-        assertNamesFit(WindowGeometry(320f, 640f), "Split", "Float", "Translate", "Site", "Console", "Settings")
-
-    @Test
-    @Config(qualifiers = "w914dp-h363dp")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun onItsSideTheyFitBesideTheSwitches() =
         assertNamesFit(
-            WindowGeometry(914f, 363f),
-            "Desktop site",
-            "Dark page",
+            WindowGeometry(320f, 640f),
             "Split",
             "Float",
             "Translate",
-            "Site",
-            "Settings",
+            "Ads",
+            others = listOf("Site", "Console", "Settings"),
         )
 
     @Test
     @Config(qualifiers = "w914dp-h363dp")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun onItsSideSixIconsHaveALineOfTheirOwn() =
+    fun onItsSideTheyFitAboveTheSwitches() =
         assertNamesFit(
             WindowGeometry(914f, 363f),
             "Split",
             "Float",
             "Translate",
+            "Ads",
+            "Site",
+            "Settings",
+            others = listOf("Desktop site", "Dark page", "Bookmarks", "History", "Downloads"),
+        )
+
+    @Test
+    @Config(qualifiers = "w914dp-h363dp")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun onItsSideSevenIconsHaveALineOfTheirOwnToo() =
+        assertNamesFit(
+            WindowGeometry(914f, 363f),
+            "Split",
+            "Float",
+            "Translate",
+            "Ads",
             "Site",
             "Console",
             "Settings",
@@ -647,7 +675,7 @@ class OverflowMenuScreenTest {
     @Config(qualifiers = "w320dp-h640dp")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun onTheNarrowestPhoneTheyFitWithoutTheConsole() =
-        assertNamesFit(WindowGeometry(320f, 640f), "Split", "Float", "Translate", "Site", "Settings")
+        assertNamesFit(WindowGeometry(320f, 640f), "Split", "Float", "Translate", "Ads", "Site", "Settings")
 
     @Test
     fun whatIsLeftOverIsSharedEvenly() {
@@ -797,6 +825,15 @@ class OverflowMenuScreenTest {
                 MENU_PIN_PAGE_TAG,
                 MENU_DESKTOP_TAG,
                 MENU_DARK_PAGE_TAG,
+            )
+        val ICON_TAGS =
+            arrayOf(
+                MENU_SPLIT_TAG,
+                MENU_FLOATING_TAG,
+                MENU_TRANSLATE_TAG,
+                MENU_AD_BLOCKER_TAG,
+                MENU_SITE_TAG,
+                MENU_SETTINGS_TAG,
             )
         val TAB_TAGS =
             arrayOf(

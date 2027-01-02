@@ -70,13 +70,20 @@ class GeckoBrowserEngine(
             ioDispatcher = Dispatchers.IO,
         )
 
+    private val adBlockerPopups =
+        AdBlockerPopups(
+            controller = { runtime.webExtensionController },
+            createSession = { newSession(isPrivate = false, desktopMode = false) },
+            scope = MainScope(),
+        )
+
     private val runtime: GeckoRuntime by lazy {
         val level = trackingProtection.level
         GeckoRuntime.create(appContext, runtimeSettings(EngineSettings(trackingProtection = level))).also { runtime ->
             trackingProtection.attach(startedWith = level) { changed ->
                 GeckoContentBlocking.of(changed).applyTo(runtime.settings.contentBlocking)
             }
-            installer.attach(GeckoExtensionHost(runtime.webExtensionController))
+            installer.attach(GeckoExtensionHost(runtime.webExtensionController, adBlockerPopups::onExtension))
             iconHelper = PageIconHelper(runtime.webExtensionController)
             iconLoader = PageIconLoader(GeckoIconFetcher(runtime), IsolatedSvgIconDrawer(appContext))
             imageLoader = PageImageLoader(GeckoImageFetcher(runtime))
@@ -128,7 +135,7 @@ class GeckoBrowserEngine(
 
     private var capturePolicy: CapturePolicy? = null
 
-    override val extensions: ExtensionManager get() = installer
+    override val extensions: ExtensionManager = GeckoExtensions(installer, adBlockerPopups)
 
     override fun createSession(
         isPrivate: Boolean,
@@ -173,7 +180,7 @@ class GeckoBrowserEngine(
             isUnderBar = isUnderBar,
             windowFor = windowFor,
             createWindow = { desktop, url -> newSession(isPrivate, desktop, windowFor = url) },
-        )
+        ).also(adBlockerPopups::attach)
     }
 
     override fun setCapturePolicy(policy: CapturePolicy?) {

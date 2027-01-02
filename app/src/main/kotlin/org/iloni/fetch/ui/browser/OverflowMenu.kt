@@ -229,8 +229,10 @@ fun OverflowMenu(
     val room = roomFor(if (flat) FLAT_WIDTH else GRID_WIDTH)
     val grid = wide && room >= GRID_ROOM
     val snug = room < SNUG_ROOM
-    val icons = groups.maxOfOrNull { group -> group.blocks.maxOf { if (it is MenuBlock.Icons) it.items.size else 0 } }
-    val tight = flat || room < NAMES_ROOM || (icons ?: 0) > FLAT_ICONS
+    val icons =
+        groups.maxOfOrNull { group -> group.blocks.maxOf { if (it is MenuBlock.Icons) it.items.size else 0 } } ?: 0
+    // More than a line has room for are on two, with room for their names.
+    val tight = flat || room < NAMES_ROOM || icons in (FLAT_ICONS + 1)..LINE_ICONS
     val scroll = rememberScrollState(if (wide) Int.MAX_VALUE else 0)
     if (open) {
         last.groups = groups
@@ -399,7 +401,14 @@ private fun MenuGrid(
                 listOf(rest, tiles).filter { it.isNotEmpty() }
             }
         } else {
-            blocks.map { listOf(it) }
+            blocks
+                .flatMap {
+                    if (it is MenuBlock.Icons && it.items.size > LINE_ICONS) {
+                        it.items.chunked((it.items.size + 1) / 2).map(MenuBlock::Icons)
+                    } else {
+                        listOf(it)
+                    }
+                }.map { listOf(it) }
         }
     val gap = Arrangement.spacedBy(FetchTheme.spacing.sm)
     val ends = if (isFlat) FetchTheme.spacing.sm else GRID_INSET
@@ -896,6 +905,9 @@ private const val FULL_SWITCHES_SHARE = 1.02f
 /** The most icons that the switches fit beside. */
 private const val FLAT_ICONS = 5
 
+/** The most icons, over their names, that have room on a line of the narrowest phone. */
+private const val LINE_ICONS = 6
+
 /** The least between two names under icons. */
 private val NAMES_APART = 3.dp
 private val TILE_HEIGHT = 72.dp
@@ -921,6 +933,7 @@ const val MENU_DARK_PAGE_TAG = "menu_dark_page"
 const val MENU_SPLIT_TAG = "menu_split"
 const val MENU_FLOATING_TAG = "menu_floating"
 const val MENU_TRANSLATE_TAG = "menu_translate"
+const val MENU_AD_BLOCKER_TAG = "menu_ad_blocker"
 const val MENU_SITE_TAG = "menu_site"
 const val MENU_TABS_TAG = "menu_tabs"
 const val MENU_HOME_TAG = "menu_home"

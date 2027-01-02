@@ -46,6 +46,9 @@ enum class BarAction(
 
     /** Translates the page, or shows how that is going and the way back. */
     Translate("translate"),
+
+    /** Opens uBlock Origin's popup, which turns it off or on for the page's site. */
+    AdBlocker("ad_blocker"),
     SiteSettings("site_settings"),
     Settings("settings"),
     ;

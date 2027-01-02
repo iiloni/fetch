@@ -53,6 +53,8 @@ import org.iloni.fetch.ui.actions.title
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.downloads.DownloadsSheet
 import org.iloni.fetch.ui.drawSheetBack
+import org.iloni.fetch.ui.extensions.AdBlockedPage
+import org.iloni.fetch.ui.extensions.AdBlockerSheet
 import org.iloni.fetch.ui.library.BookmarksSheet
 import org.iloni.fetch.ui.library.HistorySheet
 import org.iloni.fetch.ui.library.LibraryRepositories
@@ -77,8 +79,8 @@ import org.iloni.fetch.ui.window.rememberEdgePark
 import org.iloni.fetch.ui.window.sideWindowSize
 import kotlin.math.roundToInt
 
-/** The sheets the menu opens (spec: Bookmarks and History, Downloads, Site settings, Page translation). */
-enum class LibrarySheet { Bookmarks, History, Downloads, Site, Translate }
+/** The sheets the menu opens (spec: Bookmarks and History, Downloads, Site settings, Page translation, uBlock Origin). */
+enum class LibrarySheet { Bookmarks, History, Downloads, Site, Translate, AdBlocker }
 
 /**
  * Presents the open library [sheet] over the browser: anchored to the bottom like the pill, or, where it [floats],
@@ -94,8 +96,8 @@ enum class LibrarySheet { Bookmarks, History, Downloads, Site, Translate }
  * does, only lays it out anew: what it shows stays, and so does its being parked. Opening a
  * bookmark or history entry hands its address to [onOpen]. The Downloads sheet lists [downloads],
  * and keeps it in step with the system while it is open; without them it is never shown. The Site
- * sheet is for the active tab's [site] and the Translate sheet for its [translatable] page, and each closes when that
- * tab no longer shows one. [isPrivate] is
+ * sheet is for the active tab's [site], the Translate sheet for its [translatable] page and the ad blocker's for the
+ * [adBlocked] one, and each closes when that tab no longer shows one. [isPrivate] is
  * whether they are opened from private browsing, whose typing the keyboard is asked not to learn from.
  * [searchReady] has Bookmarks and History open with the keyboard up for a search, and [quiet] without a
  * haptic, for a hold that has given its own.
@@ -111,6 +113,7 @@ fun LibrarySheetHost(
     downloads: FetchDownloadManager? = null,
     site: ActiveSite? = null,
     translatable: TranslatablePage? = null,
+    adBlocked: AdBlockedPage? = null,
     isPrivate: Boolean = false,
     back: BackPreview = rememberBackPreview(),
     takesBack: Boolean = true,
@@ -130,9 +133,15 @@ fun LibrarySheetHost(
     if (sheet != null) shown.sheet = sheet
     if (site != null) shown.site = site
     if (translatable != null) shown.translatable = translatable
+    if (adBlocked != null) shown.adBlocked = adBlocked
     val dismiss by rememberUpdatedState(onDismiss)
     val pageGone =
-        (sheet == LibrarySheet.Site && site == null) || (sheet == LibrarySheet.Translate && translatable == null)
+        when (sheet) {
+            LibrarySheet.Site -> site == null
+            LibrarySheet.Translate -> translatable == null
+            LibrarySheet.AdBlocker -> adBlocked == null
+            else -> false
+        }
     LaunchedEffect(pageGone) { if (pageGone) dismiss() }
     val swipe = rememberSwipeAway(open = sheet != null, onDismiss = { dismiss() })
     val park = rememberEdgePark(parked, open = sheet != null, edge = side.edge, floats = floats, onPark = onPark)
@@ -197,7 +206,7 @@ fun LibrarySheetHost(
                     },
             ) {
                 // Those about the page are as tall as their controls, unlike the lists: it stays in sight.
-                val wraps = shown.sheet == LibrarySheet.Site || shown.sheet == LibrarySheet.Translate
+                val wraps = shown.sheet in PAGE_SHEETS
                 val size = if (floats) Modifier.sideWindowSize(wraps) else Modifier.sheetSize(wraps)
                 val sheetModifier =
                     size
@@ -271,6 +280,16 @@ fun LibrarySheetHost(
                                     }
                                 }
 
+                                LibrarySheet.AdBlocker -> {
+                                    shown.adBlocked?.let {
+                                        AdBlockerSheet(
+                                            page = it,
+                                            onDone = { dismiss() },
+                                            modifier = sheetModifier.testTag(AD_BLOCKER_SHEET_TAG),
+                                        )
+                                    }
+                                }
+
                                 null -> {
                                     Unit
                                 }
@@ -321,6 +340,7 @@ private val LibrarySheet.action: BarAction
             LibrarySheet.Downloads -> BarAction.Downloads
             LibrarySheet.Site -> BarAction.SiteSettings
             LibrarySheet.Translate -> BarAction.Translate
+            LibrarySheet.AdBlocker -> BarAction.AdBlocker
         }
 
 /** A plain holder, not state: it only follows the sheet passed in. */
@@ -328,7 +348,11 @@ private class LastSheet {
     var sheet: LibrarySheet? = null
     var site: ActiveSite? = null
     var translatable: TranslatablePage? = null
+    var adBlocked: AdBlockedPage? = null
 }
+
+/** Those about the open page. */
+private val PAGE_SHEETS = setOf(LibrarySheet.Site, LibrarySheet.Translate, LibrarySheet.AdBlocker)
 
 private val SHEET_MAX_WIDTH = 640.dp
 private const val SHEET_HEIGHT_FRACTION = 0.85f
@@ -341,4 +365,5 @@ const val HISTORY_SHEET_TAG = "history_sheet"
 const val DOWNLOADS_SHEET_TAG = "downloads_sheet"
 const val SITE_SHEET_TAG = "site_sheet"
 const val TRANSLATE_SHEET_TAG = "translate_sheet"
+const val AD_BLOCKER_SHEET_TAG = "ad_blocker_sheet"
 const val LIBRARY_SCRIM_TAG = "library_scrim"

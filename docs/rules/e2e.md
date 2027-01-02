@@ -66,7 +66,7 @@ it, and an offline one that names it fails at once. Run it for every update of t
   a run with a `filter` on the same branch cancel each other, so start one after the other.
 - **Its steps**, each a new start of Fetch that looks at a page in a regular and a private tab: a file with another hash is refused and ads
   show; the previous release blocks; it still does while the upgrade waits; the upgrade blocks after a restart, and after another; a
-  fresh install blocks. The log of "Run the tests" has the releases, what each step saw, and `6 of 6 passed.`
+  fresh install blocks, and its popup turns it off and on for a site. The log of "Run the tests" has the releases, what each step saw, and `6 of 6 passed.`
 - **The upgrade takes two starts.** GeckoView keeps it for the next one (`-101`), as uBlock Origin asks. Only if it comes before uBlock
   Origin is up does it "take effect at once", as the log then says. Both are fine.
 - **A failure that names the network or addons.mozilla.org** says nothing about the release: run it again. `ad=shown` or `box=shown` after an

@@ -57,3 +57,4 @@ Both tiers' bars show only where `rememberFoldsBetweenTiers`.
 
 `ui/extensions` has the ad blocker banner (`AdBlockerBanner`), which `BrowserScreen` mounts above the pill while the chrome is at rest, and the
 `AdBlockerStatusCard` that Settings mounts.
+`AdBlockerSheet` there is uBlock Origin's popup, which the menu opens ([engine.md](engine.md)).
