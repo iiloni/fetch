@@ -143,6 +143,11 @@ An upgrade that GeckoView postpones to its next start (`InstallPostponedExceptio
 and the process doesn't download that release again. The `.xpi` stays until the next start, as GeckoView installs from it if
 uBlock Origin restarts itself first.
 
+**Off for a site.** `ExtensionManager.openAdBlocker` opens uBlock Origin's popup for a page, in an `AdBlockerPopup` session of its own, and
+`isAdBlockerOff` tells whether it is off there. Both are `AdBlockerPopups` (`gecko/`), which every session is attached to as it is made. A popup is
+for the tab last made active (`setTabActive`), so a page is that only while its popup is open. `reloadOnChange` reloads the page. There is no
+`TabDelegate` for uBlock Origin, so what it would open in a tab opens nowhere.
+
 Once a day it asks AMO's v5 API for newer releases without installing them. `scripts/ublock-bump.py` moves the pin, in a weekly PR.
 
 ## Fakes for other modules' tests

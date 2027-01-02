@@ -29,6 +29,7 @@ import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.ui.actions.BrowserAction
 import org.iloni.fetch.ui.actions.icon
 import org.iloni.fetch.ui.actions.title
+import org.iloni.fetch.ui.extensions.AdBlockerForSite
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.isPinned
 import org.iloni.fetch.ui.library.rememberLibraryWriter
@@ -175,9 +176,11 @@ internal fun pageActions(
     isFloatingOut: Boolean = false,
     isPrivate: Boolean = false,
     isTranslated: Boolean = false,
+    adBlocker: AdBlockerForSite = AdBlockerForSite(),
 ): Map<BarAction, BrowserAction> {
     val hasPage = hasSession && !page.isBlank
     val onWeb = page.isOnWeb
+    val isAdBlockerOff = adBlocker.isOff && onWeb
 
     @Composable
     fun action(
@@ -277,6 +280,26 @@ internal fun pageActions(
             // Not where it failed to load, but for the way back from a copy of Google's that did.
             enabled = hasSession && onWeb && (page.hasPage || GoogleTranslate.originalOf(page.url) != null),
         ).copy(active = isTranslated, shortLabel = stringResource(R.string.translate_short)),
+        action(
+            BarAction.AdBlocker,
+            onClick = { hooks.onOpenSheet(LibrarySheet.AdBlocker) },
+            // uBlock Origin would write a private tab's site down for good.
+            enabled = hasSession && onWeb && adBlocker.isInstalled && !isPrivate,
+            detail =
+                when {
+                    !adBlocker.isInstalled -> stringResource(R.string.ad_blocker_not_installed)
+                    !onWeb -> null
+                    isAdBlockerOff -> stringResource(R.string.menu_state_off_site)
+                    isPrivate -> stringResource(R.string.ad_blocker_not_private)
+                    else -> null
+                },
+        ).copy(
+            active = isAdBlockerOff,
+            tightLabel =
+                stringResource(
+                    if (isAdBlockerOff) R.string.ad_blocker_off_tight else R.string.ad_blocker_tight,
+                ),
+        ),
         action(
             BarAction.SiteSettings,
             onClick = { hooks.onOpenSheet(LibrarySheet.Site) },
@@ -387,6 +410,7 @@ internal fun menuGroups(
                     BarAction.SplitView,
                     BarAction.FloatingWindow,
                     BarAction.Translate,
+                    BarAction.AdBlocker,
                     BarAction.SiteSettings,
                 ) + tools + items(BarAction.Settings),
             ),
@@ -487,6 +511,7 @@ private val MENU_TAGS =
         BarAction.SplitView to MENU_SPLIT_TAG,
         BarAction.FloatingWindow to MENU_FLOATING_TAG,
         BarAction.Translate to MENU_TRANSLATE_TAG,
+        BarAction.AdBlocker to MENU_AD_BLOCKER_TAG,
         BarAction.SiteSettings to MENU_SITE_TAG,
         BarAction.Settings to MENU_SETTINGS_TAG,
     )

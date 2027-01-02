@@ -192,7 +192,9 @@ import org.iloni.fetch.ui.devconsole.devConsoleMenuItem
 import org.iloni.fetch.ui.devconsole.rememberDevConsole
 import org.iloni.fetch.ui.downloads.DownloadNotices
 import org.iloni.fetch.ui.downloads.RunDownloadNotices
+import org.iloni.fetch.ui.extensions.AdBlockedPage
 import org.iloni.fetch.ui.extensions.AdBlockerBanner
+import org.iloni.fetch.ui.extensions.rememberAdBlockerForSite
 import org.iloni.fetch.ui.floating.FloatingTabActions
 import org.iloni.fetch.ui.floating.FloatingTabFace
 import org.iloni.fetch.ui.floating.FloatingTabHost
@@ -1799,6 +1801,7 @@ fun BrowserScreen(
             val pageActions =
                 pageActions(
                     page = page,
+                    adBlocker = rememberAdBlockerForSite(controller.extensions, session),
                     hasSession = session != null,
                     bookmarked = bookmark.isOn,
                     pinned = pin.isOn,
@@ -2403,6 +2406,10 @@ fun BrowserScreen(
                             isDarkPaused = darkSite.isPaused,
                             isLoading = page.isLoading,
                         )
+                    },
+                adBlocked =
+                    session?.takeIf { page.isOnWeb && !tabs.isPrivate }?.let {
+                        remember(it) { AdBlockedPage(it, controller.extensions) }
                     },
                 translatable =
                     session?.takeIf { page.isOnWeb }?.let {

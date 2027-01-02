@@ -22,6 +22,8 @@ import kotlin.coroutines.resumeWithException
  */
 internal class GeckoExtensionHost(
     private val controller: WebExtensionController,
+    /** Told of uBlock Origin whenever the engine has a new object for it. */
+    private val onAdBlocker: (WebExtension) -> Unit = {},
 ) : ExtensionHost {
     private val known = mutableMapOf<String, WebExtension>()
 
@@ -65,6 +67,7 @@ internal class GeckoExtensionHost(
 
     private fun remember(extension: WebExtension): InstalledExtension {
         known[extension.id] = extension
+        if (extension.id == UBlockOrigin.ID) onAdBlocker(extension)
         return InstalledExtension(
             id = extension.id,
             version = extension.metaData.version,

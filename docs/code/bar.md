@@ -183,7 +183,7 @@ the highlights. The engine's side is `PageFinder`.
 - All that is tapped in it shows `glassPress` (`ui/GlassGroup.kt`), which the menu provides as `LocalIndication`.
 - `menuActions` are the captioned icons at the top. `menuGroups` (`PageActions.kt`) are the `MenuGroup`s that `MenuLayout.Grid` lays out:
   - `MenuBlock.Switches`, in one `glassGroup`: Desktop site and Dark page, with their `BrowserAction.state` only where there is more to say than that they are off.
-  - `MenuBlock.Icons`: Split view, Floating window, Translate page, Site settings and Settings, with the `tools` before the last: `devConsoleMenuItem` while the dev console is on.
+  - `MenuBlock.Icons`: Split view, Floating window, Translate page, Ad blocker, Site settings and Settings, with the `tools` before the last: `devConsoleMenuItem` while the dev console is on.
     `MenuIconRow` gives each a full touch target first and then what its name needs (`shareWidth`). Six, or little room, take each `tightLabel`.
   - `MenuBlock.Tiles`, in a `hue` each: Bookmarks, History and Downloads.
 - The captioned icons share their row evenly. A word wider than its button reaches past it, over the room its neighbors leave (`MenuCaption`).

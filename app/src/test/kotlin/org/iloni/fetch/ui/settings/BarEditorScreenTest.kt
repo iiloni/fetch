@@ -461,11 +461,12 @@ class BarEditorScreenTest {
         compose.onNodeWithTag(BAR_EDITOR_COUNT_TAG).assertTextEquals("5 of 11")
         customAction(BarAction.Bookmark, "Remove from bar")
         assertEquals(listOf(BarAction.Menu), stored(BarForm.TwoRows).after)
+        // Not by a touch: just scrolled into view, it is still under the dock.
         compose
             .onNodeWithTag(BAR_EDITOR_RESET_TAG)
             .performScrollTo()
             .assertIsEnabled()
-            .performClick()
+            .performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(BarForm.TwoRows.defaultButtons, stored(BarForm.TwoRows))
         assertEquals(listOf(BarAction.Share, BarAction.Menu), stored(BarForm.OneRow).after)
         assertEquals(BarForm.Pill.defaultButtons, stored(BarForm.Pill))

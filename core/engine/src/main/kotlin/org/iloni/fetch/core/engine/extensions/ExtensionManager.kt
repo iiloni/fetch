@@ -1,6 +1,9 @@
 package org.iloni.fetch.core.engine.extensions
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
+import org.iloni.fetch.core.engine.EngineSession
 
 /**
  * The engine's add-ons as the app sees them. v1 has exactly one: uBlock Origin, Fetch's
@@ -32,6 +35,23 @@ interface ExtensionManager {
      * its own filter lists up to date; this only concerns the extension itself.
      */
     fun checkForUpdates(force: Boolean = false)
+
+    /** Whether uBlock Origin says that it is off for the site [page] shows. False until it says anything. */
+    fun isAdBlockerOff(page: EngineSession): Flow<Boolean> = flowOf(false)
+
+    /**
+     * Opens uBlock Origin's own popup for [page], which has its switch for the site. The page reloads when that is changed.
+     * Null while there is no popup to open, and for a private page: uBlock Origin writes the site down for good.
+     */
+    fun openAdBlocker(page: EngineSession): AdBlockerPopup? = null
+}
+
+/** uBlock Origin's popup for a page. Whoever opened it must [close] it. */
+interface AdBlockerPopup : AutoCloseable {
+    /** Shows the popup. It closes itself by [asking to][org.iloni.fetch.core.engine.EngineSessionState.isCloseRequested]. */
+    val session: EngineSession
+
+    override fun close()
 }
 
 /** uBlock Origin's state (spec: Engine and privacy). */

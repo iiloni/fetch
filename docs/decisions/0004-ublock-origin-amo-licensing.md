@@ -47,6 +47,13 @@ a prompt to move the pin; the installer can also follow AMO's release verified a
 AMO's own hash (`UpdatePolicy.FollowAmo`), which is not used. uBlock Origin updates its
 filter lists itself.
 
+**Off for a site through its own popup (FET-250).** uBlock Origin keeps the sites it is off for to itself. Read in 1.78.2: it
+listens to no messages from other extensions or the app, and the one list it takes from outside, managed storage, is read only as
+it starts, and from a cached copy, so a change would take two restarts of it. GeckoView can only switch the whole add-on. A switch of Fetch's
+own would need a changed copy or a way around the separation between extensions, so the menu opens uBlock Origin's popup instead,
+through GeckoView's `ActionDelegate`. The title of its toolbar button says whether it is off for a page, which has the page reload
+and marks the menu's button. Should that title change, only those two stop. **Revisit** if uBlock Origin or GeckoView offers a way to change the list.
+
 ## Consequences
 
 - The repository and every APK remain MIT plus GeckoView's MPL-2.0; uBlock Origin reaches

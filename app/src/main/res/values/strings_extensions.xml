@@ -28,4 +28,13 @@
     <string name="adblock_status_installed_regular_only">Version %1$s · Regular tabs only</string>
     <string name="adblock_status_offline">Waiting for a connection</string>
     <string name="adblock_status_failed">Couldn’t install</string>
+    <!-- The menu's button that opens uBlock Origin's popup, and its sheet -->
+    <string name="ad_blocker_title">Ad blocker</string>
+    <!-- The same, where the menu's row is full -->
+    <string name="ad_blocker_tight">Ads</string>
+    <!-- The same, while it is off for the site -->
+    <string name="ad_blocker_off_tight">Ads off</string>
+    <!-- Read out after the button's name, for why it is off -->
+    <string name="ad_blocker_not_installed">Not installed yet</string>
+    <string name="ad_blocker_not_private">Not in private tabs</string>
 </resources>

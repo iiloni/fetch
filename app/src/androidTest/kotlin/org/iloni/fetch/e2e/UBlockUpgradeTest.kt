@@ -1,12 +1,16 @@
 package org.iloni.fetch.e2e
 
+import android.graphics.Rect
 import android.os.SystemClock
 import android.util.Log
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import org.iloni.fetch.R
 import org.iloni.fetch.core.engine.extensions.AdBlockerProblem
 import org.iloni.fetch.core.engine.extensions.AdBlockerStatus
 import org.json.JSONObject
@@ -119,6 +123,89 @@ class UBlockUpgradeTest {
         assertEquals(pinned.version, awaitInstalled().version)
         assertNull("It was not a fresh install", foundAtStart)
         assertBlocks()
+        assertItsPopupTurnsItOffForTheSiteOnScreen()
+    }
+
+    /**
+     * The menu opens uBlock Origin's own popup, whose switch is for the site of the tab on screen, and the page reloads by
+     * itself after it. Here rather than in a step of its own, as it needs no more than this one has.
+     */
+    private fun assertItsPopupTurnsItOffForTheSiteOnScreen() {
+        fetch.open(probe(host = "other.localhost"))
+        assertEquals("another site", BLOCKED, onceTitled(BLOCKED))
+        fetch.open(probe())
+        assertEquals("the site, before", BLOCKED, onceTitled(BLOCKED))
+
+        switch(TURNS_OFF)
+        assertEquals("the site, once it is off there", SHOWN, onceTitled(SHOWN))
+        fetch.goBack()
+        awaitClosed()
+        assertEquals("another site, still", BLOCKED, inRegularTab(host = "other.localhost"))
+        assertEquals("the site in a new tab", SHOWN, inRegularTab())
+        fetch.openPrivateTab()
+        fetch.goTo(site, probe())
+        assertEquals("the site in a private tab", SHOWN, onceTitled(SHOWN))
+
+        fetch.open(probe())
+        assertEquals("the site, before it is on again", SHOWN, onceTitled(SHOWN))
+        switch(TURNS_ON)
+        assertEquals("the site, once it is on again", BLOCKED, onceTitled(BLOCKED))
+        // Nothing goes on reloading it.
+        val loads = site.requestsFor("/probe").size
+        fetch.staysTrue("the page is left alone", QUIET_MS) { site.requestsFor("/probe").size == loads }
+
+        // Its own pages have nowhere to open, and the popup closes.
+        val tabs = fetch.container.browser.tabs.value.tabs.size
+        click("Open the dashboard")
+        awaitClosed()
+        assertEquals("tabs", tabs, fetch.container.browser.tabs.value.tabs.size)
+    }
+
+    private fun switch(named: String) {
+        fetch.tap(fetch.described(R.string.bar_menu))
+        // Read out with more after it where it is off.
+        fetch.tap(By.descStartsWith(fetch.string(R.string.ad_blocker_title)))
+        touchInPopup(named)
+    }
+
+    /**
+     * Touches what has a name that begins so in uBlock Origin's popup. The engine tells where things in a page are as if every page
+     * began at the screen's corner, and the popup begins where the sheet's title ends, which is 48 dp tall.
+     */
+    private fun touchInPopup(named: String) {
+        val title = fetch.atRest(fetch.labelled(R.string.ad_blocker_title))
+        val at = Rect()
+        fetch.await("\"$named\" is in uBlock Origin's popup") {
+            val found = instrumentation.uiAutomation.rootInActiveWindow?.find { it.isCalled(named) }
+            found?.getBoundsInScreen(at)
+            found != null && !at.isEmpty
+        }
+        val screen = fetch.screenshot()
+        val y = title.exactCenterY() + fetch.px(HALF_TITLE_PX) + at.exactCenterY()
+        fetch.tapPage(0.5f, y / screen.height)
+    }
+
+    /**
+     * Has assistive technology click what has a name that begins so in uBlock Origin's popup.
+     */
+    private fun click(named: String) =
+        fetch.await("\"$named\" can be clicked") {
+            val found = instrumentation.uiAutomation.rootInActiveWindow?.find { it.isCalled(named) }
+            found?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+        }
+
+    private fun AccessibilityNodeInfo.isCalled(named: String) =
+        text?.startsWith(named) == true || contentDescription?.startsWith(named) == true
+
+    private fun AccessibilityNodeInfo.find(isIt: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? =
+        takeIf(isIt) ?: (0 until childCount).firstNotNullOfOrNull { getChild(it)?.find(isIt) }
+
+    private fun awaitClosed() =
+        fetch.await("the popup is gone") { !fetch.shows(fetch.labelled(R.string.ad_blocker_title)) }
+
+    private fun onceTitled(title: String): String {
+        fetch.await("the page's title is $title", LISTS_MS) { fetch.page.title == title }
+        return whatShows()
     }
 
     private fun assertPinnedIsKept(otherwise: String) {
@@ -259,8 +346,8 @@ class UBlockUpgradeTest {
         return seen
     }
 
-    private fun inRegularTab(): String {
-        val url = probe()
+    private fun inRegularTab(host: String = PROBE_HOST): String {
+        val url = probe(host)
         fetch.open(url)
         // It may be opened dozens of times, and the emulator has no memory for that many tabs.
         fetch.closeOtherTabs()
@@ -277,7 +364,7 @@ class UBlockUpgradeTest {
     }
 
     /** Not `localhost` itself, which EasyList exempts from its general hiding rules. */
-    private fun probe() = site.url("/probe?${++visits}").replace("localhost", "probe.localhost")
+    private fun probe(host: String = PROBE_HOST) = site.url("/probe?${++visits}").replace("localhost", host)
 
     private fun whatShows(): String =
         fetch.page.title.also { say("${if (fetch.page.isPrivate) "private" else "regular"} tab: $it") }
@@ -291,6 +378,15 @@ class UBlockUpgradeTest {
         const val NOT_THE_BLOCKER =
             "The network or addons.mozilla.org may have failed, which says nothing about how uBlock Origin blocks: " +
                 "run it again. The log (FetchAdBlocker) has the reason."
+
+        /** 24 dp on a phone of 420 dpi. */
+        const val HALF_TITLE_PX = 63
+
+        const val PROBE_HOST = "probe.localhost"
+
+        /** What uBlock Origin calls its switch, as it is on and as it is off. */
+        const val TURNS_OFF = "Click to disable"
+        const val TURNS_ON = "Click to enable"
         const val INSTALL_MS = 180_000L
         const val LISTS_MS = 150_000L
 

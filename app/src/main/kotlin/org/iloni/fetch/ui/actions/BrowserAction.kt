@@ -61,6 +61,7 @@ val BarAction.title: Int
             BarAction.SplitView -> R.string.split_menu
             BarAction.FloatingWindow -> R.string.floating_window
             BarAction.Translate -> R.string.translate_page
+            BarAction.AdBlocker -> R.string.ad_blocker_title
             BarAction.SiteSettings -> R.string.menu_site_settings
             BarAction.Settings -> R.string.menu_settings
         }
@@ -115,6 +116,7 @@ val BarAction.icon: ImageVector
             BarAction.SplitView -> FetchIcons.SplitView
             BarAction.FloatingWindow -> FetchIcons.FloatingWindow
             BarAction.Translate -> FetchIcons.Translate
+            BarAction.AdBlocker -> FetchIcons.Block
             BarAction.SiteSettings -> FetchIcons.Site
             BarAction.Settings -> FetchIcons.Settings
         }
