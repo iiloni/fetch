@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import org.iloni.fetch.browser.ScreenSide
 import org.iloni.fetch.core.design.FetchMotion
+import org.iloni.fetch.ui.browser.PageCoverLooks
 import org.iloni.fetch.ui.split.FLOAT_DEPTH
 import org.iloni.fetch.ui.split.FLOAT_SLACK
 import org.iloni.fetch.ui.split.floatApproach
@@ -216,6 +217,12 @@ class SwitcherPull internal constructor(
 
     /** How far the page is on its way into the switcher, under the finger or going back after it. */
     val pageAway: Float get() = fraction ?: goingBack?.value ?: 0f
+
+    /**
+     * How the pages that are still covered look, by tab. Their heroes take that up where they leave the page or come to
+     * it, with a finger or without.
+     */
+    internal val covers = PageCoverLooks()
 
     /** [tabId]'s live page as it was last drawn, for the hero to show. */
     internal fun page(tabId: String?): GraphicsLayer? = pages[tabId]?.takeUnless { it.isReleased || showsStills }

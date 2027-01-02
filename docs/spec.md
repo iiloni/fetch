@@ -614,6 +614,21 @@ On a long page, a small round glass button takes it back to its top.
 - Pages that scroll only a part of themselves have none, as the engine does not say where they are.
 - There is no setting for it **(default)**.
 
+### While a page loads again
+
+A tab whose page is no longer in memory shows its last picture until the page has drawn.
+
+- **The picture is blurred**, too much to read or to pass for the page, with a loader in the middle. Both fade into the page once it
+  has drawn. The bar's progress line is there as ever.
+- **The loader waits** for 0.3 s, as it would only flash for a page that is quick **(default)**.
+- **A tab still in memory** shows neither, unless its page takes more than half a second to come up **(default)**.
+- **Without a picture**, as for a new page or a private tab after a restart, the loader is alone on Fetch's background. So it is after a fold or a turn, for
+  which the picture has the wrong shape.
+- **On the way from and to the tab switcher** the picture blurs as it grows into the page and clears as it shrinks into its card. Under a
+  swipe between tabs it is sharp, and blurs as the page comes to rest **(default)**.
+- **A page that never comes** loses the loader when its load ends.
+- It is the same with live blur off. With reduced motion the loader stands still. TalkBack says "Loading page" once.
+
 ### Tab switcher
 
 A **grid** of tab cards, anchored to the bottom so the newest tabs and the New tab control

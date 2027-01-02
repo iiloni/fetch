@@ -75,7 +75,9 @@ one fades, and its corners opening from a circle, the roundest mask, to the tile
 lettering waits until the icon has passed. Over a page or Settings, and with reduced motion, the
 splash fades. A page opening in a new session is covered until the engine's first contentful
 paint, by the tab's last picture when it was taken in the same layout and by the app's
-background otherwise. GeckoView's own `coverUntilFirstPaint` is not used: it can only paint a
+background otherwise, with a loader once that takes longer than a moment. The picture is at most 480 px wide, and stretched
+over the screen it looked like the page gone bad, so it is blurred beyond recognition (FET-245): once, as a small bitmap,
+rather than by the live layer, which some devices and a setting do without. GeckoView's own `coverUntilFirstPaint` is not used: it can only paint a
 color, and a `TextureView` ignores part of it.
 
 **A page given more room shows its own background there, not a cover.** After a fold, a turn or in a
