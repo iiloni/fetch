@@ -30,6 +30,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
 class MediaSessionBridgeTest {
@@ -198,7 +199,7 @@ class MediaSessionBridgeTest {
             session.updateMedia { it.withMetadata("Next", "") }
             assertNull("a page cannot bring it back", posted())
 
-            session.updateMedia { it.playing() }
+            bridge.handle(MediaSessionBridge.ACTION_PLAY)
             assertEquals("Next", posted()!!.extras.getString(Notification.EXTRA_TITLE))
             assertEquals(MediaHold.Awake, bridge.hold.value)
         }
@@ -278,7 +279,7 @@ class MediaSessionBridgeTest {
         }
 
     @Test
-    fun aRefusedServiceLeavesTheMediaPlaying() =
+    fun aRefusedServiceDoesNotCrashFetch() =
         runTest(UnconfinedTestDispatcher()) {
             val refusing =
                 object : ContextWrapper(context) {
@@ -314,6 +315,118 @@ class MediaSessionBridgeTest {
             bridge.onServiceForeground()
 
             assertNotNull(audio.lastAudioFocusRequest)
+        }
+
+    @Test
+    fun aTabLeftForAnotherMayGoToItsNextTrackToo() =
+        runTest(UnconfinedTestDispatcher()) {
+            val player = FakeEngineSession()
+            val active = MutableStateFlow<EngineSession?>(player)
+            val bridge = MediaSessionBridge(context, backgroundScope, MediaPlaybackTracker(backgroundScope, active))
+            bridge.start()
+            player.updateMedia { it.playing() }
+            bridge.onServiceForeground()
+            active.value = FakeEngineSession()
+
+            player.updateMedia { it.deactivated() }
+            player.updateMedia { it.playing().withMetadata("Second", "") }
+            testScheduler.advanceTimeBy(2 * MediaSessionBridge.NEXT_TRACK_MS)
+
+            assertEquals("Second", posted()!!.extras.getString(Notification.EXTRA_TITLE))
+            assertEquals(MediaHold.Awake, bridge.hold.value)
+        }
+
+    @Test
+    fun stoppedOrDismissedBetweenTracksTheNextDoesNotPlayOutOfSight() =
+        runTest(UnconfinedTestDispatcher()) {
+            for (action in listOf(MediaSessionBridge.ACTION_STOP, MediaSessionBridge.ACTION_DISMISS)) {
+                val session = FakeEngineSession()
+                val bridge = bridge(session)
+                session.updateMedia { it.playing() }
+                bridge.onServiceForeground()
+                session.updateMedia { it.deactivated() }
+                bridge.handle(action)
+
+                session.updateMedia { it.playing() }
+
+                assertFalse(action, session.state.value.media.isPlaying)
+                assertEquals(action, MediaHold.None, bridge.hold.value)
+                assertNull(action, posted())
+
+                bridge.handle(MediaSessionBridge.ACTION_PLAY)
+                assertTrue("the user may resume it", session.state.value.media.isPlaying)
+                assertEquals(MediaHold.Awake, bridge.hold.value)
+            }
+        }
+
+    @Test
+    fun stoppingOneTabLeavesTheOtherItsService() =
+        runTest(UnconfinedTestDispatcher()) {
+            val first = FakeEngineSession()
+            val second = FakeEngineSession()
+            val active = MutableStateFlow<EngineSession?>(first)
+            val bridge = MediaSessionBridge(context, backgroundScope, MediaPlaybackTracker(backgroundScope, active))
+            bridge.start()
+            first.updateMedia { it.playing() }
+            active.value = second
+            second.updateMedia { it.playing() }
+
+            bridge.handle(MediaSessionBridge.ACTION_STOP)
+            first.updateMedia { it.stopped() }
+            assertEquals(MediaHold.Awake, bridge.hold.value)
+            second.updateMedia { it.paused() }
+
+            assertEquals("the other may go to its next track", MediaHold.Awake, bridge.hold.value)
+        }
+
+    @Test
+    fun whatThePageSaysBeforeItPausesDoesNotBringADismissedNotificationBack() =
+        runTest(UnconfinedTestDispatcher()) {
+            // Gecko pauses a moment later than it is asked to.
+            val session = FakeEngineSession()
+            val late =
+                object : EngineSession by session {
+                    override fun pauseMedia() = Unit
+                }
+            val bridge = bridge(late)
+            session.updateMedia { it.playing() }
+
+            bridge.handle(MediaSessionBridge.ACTION_DISMISS)
+            session.updateMedia { it.withMetadata("Still", "") }
+            assertNull(posted())
+            session.updateMedia { it.paused() }
+
+            assertNull(posted())
+            assertEquals(MediaHold.None, bridge.hold.value)
+        }
+
+    @Test
+    fun pausedMediaThatGoesAwayLeavesNothing() =
+        runTest(UnconfinedTestDispatcher()) {
+            val session = FakeEngineSession()
+            val bridge = bridge(session)
+            session.updateMedia { it.playing() }
+            bridge.onServiceForeground()
+            session.updateMedia { it.paused() }
+            testScheduler.advanceTimeBy(MediaSessionBridge.NEXT_TRACK_MS + 1)
+
+            session.updateMedia { it.deactivated() }
+
+            assertNull(posted())
+            assertEquals(MediaHold.None, bridge.hold.value)
+        }
+
+    @Test
+    @Config(sdk = [32])
+    fun onAndroid12PausedMediaLetsGoSooner() =
+        runTest(UnconfinedTestDispatcher()) {
+            val session = FakeEngineSession()
+            val bridge = bridge(session)
+            session.updateMedia { it.playing() }
+            session.updateMedia { it.paused() }
+            testScheduler.advanceTimeBy(MediaSessionBridge.NEXT_TRACK_MS + 1)
+
+            assertEquals(MediaHold.None, bridge.hold.value)
         }
 
     private fun TestScope.bridge(session: EngineSession) =

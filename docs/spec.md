@@ -1172,7 +1172,7 @@ Translate then opens Google's translated copy of the page in the tab ([ADR 0010]
   shows a generic title on the lock screen **(default)**. The bar has the controls of the same media as the
   lock screen, in whichever tab it plays (see *While something is going on*). When another app takes the audio, or the
   headphones go, every tab pauses. What plays goes on with another app in front or the screen off, to the page's next track too
-  if that starts within 30 seconds. Paused media stays ready to resume for 10 minutes, after which Android may end
+  if that starts within 30 seconds. Paused media stays ready to resume for 10 minutes (30 seconds on Android 12), after which Android may end
   Fetch as it does any app **(default)**. Swiping the media notification away pauses it, and so does swiping Fetch out of
   the app switcher **(default)**. In split view a fullscreen page covers both
   panes, and only the focused one is shown in picture-in-picture.

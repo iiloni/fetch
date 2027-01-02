@@ -18,6 +18,7 @@ import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -34,6 +35,7 @@ import kotlinx.coroutines.launch
 import org.iloni.fetch.MainActivity
 import org.iloni.fetch.R
 import org.iloni.fetch.appContainer
+import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.MediaPlaybackState
@@ -85,8 +87,14 @@ class MediaSessionBridge(
     private var shownLabels: Pair<String, String>? = null
     private var visibleActivities = 0
 
-    /** Stop was pressed, and the page has not stopped yet. */
-    private var stopping = false
+    /** The last session the controls were for, which outlives its media. */
+    private var last: EngineSession? = null
+
+    /**
+     * Whose media the user stopped or swiped away. Out of sight its page does not start again by itself, as with a
+     * next track it had on the way.
+     */
+    private var ended: EngineSession? = null
 
     /** The user swiped the notification away: it is back when something plays again. */
     private var dismissed = false
@@ -109,11 +117,13 @@ class MediaSessionBridge(
         if (target == null) {
             // Between two tracks there is nothing to play or pause yet. Otherwise the notification was
             // left from a process Android ended: nothing plays any more.
+            if (action == ACTION_STOP) ended = last
             if (action == ACTION_STOP || letGo?.isActive != true) release()
             return
         }
         when (action) {
             ACTION_PLAY -> {
+                ended = null
                 target.session.playMedia()
             }
 
@@ -122,7 +132,7 @@ class MediaSessionBridge(
             }
 
             ACTION_STOP -> {
-                stopping = target.media.isPlaying
+                ended = target.session
                 target.session.stopMedia()
                 if (!target.media.isPlaying) endHold()
             }
@@ -132,6 +142,7 @@ class MediaSessionBridge(
     /** The notification was swiped away, or Fetch itself in the app switcher. What still plays pauses. */
     internal fun dismiss() {
         dismissed = true
+        ended = last
         tracker.pauseAll()
         if (current == null) return release()
         endHold()
@@ -146,6 +157,9 @@ class MediaSessionBridge(
             return
         }
         val media = target.media
+        last = target.session
+        val goesOn = before?.session === target.session && before.media.isPlaying
+        if (media.isPlaying && !goesOn && !mayStart(target.session)) return target.session.pauseMedia()
         val platform = session ?: createSession().also { session = it }
         val (title, subtitle) = target.labels(context, named = !target.session.isPrivate)
         platform.setMetadata(
@@ -157,30 +171,46 @@ class MediaSessionBridge(
         )
         platform.setPlaybackState(playbackStateOf(media))
         platform.isActive = true
-        if (media.isPlaying) onPlaying() else onPaused(wasPlaying = before?.media?.isPlaying == true)
+        if (media.isPlaying) onPlaying() else onPaused(target.session, wasPlaying = before?.media?.isPlaying == true)
         if (dismissed) return
         post(platform, title, subtitle, toggleFor(media), isPlaying = media.isPlaying)
     }
 
-    private fun onPlaying() {
-        letGo?.cancel()
+    /** Whether [session], which starts to play, may: see [ended]. In sight the user can see to it there. */
+    private fun mayStart(session: EngineSession): Boolean {
+        if (session === ended && visibleActivities == 0) {
+            dismissed = true
+            return false
+        }
+        ended = null
         dismissed = false
+        return true
+    }
+
+    private fun onPlaying() {
+        // Swiped away, and the page has not paused yet.
+        if (dismissed) return
+        letGo?.cancel()
         mutableHold.value = MediaHold.Awake
         startService()
         // Out of sight, Android 15 and later give the audio only to an app whose service is up already.
         if (visibleActivities > 0 || service != ServiceState.Starting) requestFocus()
     }
 
-    private fun onPaused(wasPlaying: Boolean) {
+    private fun onPaused(
+        session: EngineSession,
+        wasPlaying: Boolean,
+    ) {
         abandonFocus()
-        if (stopping) {
-            stopping = false
+        if (session === ended) {
             endHold()
         } else if (wasPlaying) {
             letGo?.cancel()
             letGo =
                 scope.launch {
                     delay(NEXT_TRACK_MS)
+                    // Before Android 13 a service's notification can't be swiped away.
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@launch endHold()
                     mutableHold.value = MediaHold.Resting
                     delay(PAUSED_MS - NEXT_TRACK_MS)
                     mutableHold.value = MediaHold.None
@@ -196,8 +226,8 @@ class MediaSessionBridge(
      * screen it can, and the user is the one who left the page.
      */
     private fun mayGoOn() =
-        visibleActivities == 0 && service != ServiceState.Stopped && !stopping && !dismissed &&
-            mutableHold.value != MediaHold.None
+        visibleActivities == 0 && service != ServiceState.Stopped && last !== ended &&
+            mutableHold.value == MediaHold.Awake
 
     private fun awaitNextTrack(last: MediaTarget) {
         abandonFocus()
@@ -228,7 +258,10 @@ class MediaSessionBridge(
 
     // The service
 
-    /** Refused when Fetch is out of sight and the user did not ask: the media then plays for as long as Android lets it. */
+    /**
+     * Refused when Fetch is out of sight and the user did not ask. Android 15 and later refuse the audio then too,
+     * which pauses the page; before, it plays for as long as Android lets it.
+     */
     private fun startService() {
         if (service != ServiceState.Stopped) return
         service = ServiceState.Starting
@@ -446,7 +479,6 @@ class MediaSessionBridge(
             it.release()
         }
         session = null
-        stopping = false
         // Before the notification, which Android does not take from a service in the foreground.
         endHold()
         shown = null
