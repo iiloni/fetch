@@ -206,6 +206,70 @@ class RoomBookmarkRepositoryTest {
             assertEquals(listOf("Home/", "Work/", "Work/Project/", "Loose", "Work/Project/There"), outline())
         }
 
+    private suspend fun titlesIn(folderId: Long?) = tree().bookmarksIn(folderId).map { it.title }
+
+    private suspend fun namesIn(parentId: Long?) = tree().foldersIn(parentId).map { it.name }
+
+    @Test
+    fun whatIsPutInAFolderGoesLast() =
+        runTest {
+            val work = repository.addFolder("Work")
+            val home = repository.addFolder("Home")
+            val archive = repository.addFolder("Archive")
+            val c = repository.add("C", "https://c.example/", work)
+            val b = repository.add("B", "https://b.example/", work)
+            val a = repository.add("A", "https://a.example/", work)
+            repository.add("Z", "https://z.example/", home)
+            assertEquals(listOf("Work", "Home", "Archive"), namesIn(null))
+            assertEquals(listOf("C", "B", "A"), titlesIn(work))
+
+            // One that stays in its folder keeps its place, whatever it is called.
+            repository.update(c, "Zulu", "https://c.example/", work)
+            assertTrue(repository.updateFolder(work, "Zulu", null))
+            assertEquals(listOf("Zulu", "B", "A"), titlesIn(work))
+            assertEquals(listOf("Zulu", "Home", "Archive"), namesIn(null))
+
+            repository.update(c, "C", "https://c.example/", home)
+            // In the order they are given in.
+            repository.moveAll(emptyList(), listOf(a, b), home)
+            assertEquals(listOf("Z", "C", "A", "B"), titlesIn(home))
+
+            repository.addFolder("Inside", archive)
+            repository.moveAll(listOf(home, work), emptyList(), archive)
+            assertEquals(listOf("Inside", "Home", "Zulu"), namesIn(archive))
+            assertTrue(repository.updateFolder(home, "Home", null))
+            assertEquals(listOf("Archive", "Home"), namesIn(null))
+        }
+
+    @Test
+    fun aFolderIsPutInOrderAndNothingElseIs() =
+        runTest {
+            val work = repository.addFolder("Work")
+            val home = repository.addFolder("Home")
+            val ids = listOf("A", "B", "C").map { repository.add(it, "https://$it.example/", work) }
+            repository.add("X", "https://x.example/")
+            repository.add("Y", "https://y.example/")
+            clock.now = 9_000L
+
+            repository.reorderBookmarks(work, listOf(ids[2], ids[0], ids[1]))
+            repository.reorderFolders(null, listOf(home, work))
+
+            assertEquals(listOf("C", "A", "B"), titlesIn(work))
+            assertEquals(listOf("X", "Y"), titlesIn(null))
+            assertEquals(listOf("Home", "Work"), namesIn(null))
+            assertTrue("the order is no change to a bookmark", tree().bookmarks.all { it.updatedAtEpochMs == 1_000L })
+
+            // One deleted and one added since the order was read.
+            repository.delete(ids[0])
+            repository.add("D", "https://d.example/", work)
+            repository.reorderBookmarks(work, listOf(ids[1], ids[0], ids[2]))
+            assertEquals(listOf("B", "C", "D"), titlesIn(work))
+
+            // One that is elsewhere by now stays there.
+            repository.reorderBookmarks(null, listOf(ids[1]))
+            assertEquals(listOf("X", "Y"), titlesIn(null))
+        }
+
     @Test
     fun severalAreDeletedTogetherWithAllInThem() =
         runTest {
@@ -358,6 +422,45 @@ class RoomBookmarkRepositoryTest {
                 assertEquals(BookmarkImportSummary(3, 4, alreadySaved = 0, unsupported = 0), restored)
                 assertEquals(before, outline())
                 assertTrue(tree().bookmarks.all { it.createdAtEpochMs == 1_600_000_000_000 })
+            }
+        }
+
+    @Test
+    fun anImportKeepsTheFilesOrderAfterWhatIsThere() =
+        runTest {
+            val work = repository.addFolder("Work")
+            repository.addFolder("Home")
+            repository.add("Zulu", "https://z.example/", work)
+            val file =
+                """
+                <DL><DT><H3>Travel</H3><DL></DL><DT><H3>Work</H3><DL>
+                  <DT><A HREF="https://y.example/">Y</A>
+                  <DT><A HREF="https://z.example/">Zulu</A>
+                  <DT><A HREF="https://b.example/">B</A>
+                </DL><DT><H3>Cooking</H3><DL></DL></DL>
+                """
+
+            repository.import(imported(file))
+
+            assertEquals(listOf("Zulu", "Y", "B"), titlesIn(work))
+            assertEquals(listOf("Work", "Home", "Travel", "Cooking"), namesIn(null))
+        }
+
+    @Test
+    fun anExportKeepsTheUsersOrder() =
+        runTest {
+            val folders = listOf("B", "C", "A").map { repository.addFolder(it) }
+            listOf("Y", "Z", "X").forEach { repository.add(it, "https://$it.example/", folders[0]) }
+            val files =
+                BookmarkFileFormat.entries.map { format ->
+                    ByteArrayOutputStream().also { BookmarkFiles.write(tree(), format, it) }.toString()
+                }
+
+            for (file in files) {
+                repository.deleteAll(tree().foldersIn(null).map { it.id }, emptyList())
+                repository.import(imported(file))
+                assertEquals(listOf("B", "C", "A"), namesIn(null))
+                assertEquals(listOf("Y", "Z", "X"), titlesIn(folder("B").id))
             }
         }
 

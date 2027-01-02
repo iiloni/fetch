@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.iloni.fetch.core.data.bookmarks.BookmarkOrder
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
@@ -92,7 +93,8 @@ enum class LibrarySheet { Bookmarks, History, Downloads, Site, Translate }
  *
  * Going from one layout to the other, as a fold
  * does, only lays it out anew: what it shows stays, and so does its being parked. Opening a
- * bookmark or history entry hands its address to [onOpen], and several bookmarks at once to [onOpenTabs]. The Downloads sheet lists [downloads],
+ * bookmark or history entry hands its address to [onOpen], and several bookmarks at once to
+ * [onOpenTabs]. Each of their folders is in [bookmarkOrder]. The Downloads sheet lists [downloads],
  * and keeps it in step with the system while it is open; without them it is never shown. The Site
  * sheet is for the active tab's [site] and the Translate sheet for its [translatable] page, and each closes when that
  * tab no longer shows one. [isPrivate] is
@@ -109,6 +111,8 @@ fun LibrarySheetHost(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenTabs: (urls: List<String>) -> Unit = {},
+    bookmarkOrder: BookmarkOrder = BookmarkOrder.Own,
+    onBookmarkOrderChange: (BookmarkOrder) -> Unit = {},
     downloads: FetchDownloadManager? = null,
     site: ActiveSite? = null,
     translatable: TranslatablePage? = null,
@@ -227,6 +231,8 @@ fun LibrarySheetHost(
                                         shortcuts = shortcuts,
                                         onOpen = onOpen,
                                         onOpenTabs = onOpenTabs,
+                                        order = bookmarkOrder,
+                                        onOrderChange = onBookmarkOrderChange,
                                         modifier = sheetModifier.testTag(BOOKMARKS_SHEET_TAG),
                                         takesBack = takesBack && !parked && sheet == LibrarySheet.Bookmarks,
                                         searchReady = searchReady && sheet == LibrarySheet.Bookmarks,

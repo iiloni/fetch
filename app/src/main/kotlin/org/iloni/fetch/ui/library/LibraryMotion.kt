@@ -162,10 +162,11 @@ internal fun LazyItemScope.rowMotion(): Modifier {
     return Modifier.animateItem(motion.quick(), motion.placement(), motion.quick())
 }
 
+/** The same in a grid. One that something else [moves] only comes and goes. */
 @Composable
-internal fun LazyGridItemScope.rowMotion(): Modifier {
+internal fun LazyGridItemScope.rowMotion(moves: Boolean = false): Modifier {
     val motion = FetchTheme.motion
-    return Modifier.animateItem(motion.quick(), motion.placement(), motion.quick())
+    return Modifier.animateItem(motion.quick(), if (moves) null else motion.placement(), motion.quick())
 }
 
 private fun FetchMotion.placement() = if (reducedMotion) null else pane(IntOffset(1, 1))

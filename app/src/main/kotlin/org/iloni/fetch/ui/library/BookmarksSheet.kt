@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,6 +61,7 @@ import org.iloni.fetch.R
 import org.iloni.fetch.core.data.bookmarks.Bookmark
 import org.iloni.fetch.core.data.bookmarks.BookmarkFileFormat
 import org.iloni.fetch.core.data.bookmarks.BookmarkFolder
+import org.iloni.fetch.core.data.bookmarks.BookmarkOrder
 import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
 import org.iloni.fetch.core.data.bookmarks.BookmarkTree
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
@@ -83,8 +85,8 @@ data class BookmarkDraft(
 
 /**
  * The Bookmarks sheet bound to its repositories: opens a page through [onOpen], several in tabs of their own
- * through [onOpenTabs], and pins bookmarks to the new tab page through [shortcuts]. It takes Back while
- * [takesBack], to end a selection and, in a folder, to go up to the one around it.
+ * through [onOpenTabs], and pins bookmarks to the new tab page through [shortcuts]. Each folder is in [order]. It
+ * takes Back while [takesBack], to end a selection and, in a folder, to go up to the one around it.
  */
 @Composable
 fun BookmarksSheet(
@@ -93,6 +95,8 @@ fun BookmarksSheet(
     onOpen: (url: String) -> Unit,
     modifier: Modifier = Modifier,
     onOpenTabs: (urls: List<String>) -> Unit = {},
+    order: BookmarkOrder = BookmarkOrder.Own,
+    onOrderChange: (BookmarkOrder) -> Unit = {},
     takesBack: Boolean = true,
     searchReady: Boolean = false,
 ) {
@@ -103,7 +107,7 @@ fun BookmarksSheet(
     val transfer = rememberBookmarkTransfer(bookmarks)
     val pickers = rememberBookmarkPickers(transfer)
     BookmarksSheetContent(
-        tree = tree,
+        tree = remember(tree, order) { tree?.sorted(order) },
         pinnedUrls = pinnedUrls,
         actions =
             BookmarkActions(
@@ -127,6 +131,9 @@ fun BookmarksSheet(
                     write { bookmarks.moveAll(folderIds, bookmarkIds, parentId) }
                 },
                 onDeleteAll = { folderIds, bookmarkIds -> write { bookmarks.deleteAll(folderIds, bookmarkIds) } },
+                onReorderFolders = { parentId, ids -> write { bookmarks.reorderFolders(parentId, ids) } },
+                onReorderBookmarks = { folderId, ids -> write { bookmarks.reorderBookmarks(folderId, ids) } },
+                onOrderChange = onOrderChange,
                 onImport = pickers.onImport,
                 onExport = pickers.onExport,
             ),
@@ -155,6 +162,11 @@ class BookmarkActions(
     val onMoveAll: (folderIds: List<Long>, bookmarkIds: List<Long>, parentId: Long?) -> Unit = { _, _, _ -> },
     /** Deletes them, folders with all that is in them. */
     val onDeleteAll: (folderIds: List<Long>, bookmarkIds: List<Long>) -> Unit = { _, _ -> },
+    /** Puts what is directly in a folder in the order of its ids. */
+    val onReorderFolders: (parentId: Long?, ids: List<Long>) -> Unit = { _, _ -> },
+    val onReorderBookmarks: (folderId: Long?, ids: List<Long>) -> Unit = { _, _ -> },
+    /** Chooses how every folder is sorted. */
+    val onOrderChange: (BookmarkOrder) -> Unit = {},
     /** Picks a file to import, or one to export to. */
     val onImport: () -> Unit = {},
     val onExport: (BookmarkFileFormat) -> Unit = {},
@@ -245,7 +257,8 @@ private class PlaceContent(
 /**
  * The Bookmarks sheet's content: one folder at a time, its folders before its bookmarks, or what a
  * search finds in all of them, with dialogs to add, edit, move or delete either. Holding a row starts
- * selecting several, and what can be done with them takes the dock's place. Stateless towards
+ * selecting several, and what can be done with them takes the dock's place. Dragged on from the hold, it is
+ * moved instead, if [tree] is in the user's own order ([RowDrag]). Stateless towards
  * data; it reports changes through [actions]. [tree] and [pinnedUrls] are null until they first load; the
  * list and the dialogs wait for both, so a dialog never starts from a pin state that has not loaded yet.
  */
@@ -359,6 +372,7 @@ fun BookmarksSheetContent(
                         }
                         BookmarksMenu(
                             folder = folder,
+                            order = shown.order,
                             hasSomething = hasSomething,
                             actions = actions,
                             onDialog = { dialog = it },
@@ -480,6 +494,7 @@ fun BookmarksSheetContent(
 @Composable
 private fun BookmarksMenu(
     folder: BookmarkFolder?,
+    order: BookmarkOrder,
     hasSomething: Boolean,
     actions: BookmarkActions,
     onDialog: (SheetDialog) -> Unit,
@@ -501,6 +516,17 @@ private fun BookmarksMenu(
                         tag = BOOKMARKS_EDIT_FOLDER_TAG,
                     )
                 },
+                MenuItem(
+                    label = stringResource(R.string.bookmarks_sort_by_name),
+                    icon = FetchIcons.Sort,
+                    onClick = {
+                        actions.onOrderChange(
+                            if (order == BookmarkOrder.Name) BookmarkOrder.Own else BookmarkOrder.Name,
+                        )
+                    },
+                    tag = BOOKMARKS_SORT_TAG,
+                    checked = order == BookmarkOrder.Name,
+                ),
                 MenuItem(
                     label = stringResource(R.string.bookmarks_import),
                     icon = FetchIcons.Import,
@@ -778,8 +804,33 @@ private fun BookmarkGrid(
     onEdit: (Bookmark) -> Unit,
     actions: BookmarkActions,
 ) {
-    val folders = content.folders
-    val bookmarks = content.bookmarks
+    // Results come from everywhere, so they have no order to change.
+    val canReorder = content.query.isBlank() && content.tree.order == BookmarkOrder.Own
+    val drag =
+        rememberRowDrag(
+            grid = state,
+            enabled = canReorder,
+            foot = contentPadding.calculateBottomPadding(),
+            inset = contentPadding.calculateLeftPadding(LocalLayoutDirection.current),
+            onDragStart = selection::undoHold,
+            onDrop = selection::drop,
+        )
+    val folders = drag.arrange(content.folders) { folderKey(it.id) }
+    val bookmarks = drag.arrange(content.bookmarks) { bookmarkKey(it.id) }
+    RowDragOrder(
+        drag = drag,
+        shown = rowGroups(folders, bookmarks),
+        stored = rowGroups(content.folders, content.bookmarks),
+        onReorder = { keys ->
+            val folderIds = folders.associate { folderKey(it.id) to it.id }
+            val bookmarkIds = bookmarks.associate { bookmarkKey(it.id) to it.id }
+            if (keys.first() in folderIds) {
+                actions.onReorderFolders(content.folder?.id, keys.mapNotNull(folderIds::get))
+            } else {
+                actions.onReorderBookmarks(content.folder?.id, keys.mapNotNull(bookmarkIds::get))
+            }
+        },
+    )
     val haptics = FetchTheme.haptics
     val focus = LocalFocusManager.current
 
@@ -793,7 +844,7 @@ private fun BookmarkGrid(
         // Typing a search is over.
         focus.clearFocus()
         selection.hold(listOf(key))
-        selection.drop()
+        if (!drag.onHold(key)) selection.drop()
     }
 
     @Composable
@@ -809,7 +860,12 @@ private fun BookmarkGrid(
         val columns = if (maxWidth >= TWO_COLUMNS_FROM) 2 else 1
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
-            modifier = Modifier.fillMaxSize().dissolvingEdges(state, hasDock = true).testTag(BOOKMARK_LIST_TAG),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .dissolvingEdges(state, hasDock = true)
+                    .testTag(BOOKMARK_LIST_TAG)
+                    .dragsRows(drag),
             state = state,
             contentPadding = contentPadding,
             verticalArrangement = Arrangement.spacedBy(TILE_GAP),
@@ -823,6 +879,7 @@ private fun BookmarkGrid(
                 contentType = { _, _ -> "folder" },
             ) { index, folder ->
                 val key = folderKey(folder.id)
+                val isRaised = drag.isRaised(key)
                 FolderRow(
                     folder = folder,
                     subtitle = subtitle(countsText(content.tree.counts(folder.id)), folder.parentId),
@@ -830,9 +887,11 @@ private fun BookmarkGrid(
                     selected = if (selection.isActive) key in selection else null,
                     onHold = { hold(key) },
                     modifier =
-                        rowMotion()
-                            .libraryTile(TileCorners.of(index, folders.size, columns))
-                            .inheritsFocus(rowFocus, key),
+                        rowMotion(moves = isRaised)
+                            .draggedRow(drag, key, index, folders.size, movable = canReorder && !selection.isActive)
+                            .libraryTile(
+                                if (isRaised) TileCorners.All else TileCorners.of(index, folders.size, columns),
+                            ).inheritsFocus(rowFocus, key),
                 ) {
                     RowButtons(count = 1, shown = !selection.isActive) {
                         LibraryIconButton(
@@ -860,6 +919,7 @@ private fun BookmarkGrid(
                 contentType = { _, _ -> "bookmark" },
             ) { index, bookmark ->
                 val key = bookmarkKey(bookmark.id)
+                val isRaised = drag.isRaised(key)
                 BookmarkRow(
                     bookmark = bookmark,
                     subtitle = subtitle(displayUrl(bookmark.url), bookmark.folderId),
@@ -867,8 +927,9 @@ private fun BookmarkGrid(
                     selected = if (selection.isActive) key in selection else null,
                     onHold = { hold(key) },
                     modifier =
-                        rowMotion()
-                            .libraryTile(TileCorners.of(index, bookmarks.size))
+                        rowMotion(moves = isRaised)
+                            .draggedRow(drag, key, index, bookmarks.size, movable = canReorder && !selection.isActive)
+                            .libraryTile(if (isRaised) TileCorners.All else TileCorners.of(index, bookmarks.size))
                             .inheritsFocus(rowFocus, key),
                 ) {
                     RowButtons(count = 2, shown = !selection.isActive) {
@@ -885,6 +946,19 @@ private fun BookmarkGrid(
         }
     }
 }
+
+/** Folders and bookmarks each have an order of their own, with a gap between them if there are both. */
+private fun rowGroups(
+    folders: List<BookmarkFolder>,
+    bookmarks: List<Bookmark>,
+): List<RowGroup> =
+    listOf(
+        RowGroup(start = 0, keys = folders.map { folderKey(it.id) }),
+        RowGroup(
+            start = if (folders.isEmpty()) 0 else folders.size + 1,
+            keys = bookmarks.map { bookmarkKey(it.id) },
+        ),
+    )
 
 /** A row's [count] buttons. Their room stays while they are not [shown], so that the names keep their lines. */
 @Composable
@@ -1098,6 +1172,7 @@ internal const val BOOKMARK_TITLE_FIELD_TAG = "bookmark_title_field"
 internal const val BOOKMARK_URL_FIELD_TAG = "bookmark_url_field"
 internal const val BOOKMARKS_NEW_FOLDER_TAG = "bookmarks_new_folder"
 internal const val BOOKMARKS_EDIT_FOLDER_TAG = "bookmarks_edit_folder"
+internal const val BOOKMARKS_SORT_TAG = "bookmarks_sort"
 internal const val BOOKMARKS_IMPORT_TAG = "bookmarks_import"
 internal const val BOOKMARKS_EXPORT_HTML_TAG = "bookmarks_export_html"
 internal const val BOOKMARKS_EXPORT_JSON_TAG = "bookmarks_export_json"

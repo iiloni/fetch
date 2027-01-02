@@ -25,7 +25,7 @@ import org.iloni.fetch.core.data.tabs.TabGroupEntity
  *
  * Version 2 holds every table v1 needs, so the feature epics add none (spec: Data). Version 3
  * adds a site's dark pages choice to its overrides, version 4 its camera and microphone ones, version 5 tab groups,
- * version 6 nested bookmark folders, and version 7 pinned tabs.
+ * version 6 nested bookmark folders, version 7 pinned tabs, and version 8 the order of bookmarks and their folders.
  */
 @Database(
     entities = [
@@ -38,7 +38,7 @@ import org.iloni.fetch.core.data.tabs.TabGroupEntity
         SavedTabEntity::class,
         TabGroupEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 internal abstract class FetchDatabase : RoomDatabase() {

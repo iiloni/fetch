@@ -765,7 +765,7 @@ ends. Rows make room and close up as others come and go. With reduced motion thi
 Two sheets opened from the menu:
 
 - **Bookmarks**: search, the open folder's folders (two beside each other where the sheet is wide enough) and then its
-  bookmarks, each by name, and a
+  bookmarks, and a
   dialog to add, edit or delete a bookmark. Each bookmark can be pinned to the new tab page
   from the list or the dialog **(default)**.
   - **Folders nest** to any depth. A tap opens one, coming in from the end, and the path under its name, Back or the dock's
@@ -779,7 +779,13 @@ Two sheets opened from the menu:
     its own in the mode showing, the first of them in sight), Share (the addresses, as text) and Delete. Opening and
     sharing a folder take every bookmark in it, at any depth; more than 15 tabs are asked about first. Deleting asks and says how
     many folders and bookmarks go, but for one bookmark or empty folder alone. Back ends the selection first **(default)**.
-  - **Search** looks in every folder, folders' names included, and says where each match is. In a folder,
+  - **The order is the user's own**: a row that is held and then moved goes with the finger, and is stored where it is let go.
+    Folders stay ahead of bookmarks, each in an order of its own, and the list scrolls at its ends. What is added, moved or
+    imported goes last in its folder. Back, a second finger or a fold calls a drag off. TalkBack has **Move earlier** and
+    **Move later** in its place. Bookmarks from before this keep the order by name that they had **(default)**.
+  - **Sort by name** in the sheet's menu shows every folder by name instead, and has no dragging. The user's own order is kept for
+    when it is turned off **(default)**.
+  - **Search** looks in every folder, folders' names included, by name, and says where each match is. In a folder,
     Back leaves the results for that folder first **(default)**.
   - **Import and export** go through Android's document picker, from the sheet's menu: the HTML file other
     browsers read and write, or Fetch's own JSON, which has everything

@@ -14,7 +14,7 @@ import java.time.Instant
 private const val FORMAT = "fetch-bookmarks"
 private const val VERSION = 1
 
-/** Writes [tree] in Fetch's own format. */
+/** Writes [tree] in Fetch's own format, whose order is that of its entries. */
 internal fun writeJsonBookmarks(
     tree: BookmarkTree,
     writer: Writer,

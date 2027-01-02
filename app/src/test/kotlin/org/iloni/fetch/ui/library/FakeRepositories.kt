@@ -101,6 +101,32 @@ internal class FakeBookmarkRepository(
         folders.value = folders.value.map { if (it.id in folderIds) it.copy(parentId = parentId) else it }
     }
 
+    /** Every order written for folders and for bookmarks, whether or not it is applied ([keepsOrder]). */
+    val reorders = mutableListOf<Pair<Long?, List<Long>>>()
+    var keepsOrder = true
+
+    override suspend fun reorderFolders(
+        parentId: Long?,
+        ids: List<Long>,
+    ) {
+        reorders += parentId to ids
+        if (keepsOrder) {
+            folders.value =
+                folders.value.map { if (it.parentId == parentId) it.copy(position = ids.indexOf(it.id)) else it }
+        }
+    }
+
+    override suspend fun reorderBookmarks(
+        folderId: Long?,
+        ids: List<Long>,
+    ) {
+        reorders += folderId to ids
+        if (keepsOrder) {
+            state.value =
+                state.value.map { if (it.folderId == folderId) it.copy(position = ids.indexOf(it.id)) else it }
+        }
+    }
+
     override suspend fun deleteAll(
         folderIds: List<Long>,
         bookmarkIds: List<Long>,

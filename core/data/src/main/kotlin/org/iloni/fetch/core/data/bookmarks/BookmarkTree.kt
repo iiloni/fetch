@@ -18,21 +18,34 @@ class BookmarkReach(
 }
 
 /**
- * All folders and bookmarks at one moment, and the ways through them. Folders come before bookmarks,
- * each by name, ignoring case. Nothing here recurses, so no depth can overflow the stack.
+ * All folders and bookmarks at one moment, and the ways through them. In a folder, its folders come before its
+ * bookmarks, each in [order]. Nothing here recurses, so no depth can overflow the stack.
  */
 class BookmarkTree(
     folders: List<BookmarkFolder>,
     bookmarks: List<Bookmark>,
+    val order: BookmarkOrder = BookmarkOrder.Own,
 ) {
+    /** Those of every folder together, which only their names can sort. */
     val folders: List<BookmarkFolder> =
         folders.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, BookmarkFolder::name).thenBy { it.id })
     val bookmarks: List<Bookmark> =
         bookmarks.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER, Bookmark::title).thenBy { it.id })
 
     private val byId = this.folders.associateBy { it.id }
-    private val childFolders = this.folders.groupBy { it.parentId }
-    private val childBookmarks = this.bookmarks.groupBy { it.folderId }
+    private val childFolders = this.folders.ordered { it.position }.groupBy { it.parentId }
+    private val childBookmarks = this.bookmarks.ordered { it.position }.groupBy { it.folderId }
+
+    /** These are by name, which also settles it for two in one position. */
+    private fun <T> List<T>.ordered(position: (T) -> Int): List<T> =
+        when (order) {
+            BookmarkOrder.Own -> sortedBy(position)
+            BookmarkOrder.Name -> this
+        }
+
+    /** The same folders and bookmarks in another [order]. */
+    fun sorted(order: BookmarkOrder): BookmarkTree =
+        if (order == this.order) this else BookmarkTree(folders, bookmarks, order)
 
     /** Every folder with how deep it is (0 at the top level), each right before the ones inside it. */
     val outline: List<Pair<BookmarkFolder, Int>> by lazy {

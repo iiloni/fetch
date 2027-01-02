@@ -74,6 +74,8 @@
     <string name="bookmarks_delete_selected">Delete selected</string>
     <string name="bookmarks_delete_selected_body">Shortcuts pinned to the new tab page stay.</string>
     <string name="bookmarks_delete_selected_folders_body">This includes everything inside the selected folders. Shortcuts pinned to the new tab page stay.</string>
+    <!-- In the menu, with a check while it is on. Off, bookmarks are in the user's own order. -->
+    <string name="bookmarks_sort_by_name">Sort by name</string>
     <string name="bookmarks_import">Import bookmarks</string>
     <string name="bookmarks_export_html">Export as HTML</string>
     <string name="bookmarks_export_html_detail">For any browser</string>

@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.iloni.fetch.core.data.DataModule
+import org.iloni.fetch.core.data.bookmarks.BookmarkOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -713,6 +714,16 @@ class DataStoreSettingsRepositoryTest {
             store.edit { it[stringPreferencesKey("collapse_strategy")] = "Sideways" }
 
             assertEquals(CollapseStrategy.Center, DataStoreSettingsRepository(store).settings.first().collapseStrategy)
+        }
+
+    @Test
+    fun bookmarksAreInTheUsersOrderUnlessSortedByName() =
+        runTest {
+            val store = store()
+            val repository = DataStoreSettingsRepository(store)
+            assertEquals(BookmarkOrder.Own, repository.settings.first().bookmarkOrder)
+            repository.setBookmarkOrder(BookmarkOrder.Name)
+            assertEquals(BookmarkOrder.Name, DataStoreSettingsRepository(store).settings.first().bookmarkOrder)
         }
 
     @Test

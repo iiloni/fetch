@@ -2393,6 +2393,8 @@ fun BrowserScreen(
                     librarySheet = null
                     controller.openTabs(urls, searchTemplate)
                 },
+                bookmarkOrder = browserSettings.bookmarkOrder,
+                onBookmarkOrderChange = { order -> settingsWriter.write { setBookmarkOrder(order) } },
                 onDismiss = { librarySheet = null },
                 downloads = downloads,
                 site =

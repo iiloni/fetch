@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import org.iloni.fetch.core.data.bookmarks.BookmarkOrder
 import org.iloni.fetch.core.data.bookmarks.RoomBookmarkRepository
 import org.iloni.fetch.core.data.shortcuts.RoomShortcutRepository
 import org.iloni.fetch.core.data.tabs.RoomSavedTabRepository
@@ -258,6 +259,59 @@ class FetchMigrationsTest {
                 assertEquals(
                     listOf("c" to true, "a" to false, "b" to false),
                     tabs.restore().map { it.id to it.isPinned },
+                )
+            } finally {
+                database.close()
+            }
+        }
+
+    @Test
+    fun version7To8KeepsTheOrderThatBookmarksWereShownIn() =
+        runTest {
+            helper.createDatabase(DB_NAME, 7).use { db ->
+                db.execSQL(
+                    "INSERT INTO bookmark_folders (id, name, parent_id, created_at, updated_at) VALUES " +
+                        "(1, 'work', NULL, 1, 1), (2, 'Home', NULL, 1, 1), (3, 'Zulu', 1, 1, 1), " +
+                        "(4, 'alpha', 1, 1, 1), (5, 'Home', NULL, 1, 1)",
+                )
+                db.execSQL(
+                    "INSERT INTO bookmarks (id, title, url, folder_id, created_at, updated_at) VALUES " +
+                        "(1, 'ärger', 'https://1.example/', NULL, 1, 2), " +
+                        "(2, 'beta', 'https://2.example/', NULL, 1, 2), " +
+                        "(3, 'Ähre', 'https://3.example/', NULL, 1, 2), " +
+                        "(4, 'Alpha', 'https://4.example/', NULL, 1, 2), " +
+                        "(5, 'It''s', 'https://5.example/', 1, 1, 2), (6, '', 'https://6.example/', 1, 1, 2)",
+                )
+            }
+
+            // Validates every table, column, default and index against 8.json.
+            helper.runMigrationsAndValidate(DB_NAME, 8, true, FetchMigrations.MIGRATION_7_8).close()
+
+            val database = openWithEveryMigration()
+            try {
+                val bookmarks = RoomBookmarkRepository(database.bookmarks())
+                val tree = bookmarks.tree().first()
+                assertEquals(listOf(2L, 5L, 1L), tree.foldersIn(null).map { it.id })
+                assertEquals(listOf("alpha", "Zulu"), tree.foldersIn(1).map { it.name })
+                assertEquals(listOf("Alpha", "beta", "Ähre", "ärger"), tree.bookmarksIn(null).map { it.title })
+                assertEquals(listOf("", "It's"), tree.bookmarksIn(1).map { it.title })
+                // As sorting by name still has it.
+                val byName = tree.sorted(BookmarkOrder.Name)
+                for (folderId in listOf(null, 1L)) {
+                    assertEquals(byName.foldersIn(folderId), tree.foldersIn(folderId))
+                    assertEquals(byName.bookmarksIn(folderId), tree.bookmarksIn(folderId))
+                }
+                assertTrue(tree.bookmarks.all { it.updatedAtEpochMs == 2L })
+
+                bookmarks.add("Aardvark", "https://new.example/")
+                assertEquals(
+                    "Aardvark",
+                    bookmarks
+                        .tree()
+                        .first()
+                        .bookmarksIn(null)
+                        .last()
+                        .title,
                 )
             } finally {
                 database.close()

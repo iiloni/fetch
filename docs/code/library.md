@@ -38,6 +38,9 @@ dock) and 0003 (sheets at the side).
   deleting one takes along.
 - `BookmarkSelection.kt` has what can be done with several: its bar, what is asked first, and sharing. `ChosenBookmarks` is what is
   chosen of the place on screen, and its `reach` everything in the folders among it. The tabs are opened by `BrowserController.openTabs`.
+- `RowDrag` (`RowDrag.kt`) puts the rows of a lazy grid in order by hand, in groups that keep to themselves. `dragsRows` on the list follows the finger
+  ahead of the rows, `draggedRow` draws a row where it is and has TalkBack's actions, and `RowDragOrder` shows a new order until it is stored. A hold
+  both selects and lifts: moved on from there, `ItemSelection.undoHold` takes the choice back. Only in the user's own `BookmarkOrder`, and not in results.
 - `BookmarkTransfer` imports and exports through Android's document picker, off the main thread, with a dialog from its progress to its
   result. The formats are in [`docs/bookmark-files.md`](../bookmark-files.md).
 
