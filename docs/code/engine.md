@@ -18,6 +18,7 @@ pages).
 - **The keyboard.** `EngineSurface(keyboard = …)` tells its page how much of its own height the keyboard has, and whoever shows the page makes the surface that
   much shorter ([pages.md](pages.md)). `FetchGeckoView` keeps GeckoView's own listener for it to itself (`addWindowInsetsListener`), has the engine
   scroll to the field in use (`scrollToFocusedField`, in GeckoView's own package), and holds the last frame in place until there is one of the new size (`keepFrameInPlace`).
+  What the bar covered before is no news to the page, and left out of what the engine hears (`coveredBefore`, by `EngineSession.setToolbarBehindKeyboard`).
   `KeyboardRequests` is what the page asks of it, and passes over what it asks only because the app gave it the focus (`holdKeyboard`).
   Without a connection to a field, `FetchGeckoView` tells Android of none, or the input method would keep the keys.
 - `BrowserEngine.setActivityLauncher` (and `releaseActivityLauncher`) takes the visible activity for the runtime's `ActivityDelegate` (`ActivityForwarder`), which fails at once without one.

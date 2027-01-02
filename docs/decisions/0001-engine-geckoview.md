@@ -305,6 +305,22 @@ The view changes its height once each way: when the keyboard is all the way up, 
 out dozens of times. Resizing it as the keyboard sets off would show an empty strip above it. A `TextureView` would stretch
 its last frame over the new height, so that frame is held in place until the next.
 
+**What a page has at its foot moves with the bar, frame by frame.** Measured with GeckoView 162 on the emulator at 60 Hz (FET-242), from the
+page's own pixels, with a new `setVerticalClipping` on every frame:
+
+- **The engine keeps up.** What is `position: fixed` at the bottom is drawn where it was asked to be, each time, two frames later. The compositor moves
+  it, and the page is not laid out. The page hears of a `resize` of its `visualViewport` only.
+- **`dvh` follows as well**, and that does lay the page out on each frame. A page of `100dvh` with 400 messages was three to five frames behind, and
+  its longest frame took 46 ms.
+
+So the engine is told where the bar will be two frames on (`FootFollower`), and the two stay together. `setDynamicToolbarMaxHeight` stays as it is meanwhile, as each
+change of that lays every page out.
+
+**The keyboard takes the bar's place without the page noticing.** With the bar behind the keyboard, nothing of Fetch's covers the page any more. Told so, the engine
+made a page of `100dvh` taller by what the bar had taken. The list of a chat that was at its end was cut short by as much, and had its last messages
+below its edge once the keyboard had gone. So the adapter takes what the bar covered off all of it, the keyboard and the most that the toolbar can take
+(`setToolbarBehindKeyboard`). Then `dvh` and the layout viewport stay as they were, and only `vh` and `lvh` are smaller while typing.
+
 **Every page draws with a render backend of its own.** GeckoView 162 has all pages share two (`gfx.webrender.render-backend-thread-count`), dealt
 out in turn. Ten seconds after a page went out of sight it has that page's backend free its memory, and the backend drops the
 finished frame of every page it has. One on screen that has not changed since then does not notice until it is given another size, as when a split view

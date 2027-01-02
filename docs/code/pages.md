@@ -52,6 +52,13 @@ A sideways swipe on the pill slides the pages with the finger: `PageSwipes` over
 - `rememberSiteTint` (`SiteTint.kt`, over `rememberFetchSiteWash`) washes all glass over a regular tab's page in a hint of the color at the
   page's top, with Site tint on. It fades out for private tabs, the new tab page and the switcher.
 
+## The page's foot
+
+`ToolbarGeometry` (`PageFoot.kt`) tells each page's session what of its foot is covered (`CoveredFoot`): `most` as the page is laid out, and what the bar takes right now.
+
+- `FootFollower` takes that along with the bar, on the bar's own spring, two frames ahead, as the engine draws it that much later (ADR 0001).
+- It is in its place at once where the page is laid out anew: in fullscreen, with the keyboard, in another pane and with animations off.
+
 ## Above the keyboard
 
 Every page on screen makes room for the keyboard by itself, whichever view got there first (`PageKeyboard.kt`; why, in ADR 0001).
@@ -63,7 +70,8 @@ Every page on screen makes room for the keyboard by itself, whichever view got t
 - `PageStage` does so for each page on it, both of two panes side by side too, while a page has the focus or Find in page is open. One
   above the other, only for the pane with the focus ([split-view.md](split-view.md)). For a floating tab with the focus, only for its page (`FloatingTabWindow.coveredBy`). The keyboard for the address only
   covers the page. `PeekWindow` does it for a link preview, whose window ends above the keyboard.
-- `ToolbarGeometry` leaves the system's navigation bar out of what covers the page meanwhile, as that is behind the keyboard.
+- While the bar is behind the page's keyboard, `ToolbarGeometry` leaves what covers the page as it was, and the engine counts that as the keyboard's
+  (`EngineSession.setToolbarBehindKeyboard`). With a bar above the keyboard, as in Find in page, it only leaves the system's navigation bar out.
 
 ## The keyboard's keys
 

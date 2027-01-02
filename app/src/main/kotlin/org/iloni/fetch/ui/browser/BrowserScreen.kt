@@ -416,7 +416,9 @@ fun BrowserScreen(
     LaunchedEffect(Unit) {
         snapshotFlow { imeVisible }.collect { visible -> if (!visible) imeFromBar = false }
     }
-    val barHidden = pictureInPicture || page.isFullScreen || (imeVisible && !editing && !finding && !imeFromBar)
+    val pageTakesScreen = pictureInPicture || page.isFullScreen
+    val barBehindKeyboard = imeVisible && !editing && !finding && !imeFromBar
+    val barHidden = pageTakesScreen || barBehindKeyboard
 
     // The bar has the actions for text selected in the page, for as long as it is there to show them:
     // otherwise Android's own toolbar has. The user turning to something else ends the selection.
@@ -843,6 +845,17 @@ fun BrowserScreen(
         isKnown = barIsKnown && !pictureInPicture,
         onPlace = controller::onPagePlace,
     )
+    val siteBar =
+        rememberSiteBar(
+            stageSession.takeIf { tabs.split == null && !pageTakesScreen },
+            browserSettings.siteBarStyle,
+            splitView.area.run { width - insetLeft - insetRight },
+        )
+    val barLift by animateDpAsState(
+        siteBar?.takeUnless { barHidden }?.barLift(mode, browserSettings.collapseStrategy) ?: 0.dp,
+        FetchTheme.motion.bar(),
+        label = "barLift",
+    )
     for (visible in setOfNotNull(stageSession, pairedSession, floatingSession).filter { barIsKnown }) {
         // Its own, so moving the focus between two panes tells neither page anything anew.
         key(visible) {
@@ -854,12 +867,14 @@ fun BrowserScreen(
                 navigationFloats = navigationFloats,
                 mode = mode,
                 strategy = browserSettings.collapseStrategy,
-                hidden = barHidden,
+                hidden = pageTakesScreen,
+                behindKeyboard = barBehindKeyboard,
                 overKeyboard = overKeyboard && !editing,
                 // As the bar's state has it, menus and sheets aside, so fixed content does not jump under them.
                 navigation =
                     navigationFloats &&
-                        navigationPillVisible(mode, hasPage = !page.isBlank, chromeAtRest = !barHidden),
+                        navigationPillVisible(mode, hasPage = !page.isBlank, chromeAtRest = !pageTakesScreen),
+                siteBar = siteBar.takeIf { visible === stageSession },
             )
         }
     }
@@ -1552,6 +1567,7 @@ fun BrowserScreen(
                         // The menu and sheets leave it be: the bar stays where it is under them.
                         pageInView =
                             !barHidden && !imeVisible && !switcherShows && !covered &&
+                                siteBar?.isAtBottom(mode) != true &&
                                 // Without a live blur it is one page's color, and there are two.
                                 (!framed || glass.mode == FetchGlassMode.Blur),
                     ),
@@ -2096,7 +2112,12 @@ fun BrowserScreen(
                             onBack = { if (parksWithBack) parkWithBack() else tabBack?.invoke() },
                             onForward = controller::goForward,
                         ),
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier =
+                        Modifier
+                            .align(
+                                Alignment.BottomCenter,
+                            ).absoluteOffset { IntOffset(0, -barLift.roundToPx()) },
+                    pillsLift = siteBar?.pillsLift(mode) ?: 0.dp,
                     tabCount = barTabs.size.coerceAtLeast(1),
                     isPrivate = tabs.isPrivate,
                     tabs = barTabs,
@@ -2685,54 +2706,6 @@ private fun shareLink(
         context.startActivity(shareSheet(context, send, R.string.menu_share_chooser))
     } catch (_: ActivityNotFoundException) {
         Toast.makeText(context, R.string.menu_share_none, Toast.LENGTH_SHORT).show()
-    }
-}
-
-/**
- * Tells the engine how much of the bottom of the page the bar takes, so `position: fixed`
- * content at the bottom stays above it: the full bar at most, with the Back / Forward pill
- * above it while that shows ([navigation]), less while collapsed. With both on the bar there is no
- * such pill ([navigationFloats]), and the page need never leave room for it. A page that is not
- * [under the bar][isUnderBar] has nothing to stay above.
- */
-@Composable
-private fun ToolbarGeometry(
-    session: EngineSession?,
-    isUnderBar: Boolean,
-    barHeight: Dp,
-    navigationFloats: Boolean,
-    mode: BarMode,
-    strategy: CollapseStrategy,
-    hidden: Boolean,
-    overKeyboard: Boolean,
-    navigation: Boolean,
-) {
-    if (session == null) return
-    val density = LocalDensity.current
-    val spacing = FetchTheme.spacing
-    val navigationBars = WindowInsets.navigationBars
-    val covered by rememberUpdatedState { navigationBar: Int ->
-        // The page then ends above the keyboard, and the system's navigation bar is under it.
-        val inPage = if (overKeyboard) 0 else navigationBar
-
-        fun bar(withPill: Boolean) = density.barOverPage(spacing, navigationBar = 0, barHeight, withPill)
-        val full = if (isUnderBar) navigationBar + bar(navigationFloats) else 0
-        val visible =
-            when {
-                !isUnderBar -> 0
-                hidden -> inPage
-                mode != BarMode.Collapsed -> inPage + bar(navigation)
-                strategy == CollapseStrategy.Hide -> inPage
-                else -> inPage + with(density) { (spacing.touchTarget + spacing.pillMargin * 2).roundToPx() }
-            }
-        full to visible
-    }
-    LaunchedEffect(session, navigationBars, density) {
-        // Android tells of its bars after the first composition: read there, a page would first hear of a bar without them.
-        snapshotFlow { covered(navigationBars.getBottom(density)) }.collect { (full, visible) ->
-            session.setDynamicToolbarMaxHeight(full)
-            session.setVisibleToolbarHeight(visible)
-        }
     }
 }
 

@@ -585,6 +585,9 @@ How the bar gets out of the way while a page scrolls down is a setting, `Collaps
 | `Side` | Shrinks to the mini-pill at the bottom corner on the thumb's side. |
 | `Hide` | Slides off screen until the page scrolls back up. |
 
+**What a site fixes to the bottom of the screen**, and a page as tall as the screen, such as a chat, go along with the bar as it shrinks, hides and
+comes back, in one movement with it. The page's keyboard takes the bar's place without moving them first, and a chat is where it was once the keyboard is gone.
+
 **Expand only on tap** (off by default) keeps a collapsed mini-pill small while the page scrolls
 back up: only a tap, the top of the page or the page's own request brings Browsing back. A hidden
 bar (`Hide`) has nothing to tap, so it always comes back on an upward scroll.

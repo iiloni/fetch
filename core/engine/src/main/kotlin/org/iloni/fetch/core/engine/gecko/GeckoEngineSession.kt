@@ -120,6 +120,7 @@ internal class GeckoEngineSession(
     private val iconLoader: PageIconLoader,
     private val imageLoader: PageImageLoader,
     private val linkPreviews: LinkPreviewHelper,
+    private val pageFoot: PageFootHelper,
     private val translator: PageTranslator,
     private val privateSessions: PrivateSessions,
     capturePolicy: CapturePolicy,
@@ -164,6 +165,9 @@ internal class GeckoEngineSession(
     private val mutableFavicon = MutableStateFlow<EngineFavicon?>(null)
     override val favicon: StateFlow<EngineFavicon?> = mutableFavicon.asStateFlow()
 
+    private val mutableFootBar = MutableStateFlow(0f)
+    override val footBar: StateFlow<Float> = mutableFootBar.asStateFlow()
+
     private var iconJob: Job? = null
 
     /** The last choices looked up and the icon they gave, if any: a site's pages share theirs. */
@@ -181,6 +185,10 @@ internal class GeckoEngineSession(
     override val selection: StateFlow<PageSelection?> = selections.selection
 
     private var toolbarMaxHeight = place()?.toolbar?.takeIf { isUnderBar } ?: 0
+    private var isBehindKeyboard = false
+
+    /** What the toolbar covered as the keyboard came over it, which the view counts as the keyboard's until that goes. */
+    private var behindKeyboard = 0
     private var visibleToolbarHeight = toolbarMaxHeight
 
     private var desktopModePolicy: DesktopModePolicy? = null
@@ -305,6 +313,7 @@ internal class GeckoEngineSession(
         session.textInput.setDelegate(keyboard)
         iconHelper.attach(session, ::onPageIcons)
         linkPreviews.attach(session, ::onLinkTap)
+        pageFoot.attach(session) { if (!closed) mutableFootBar.value = it }
         if (windowFor == null) {
             open()
         } else {
@@ -337,10 +346,10 @@ internal class GeckoEngineSession(
         onSurfaceReplaced()
         selections.toolbar = (target as? FetchGeckoView)?.selectionToolbar
         // First, as the view tells the session of its own as it gets it.
-        target.setDynamicToolbarMaxHeight(toolbarMaxHeight)
+        target.setDynamicToolbarMaxHeight(toolbarMaxHeight - behindKeyboard)
         target.setSession(session)
         view = target
-        target.setVerticalClipping(verticalClipping(visibleToolbarHeight, toolbarMaxHeight))
+        tellToolbar()
         selfScroll.onShown()
     }
 
@@ -572,15 +581,33 @@ internal class GeckoEngineSession(
         toolbarMaxHeight = height
         visibleToolbarHeight = visibleToolbarHeight.coerceAtMost(height)
         // GeckoView resets the clipping when the maximum changes, so it is applied again.
-        view?.setDynamicToolbarMaxHeight(height)
-        view?.setVerticalClipping(verticalClipping(visibleToolbarHeight, height))
+        behindKeyboard = behindKeyboard.coerceAtMost(height)
+        tellToolbar()
     }
 
     override fun setVisibleToolbarHeight(heightPx: Int) {
         val height = heightPx.coerceIn(0, toolbarMaxHeight)
         if (height == visibleToolbarHeight) return
         visibleToolbarHeight = height
-        view?.setVerticalClipping(verticalClipping(height, toolbarMaxHeight))
+        if (!isBehindKeyboard) view?.setVerticalClipping(verticalClipping(height, toolbarMaxHeight))
+    }
+
+    override fun setToolbarBehindKeyboard(behind: Boolean) {
+        if (behind == isBehindKeyboard) return
+        isBehindKeyboard = behind
+        behindKeyboard = if (behind) visibleToolbarHeight else 0
+        if (!behind) return tellToolbar()
+        // Once the view is laid out above the keyboard: the page would grow for a moment if it heard of this first.
+        view?.post { if (isBehindKeyboard) tellToolbar() }
+    }
+
+    /** Tells the view of the toolbar as it is, less what of it is [behindKeyboard]. */
+    private fun tellToolbar() {
+        val view = view ?: return
+        (view as? FetchGeckoView)?.coveredBefore = behindKeyboard
+        val max = toolbarMaxHeight - behindKeyboard
+        view.setDynamicToolbarMaxHeight(max)
+        view.setVerticalClipping(verticalClipping(if (isBehindKeyboard) 0 else visibleToolbarHeight, max))
     }
 
     override fun scrollToTop(smooth: Boolean) {
@@ -743,6 +770,7 @@ internal class GeckoEngineSession(
         scope.cancel()
         iconHelper.detach(session)
         linkPreviews.detach(session)
+        pageFoot.detach(session)
         // Whatever followed this tab's media (the system controls) lets it go.
         mediaSession = null
         mutableState.update { it.copy(media = it.media.deactivated(), isCapturing = false) }
@@ -1144,6 +1172,7 @@ internal class GeckoEngineSession(
             placement.onNewPage()
             translations.onPageStart()
             selfScroll.onNewPage()
+            mutableFootBar.value = 0f
             mutableScroll.update { it.placedAt(0) }
         }
 

@@ -133,6 +133,14 @@ internal class FetchGeckoView(
             keepFieldInSight()
         }
 
+    /** How much of [keyboardHeight] the page had no use of before either, as Fetch's bar was over it. The engine is not told of that. */
+    var coveredBefore = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            tellKeyboardHeight()
+        }
+
     /** How tall the frame on screen is while it is from before the view changed its height ([keepFrameInPlace]), or 0. */
     private var lastFrameHeight = 0
 
@@ -211,8 +219,10 @@ internal class FetchGeckoView(
         val insets =
             WindowInsetsCompat
                 .Builder()
-                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboardHeight))
-                .build()
+                .setInsets(
+                    WindowInsetsCompat.Type.ime(),
+                    Insets.of(0, 0, 0, (keyboardHeight - coveredBefore).coerceAtLeast(0)),
+                ).build()
         keyboardListener?.onApplyWindowInsets(this, insets)
     }
 

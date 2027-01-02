@@ -36,6 +36,7 @@ import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.data.settings.PreviewExpansion
 import org.iloni.fetch.core.data.settings.SearchEngine
 import org.iloni.fetch.core.data.settings.SettingsRepository
+import org.iloni.fetch.core.data.settings.SiteBarStyle
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.data.settings.TranslationOfferSettings
@@ -71,6 +72,10 @@ class FakeSettingsRepository(
     var barButtonsGate: CompletableDeferred<Unit>? = null
 
     override val settings: Flow<BrowserSettings> = current
+
+    override suspend fun setSiteBarStyle(style: SiteBarStyle) {
+        current.update { it.copy(siteBarStyle = style) }
+    }
 
     override suspend fun setCollapseStrategy(strategy: CollapseStrategy) {
         current.update { it.copy(collapseStrategy = strategy) }

@@ -13,6 +13,20 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
+/** PROTOTYPE (FET-242): how a bar that a site fixes to the bottom of the screen and Fetch's own share it. To go once one is chosen. */
+enum class SiteBarStyle {
+    AsToday,
+
+    /** A: the site's bar right above the address bar, with what floats over that above both. */
+    Lower,
+
+    /** B: as [Lower], until the bar is small. The site's bar is then at the bottom, with the small one over it. */
+    Swap,
+
+    /** C: the site's bar always at the bottom, and Fetch's over it. */
+    Under,
+}
+
 /** How the floating bar gets out of the way while a page scrolls (spec: Scroll collapse). */
 enum class CollapseStrategy {
     /** Shrinks to a mini-pill centered at the bottom. */
@@ -116,6 +130,7 @@ data class BrowserSettings(
     val customBarButtons: Map<BarForm, BarButtons> = emptyMap(),
     val gestures: BarGestures = BarGestures(),
     val translationOffers: TranslationOfferSettings = TranslationOfferSettings(),
+    val siteBarStyle: SiteBarStyle = SiteBarStyle.AsToday,
 ) {
     fun barButtons(form: BarForm): BarButtons = customBarButtons[form] ?: form.defaultButtons
 
@@ -139,6 +154,8 @@ interface SettingsRepository {
     val settings: Flow<BrowserSettings>
 
     suspend fun setCollapseStrategy(strategy: CollapseStrategy)
+
+    suspend fun setSiteBarStyle(style: SiteBarStyle)
 
     suspend fun setUrlPillSide(side: UrlPillSide)
 
@@ -231,8 +248,13 @@ internal class DataStoreSettingsRepository(
                             .toMap(),
                     gestures = prefs.gestures(),
                     translationOffers = prefs.translationOffers(),
+                    siteBarStyle = prefs[SITE_BAR_STYLE].toEnum(defaults.siteBarStyle),
                 )
             }
+
+    override suspend fun setSiteBarStyle(style: SiteBarStyle) {
+        store.edit { it[SITE_BAR_STYLE] = style.name }
+    }
 
     override suspend fun setCollapseStrategy(strategy: CollapseStrategy) {
         store.edit { it[COLLAPSE] = strategy.name }
@@ -379,6 +401,7 @@ internal class DataStoreSettingsRepository(
         val PINNED_TABS_AS_ICONS = booleanPreferencesKey("pinned_tabs_as_icons")
         val DARK_PAGES = booleanPreferencesKey("dark_pages")
         val PURE_BLACK = booleanPreferencesKey("pure_black")
+        val SITE_BAR_STYLE = stringPreferencesKey("site_bar_style")
         val SITE_TINT = booleanPreferencesKey("site_tint")
         val LINK_PREVIEWS = stringPreferencesKey("link_previews")
         val PREVIEW_EXPANSION = stringPreferencesKey("preview_expansion")

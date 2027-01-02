@@ -3,6 +3,7 @@ package org.iloni.fetch.core.engine
 import android.content.Intent
 import android.graphics.Bitmap
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -64,6 +65,12 @@ interface EngineSession : AutoCloseable {
      * session's is requested inside private browsing, and neither kind sends cookies.
      */
     val favicon: StateFlow<EngineFavicon?>
+
+    /**
+     * PROTOTYPE (FET-242): how tall the bar is that the page fixes to its foot, as a share of the page's width, by the page's own word;
+     * 0 without a clear one, or unless [BrowserEngine.setMeasuresFootBars].
+     */
+    val footBar: StateFlow<Float> get() = NoFootBar
 
     /** Loads [url] as given; resolve typed input with [AddressResolver] first. */
     fun loadUrl(url: String)
@@ -151,6 +158,14 @@ interface EngineSession : AutoCloseable {
      * above it.
      */
     fun setVisibleToolbarHeight(heightPx: Int)
+
+    /**
+     * Whether that chrome is [behind] the keyboard of the page for now, which then reaches down to the keyboard. What it covered as
+     * that began counts as the keyboard's, so that the page keeps its layout, `dvh` included: one that is as tall as the screen, as
+     * chats are, would otherwise grow by it, and a list in it that was at its end not find back there. What [setVisibleToolbarHeight]
+     * says meanwhile counts from the end of it on.
+     */
+    fun setToolbarBehindKeyboard(behind: Boolean)
 
     /**
      * Scrolls the page to its top, for the user: [scroll] follows as if they had done it. It gets there at once unless [smooth].
@@ -507,3 +522,5 @@ data class ExternalLink(
     /** A web address an app claimed, rather than a scheme only apps can open. */
     val isWebLink: Boolean get() = LinkKind.of(uri) == LinkKind.Web
 }
+
+private val NoFootBar: StateFlow<Float> = MutableStateFlow(0f)

@@ -83,6 +83,7 @@ class GeckoBrowserEngine(
             darkPages.attach(DarkPagesHelper(runtime)::apply)
             deviceTheme.attach { isDark -> runtime.configurationChanged(nightConfiguration(isDark)) }
             linkPreviewHelper = LinkPreviewHelper(runtime).also { it.set(linkPreviews) }
+            pageFootHelper = PageFootHelper(runtime).also { it.set(measuresFootBars) }
             devConsoleHelper.start(runtime)
             runtime.activityDelegate = GeckoRuntime.ActivityDelegate { pending -> activities.start(pending) }
         }
@@ -95,6 +96,14 @@ class GeckoBrowserEngine(
     private var linkPreviewHelper: LinkPreviewHelper? = null
 
     private var linkPreviews = LinkPreviews.Off
+
+    private var pageFootHelper: PageFootHelper? = null
+    private var measuresFootBars = false
+
+    override fun setMeasuresFootBars(on: Boolean) {
+        measuresFootBars = on
+        pageFootHelper?.set(on)
+    }
 
     private val activities = ActivityForwarder()
 
@@ -162,6 +171,7 @@ class GeckoBrowserEngine(
             iconLoader,
             imageLoader,
             checkNotNull(linkPreviewHelper),
+            checkNotNull(pageFootHelper),
             translator,
             privateSessions,
             // Looked up at each request, so sessions already open follow a change.
