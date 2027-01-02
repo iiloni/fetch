@@ -87,6 +87,23 @@ class BookmarkTreeTest {
     }
 
     @Test
+    fun whatIsChosenIsReachedOnceHoweverItIsNested() {
+        val work = tree.folder(1)!!
+        val archive = tree.folder(4)!!
+        val (notes, zulu) = listOf("Notes", "Zulu").map { title -> tree.bookmarks.single { it.title == title } }
+
+        for (folders in listOf(listOf(work, archive), listOf(archive, work))) {
+            val reach = tree.reach(folders, listOf(notes, zulu))
+            assertEquals(BookmarkCounts(folders = 4, bookmarks = 4), reach.counts)
+        }
+        assertEquals(
+            listOf("Notes", "Plan", "Wiki", "Zulu"),
+            tree.reach(listOf(work), listOf(zulu)).bookmarks.map { it.title },
+        )
+        assertTrue(tree.reach(listOf(tree.folder(2)!!), emptyList()).bookmarks.isEmpty())
+    }
+
+    @Test
     fun aVeryDeepTreeDoesNotOverflowTheStack() {
         val depth = 100_000L
         val deep =

@@ -774,6 +774,11 @@ Two sheets opened from the menu:
     makes a new one on the way **(default)**.
   - **Deleting a folder deletes what is in it**, once a dialog has said how many folders and bookmarks
     that is; an empty one goes at once. Shortcuts pinned to the new tab page stay **(default)**.
+  - **Selecting several** starts by holding a row, a folder's too, or with the button at the top, and works in search results as well.
+    The dock turns into a bar, as in Downloads: Select all or Deselect, Move (to a folder, or a new one), Open (each in a tab of
+    its own in the mode showing, the first of them in sight), Share (the addresses, as text) and Delete. Opening and
+    sharing a folder take every bookmark in it, at any depth; more than 15 tabs are asked about first. Deleting asks and says how
+    many folders and bookmarks go, but for one bookmark or empty folder alone. Back ends the selection first **(default)**.
   - **Search** looks in every folder, folders' names included, and says where each match is. In a folder,
     Back leaves the results for that folder first **(default)**.
   - **Import and export** go through Android's document picker, from the sheet's menu: the HTML file other

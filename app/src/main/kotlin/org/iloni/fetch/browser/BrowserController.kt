@@ -409,6 +409,17 @@ class BrowserController(
     }
 
     /**
+     * Opens each of the user's own [urls], resolved as [submit] does, in a tab of its own in the mode showing, and shows
+     * the first. The others load once they are shown.
+     */
+    fun openTabs(
+        urls: List<String>,
+        searchTemplate: String,
+    ) = urls.mapNotNull { AddressResolver.resolve(it, searchTemplate) }.forEachIndexed { index, url ->
+        openTab(url, select = index == 0)
+    }
+
+    /**
      * Shows a new tab page, in private mode or not, for the address bar to use: the one that is open
      * already ([newTabToReuse]), or else a new one. Never one of the tabs [closing], which are only still
      * open for the user to bring back. Returns the tab's id.

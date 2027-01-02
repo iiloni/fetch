@@ -92,7 +92,7 @@ enum class LibrarySheet { Bookmarks, History, Downloads, Site, Translate }
  *
  * Going from one layout to the other, as a fold
  * does, only lays it out anew: what it shows stays, and so does its being parked. Opening a
- * bookmark or history entry hands its address to [onOpen]. The Downloads sheet lists [downloads],
+ * bookmark or history entry hands its address to [onOpen], and several bookmarks at once to [onOpenTabs]. The Downloads sheet lists [downloads],
  * and keeps it in step with the system while it is open; without them it is never shown. The Site
  * sheet is for the active tab's [site] and the Translate sheet for its [translatable] page, and each closes when that
  * tab no longer shows one. [isPrivate] is
@@ -108,6 +108,7 @@ fun LibrarySheetHost(
     onOpen: (url: String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenTabs: (urls: List<String>) -> Unit = {},
     downloads: FetchDownloadManager? = null,
     site: ActiveSite? = null,
     translatable: TranslatablePage? = null,
@@ -225,6 +226,7 @@ fun LibrarySheetHost(
                                         bookmarks = library.bookmarks,
                                         shortcuts = shortcuts,
                                         onOpen = onOpen,
+                                        onOpenTabs = onOpenTabs,
                                         modifier = sheetModifier.testTag(BOOKMARKS_SHEET_TAG),
                                         takesBack = takesBack && !parked && sheet == LibrarySheet.Bookmarks,
                                         searchReady = searchReady && sheet == LibrarySheet.Bookmarks,

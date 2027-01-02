@@ -188,10 +188,7 @@ fun DownloadsSheetContent(
 
     fun delete(items: List<DownloadItem>) {
         haptics.reject()
-        val ids = items.mapTo(mutableSetOf()) { it.id }
-        // To the row after them all, or before.
-        val order = latest.value.orEmpty().map { it.id }
-        order.lastOrNull { it in ids }?.let { last -> rowFocus.leaves(last, order.filter { it == last || it !in ids }) }
+        rowFocus.leave(items.mapTo(mutableSetOf()) { it.id }, latest.value.orEmpty().map { it.id })
         selection.end()
         scope.launch {
             // Others may be swiped away meanwhile.

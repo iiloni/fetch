@@ -56,6 +56,24 @@
     </plurals>
     <!-- bookmarks_count_folders, then bookmarks_count. -->
     <string name="bookmarks_count_both">%1$s and %2$s</string>
+    <string name="bookmarks_select">Select bookmarks</string>
+    <string name="bookmarks_move">Move</string>
+    <string name="bookmarks_move_selected">Move selected to a folder</string>
+    <string name="bookmarks_open">Open</string>
+    <string name="bookmarks_open_selected">Open selected in new tabs</string>
+    <plurals name="bookmarks_open_many_title">
+        <item quantity="one">Open %1$d tab?</item>
+        <item quantity="other">Open %1$d tabs?</item>
+    </plurals>
+    <string name="bookmarks_share">Share</string>
+    <string name="bookmarks_share_selected">Share selected addresses</string>
+    <plurals name="bookmarks_share_limit">
+        <item quantity="one">Only the first address can be shared at once</item>
+        <item quantity="other">Only the first %1$d addresses can be shared at once</item>
+    </plurals>
+    <string name="bookmarks_delete_selected">Delete selected</string>
+    <string name="bookmarks_delete_selected_body">Shortcuts pinned to the new tab page stay.</string>
+    <string name="bookmarks_delete_selected_folders_body">This includes everything inside the selected folders. Shortcuts pinned to the new tab page stay.</string>
     <string name="bookmarks_import">Import bookmarks</string>
     <string name="bookmarks_export_html">Export as HTML</string>
     <string name="bookmarks_export_html_detail">For any browser</string>

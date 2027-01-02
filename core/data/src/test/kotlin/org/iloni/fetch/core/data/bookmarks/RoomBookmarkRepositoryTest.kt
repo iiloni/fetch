@@ -184,6 +184,45 @@ class RoomBookmarkRepositoryTest {
         }
 
     @Test
+    fun severalMoveTogetherButNoFolderIntoItself() =
+        runTest {
+            val work = repository.addFolder("Work")
+            val project = repository.addFolder("Project", work)
+            val home = repository.addFolder("Home")
+            val loose = repository.add("Loose", "https://a.example/")
+            val there = repository.add("There", "https://b.example/", project)
+            clock.now = 9_000L
+
+            repository.moveAll(listOf(work, home, 99), listOf(loose, there, 99), project)
+
+            assertEquals(
+                listOf("Work/", "Work/Project/", "Work/Project/Home/", "Work/Project/Loose", "Work/Project/There"),
+                outline(),
+            )
+            val dates = tree().bookmarks.associate { it.title to it.updatedAtEpochMs }
+            assertEquals("what was there already is not touched", mapOf("Loose" to 9_000L, "There" to 1_000L), dates)
+
+            repository.moveAll(listOf(home), listOf(loose), null)
+            assertEquals(listOf("Home/", "Work/", "Work/Project/", "Loose", "Work/Project/There"), outline())
+        }
+
+    @Test
+    fun severalAreDeletedTogetherWithAllInThem() =
+        runTest {
+            val work = repository.addFolder("Work")
+            val project = repository.addFolder("Project", work)
+            repository.addFolder("Home")
+            val inside = repository.add("Inside", "https://a.example/", project)
+            val loose = repository.add("Loose", "https://b.example/")
+            repository.add("Kept", "https://c.example/")
+
+            // Chosen along with what it is in, as search results can be.
+            repository.deleteAll(listOf(work, project), listOf(inside, loose))
+
+            assertEquals(listOf("Home/", "Kept"), outline())
+        }
+
+    @Test
     fun aFolderHundredsDeepCanBeMovedAndDeleted() =
         runTest {
             val top = repository.addFolder("0")

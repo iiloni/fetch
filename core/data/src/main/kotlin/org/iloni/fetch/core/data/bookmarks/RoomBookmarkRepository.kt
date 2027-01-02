@@ -99,6 +99,17 @@ internal abstract class BookmarkDao(
         updatedAt: Long,
     )
 
+    /** Returns how many that were: none if it is gone, or there already. */
+    @Query(
+        "UPDATE bookmarks SET folder_id = :folderId, updated_at = :updatedAt " +
+            "WHERE id = :id AND folder_id IS NOT :folderId",
+    )
+    protected abstract suspend fun move(
+        id: Long,
+        folderId: Long?,
+        updatedAt: Long,
+    ): Int
+
     @Query("DELETE FROM bookmarks WHERE id = :id")
     abstract suspend fun delete(id: Long)
 
@@ -122,6 +133,17 @@ internal abstract class BookmarkDao(
         parentId: Long?,
         updatedAt: Long,
     )
+
+    /** Returns how many that were, as [move] does. */
+    @Query(
+        "UPDATE bookmark_folders SET parent_id = :parentId, updated_at = :updatedAt " +
+            "WHERE id = :id AND parent_id IS NOT :parentId",
+    )
+    protected abstract suspend fun moveFolder(
+        id: Long,
+        parentId: Long?,
+        updatedAt: Long,
+    ): Int
 
     @Query("DELETE FROM bookmarks WHERE folder_id IN $FOLDER_AND_INSIDE")
     protected abstract suspend fun deleteBookmarksWithin(folderId: Long)
@@ -165,6 +187,29 @@ internal abstract class BookmarkDao(
     open suspend fun deleteFolder(id: Long) {
         deleteBookmarksWithin(id)
         deleteFoldersWithin(id)
+    }
+
+    @Transaction
+    open suspend fun moveAll(
+        folderIds: List<Long>,
+        bookmarkIds: List<Long>,
+        parentId: Long?,
+        updatedAt: Long,
+    ) {
+        val into = parentId.ifExists()
+        for (id in folderIds) {
+            if (into == null || !isWithin(into, folderId = id)) moveFolder(id, into, updatedAt)
+        }
+        for (id in bookmarkIds) move(id, into, updatedAt)
+    }
+
+    @Transaction
+    open suspend fun deleteAll(
+        folderIds: List<Long>,
+        bookmarkIds: List<Long>,
+    ) {
+        bookmarkIds.forEach { delete(it) }
+        folderIds.forEach { deleteFolder(it) }
     }
 
     @Transaction
@@ -315,6 +360,17 @@ internal class RoomBookmarkRepository(
     ): Boolean = dao.updateFolder(id, folderName(name), parentId, clock())
 
     override suspend fun deleteFolder(id: Long) = dao.deleteFolder(id)
+
+    override suspend fun moveAll(
+        folderIds: List<Long>,
+        bookmarkIds: List<Long>,
+        parentId: Long?,
+    ) = dao.moveAll(folderIds, bookmarkIds, parentId, clock())
+
+    override suspend fun deleteAll(
+        folderIds: List<Long>,
+        bookmarkIds: List<Long>,
+    ) = dao.deleteAll(folderIds, bookmarkIds)
 
     override suspend fun import(imported: ImportedBookmarks): BookmarkImportSummary =
         withContext(Dispatchers.Default) { dao.addAll(imported, clock()) }

@@ -1,11 +1,15 @@
 package org.iloni.fetch.ui.library
 
 import android.util.Log
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,6 +54,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +71,7 @@ import org.iloni.fetch.R
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassThick
 import org.iloni.fetch.ui.FaviconPlate
+import org.iloni.fetch.ui.SelectionMark
 import org.iloni.fetch.ui.bar.webHost
 import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.rememberFavicon
@@ -243,7 +250,8 @@ internal fun SearchField(
 
 /**
  * A page in a library list: its site's icon (or its host's monogram), its title and a muted second line.
- * [inTile] fits it to a sheet's tile ([libraryTile]). The icon is [iconUrl]'s, should it be kept under another address. The icons are regular browsing's, as bookmarks and history are, whatever tabs are showing.
+ * [inTile] fits it to a sheet's tile ([libraryTile]). One that can be held has [onHold], and says in place of its icon
+ * whether it is [selected] while several are being, or null while none are. The icon is [iconUrl]'s, should it be kept under another address. The icons are regular browsing's, as bookmarks and history are, whatever tabs are showing.
  */
 @Composable
 internal fun LibraryRow(
@@ -254,8 +262,10 @@ internal fun LibraryRow(
     modifier: Modifier = Modifier,
     iconUrl: String = url,
     inTile: Boolean = false,
+    selected: Boolean? = null,
+    onHold: (() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
-) = LibraryRowFrame(title, subtitle, onClick, inTile, trailing, modifier) {
+) = LibraryRowFrame(title, subtitle, onClick, inTile, trailing, selected, onHold, modifier) {
     val icon = rememberFavicon(iconUrl, isPrivate = false)
     if (icon != null) {
         FaviconPlate(
@@ -278,8 +288,10 @@ internal fun LibraryIconRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     inTile: Boolean = false,
+    selected: Boolean? = null,
+    onHold: (() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit = {},
-) = LibraryRowFrame(title, subtitle, onClick, inTile, trailing, modifier) {
+) = LibraryRowFrame(title, subtitle, onClick, inTile, trailing, selected, onHold, modifier) {
     Box(
         modifier = Modifier.size(MONOGRAM_SIZE).background(FetchTheme.colors.secondary, FetchTheme.shapes.control),
         contentAlignment = Alignment.Center,
@@ -300,6 +312,8 @@ private fun LibraryRowFrame(
     onClick: () -> Unit,
     inTile: Boolean,
     trailing: @Composable RowScope.() -> Unit,
+    selected: Boolean?,
+    onHold: (() -> Unit)?,
     modifier: Modifier = Modifier,
     leading: @Composable () -> Unit,
 ) {
@@ -310,14 +324,14 @@ private fun LibraryRowFrame(
             modifier
                 .fillMaxWidth()
                 .heightIn(min = ROW_HEIGHT)
-                .clickable(onClick = onClick)
+                .rowTaps(onClick, selected, onHold)
                 .padding(
                     start = if (inTile) FetchTheme.spacing.md else FetchTheme.spacing.gutter,
                     end = FetchTheme.spacing.xs,
                 ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        leading()
+        if (onHold == null) leading() else RowChoice(selected, leading)
         Spacer(Modifier.width(FetchTheme.spacing.md))
         Column(
             modifier = Modifier.weight(1f).padding(vertical = FetchTheme.spacing.sm),
@@ -339,6 +353,51 @@ private fun LibraryRowFrame(
             )
         }
         trailing()
+    }
+}
+
+/** A tap on a row, and if it has one a hold. While several rows are being [selected], it is one of their checkboxes. */
+@Composable
+private fun Modifier.rowTaps(
+    onClick: () -> Unit,
+    selected: Boolean?,
+    onHold: (() -> Unit)?,
+): Modifier {
+    if (onHold == null) return clickable(onClick = onClick)
+    return combinedClickable(
+        role = if (selected != null) Role.Checkbox else null,
+        onLongClickLabel = stringResource(R.string.tab_select),
+        onLongClick = onHold,
+        // The hold has a haptic of its own.
+        hapticFeedbackEnabled = false,
+        onClick = onClick,
+    ).semantics { if (selected != null) toggleableState = ToggleableState(selected) }
+}
+
+/** A row's own [icon], or while several rows are being [selected], whether it is chosen. */
+@Composable
+private fun RowChoice(
+    selected: Boolean?,
+    icon: @Composable () -> Unit,
+) {
+    val motion = FetchTheme.motion
+    val wasSelected = remember { booleanArrayOf(false) }
+    if (selected != null) wasSelected[0] = selected
+    AnimatedContent(
+        targetState = selected != null,
+        transitionSpec = {
+            val enter = fadeIn(motion.quick())
+            val lands = if (motion.reducedMotion) enter else enter + scaleIn(motion.menu(), initialScale = 0.5f)
+            lands togetherWith fadeOut(motion.quick())
+        },
+        modifier = Modifier.size(MONOGRAM_SIZE),
+        contentAlignment = Alignment.Center,
+        label = "choice",
+    ) { isChoice ->
+        Box(Modifier.size(MONOGRAM_SIZE), contentAlignment = Alignment.Center) {
+            // On its way out it no longer knows, and is not to change.
+            if (isChoice) SelectionMark(selected ?: wasSelected[0], isPrivate = false) else icon()
+        }
     }
 }
 

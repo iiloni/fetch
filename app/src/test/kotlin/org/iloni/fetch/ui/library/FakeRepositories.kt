@@ -92,6 +92,23 @@ internal class FakeBookmarkRepository(
         folders.value = folders.value.filterNot { isInside(it.id) }
     }
 
+    override suspend fun moveAll(
+        folderIds: List<Long>,
+        bookmarkIds: List<Long>,
+        parentId: Long?,
+    ) {
+        state.value = state.value.map { if (it.id in bookmarkIds) it.copy(folderId = parentId) else it }
+        folders.value = folders.value.map { if (it.id in folderIds) it.copy(parentId = parentId) else it }
+    }
+
+    override suspend fun deleteAll(
+        folderIds: List<Long>,
+        bookmarkIds: List<Long>,
+    ) {
+        bookmarkIds.forEach { delete(it) }
+        folderIds.forEach { deleteFolder(it) }
+    }
+
     /** What an import is said to have done; only Room can tell what is in one. */
     var importSummary = BookmarkImportSummary(0, 0, 0, 0)
     var imports = 0

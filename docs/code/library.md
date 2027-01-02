@@ -17,6 +17,8 @@ dock) and 0003 (sheets at the side).
     of reach at once.
   - `rowMotion` moves rows, and `StartsAtTop` is for a new search.
   - `RowFocus` hands keyboard and TalkBack focus on from a deleted row.
+- `LibrarySelection.kt` has the header and the bar while several rows are being selected, over `ItemSelection` (`ui/`), which the tab
+  switcher shares. Bookmarks and Downloads add their own actions (`BookmarkSelection.kt`, `DownloadSelection.kt`). A `LibraryRow` with `onHold` can be held, and shows whether it is `selected`.
 - `LibraryPeriods.kt` groups rows by how long ago they were (`groupByPeriod`), anew as a day begins. Each list names the periods it uses.
 - `SwipeRow` lets a row be swiped to either side for a `SwipeAction`. `SwipeReveal`, the tile that grows behind it, is History's too.
 
@@ -34,6 +36,8 @@ dock) and 0003 (sheets at the side).
   (`LibraryMenuButton`).
 - `BookmarkFolders.kt` has the dialogs: a folder's name and place, the folder picker, which leaves out a folder being moved, and what
   deleting one takes along.
+- `BookmarkSelection.kt` has what can be done with several: its bar, what is asked first, and sharing. `ChosenBookmarks` is what is
+  chosen of the place on screen, and its `reach` everything in the folders among it. The tabs are opened by `BrowserController.openTabs`.
 - `BookmarkTransfer` imports and exports through Android's document picker, off the main thread, with a dialog from its progress to its
   result. The formats are in [`docs/bookmark-files.md`](../bookmark-files.md).
 
@@ -49,7 +53,6 @@ In `ui/downloads`:
   composed again as bytes arrive. It checks off one that finishes in sight. It also keeps which rows are swiped out and which dialog is open, by id: each is
   shown for what is in the list by then.
 - `ManageDownloads.kt` has what can be done to them (`DownloadActions`), the share sheet's intent and what is said when something goes wrong.
-- `DownloadDialogs.kt` asks before deleting and for a new name. `DownloadSelection.kt` has the header and the bar while several are being selected, over
-  `ItemSelection` (`ui/`), which the tab switcher shares.
+- `DownloadDialogs.kt` asks before deleting and for a new name. `DownloadSelection.kt` has the header and the bar while several are being selected.
 
 What saves, deletes and renames the files is in [downloads.md](downloads.md).

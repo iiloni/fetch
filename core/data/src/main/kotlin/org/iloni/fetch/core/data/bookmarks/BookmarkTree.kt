@@ -8,6 +8,15 @@ data class BookmarkCounts(
     val isEmpty: Boolean get() = folders == 0 && bookmarks == 0
 }
 
+/** Folders and bookmarks with all that is in the folders, each once. */
+class BookmarkReach(
+    val folders: Set<BookmarkFolder>,
+    /** In the order they are shown, those of a folder in its place. */
+    val bookmarks: Set<Bookmark>,
+) {
+    val counts: BookmarkCounts get() = BookmarkCounts(folders.size, bookmarks.size)
+}
+
 /**
  * All folders and bookmarks at one moment, and the ways through them. Folders come before bookmarks,
  * each by name, ignoring case. Nothing here recurses, so no depth can overflow the stack.
@@ -59,11 +68,31 @@ class BookmarkTree(
     /** What a folder holds, at any depth. */
     fun counts(folderId: Long): BookmarkCounts = counts[folderId] ?: BookmarkCounts(0, 0)
 
+    /** All that [folders] and [bookmarks] come to, which may be in one another. */
+    fun reach(
+        folders: List<BookmarkFolder>,
+        bookmarks: List<Bookmark>,
+    ): BookmarkReach {
+        val allFolders = LinkedHashSet<BookmarkFolder>()
+        val allBookmarks = LinkedHashSet<Bookmark>()
+        for (folder in folders) {
+            // With all that is in it, as part of one before.
+            if (!allFolders.add(folder)) continue
+            walk(
+                from = folder.id,
+                onFolder = { inside, _ -> allFolders += inside },
+                onBookmark = { bookmark, _ -> allBookmarks += bookmark },
+            )
+        }
+        return BookmarkReach(allFolders, allBookmarks.apply { addAll(bookmarks) })
+    }
+
     /**
-     * Goes through everything in the order it is shown, but that a folder's own folders come with all
-     * they hold. Depths count from 0 at the top level.
+     * Goes through everything in the folder [from], or all there is, in the order it is shown, but that a
+     * folder's own folders come with all they hold. Depths count from 0 for what is directly in [from].
      */
     fun walk(
+        from: Long? = null,
         onFolder: (folder: BookmarkFolder, depth: Int) -> Unit = { _, _ -> },
         onBookmark: (bookmark: Bookmark, depth: Int) -> Unit = { _, _ -> },
         onFolderEnd: (folder: BookmarkFolder, depth: Int) -> Unit = { _, _ -> },
@@ -73,7 +102,7 @@ class BookmarkTree(
         ) {
             val inside = foldersIn(folder?.id).iterator()
         }
-        val open = ArrayList<Level>().apply { add(Level(null)) }
+        val open = ArrayList<Level>().apply { add(Level(folder(from))) }
         while (open.isNotEmpty()) {
             val level = open.last()
             val depth = open.size - 1
@@ -83,7 +112,7 @@ class BookmarkTree(
                 open.add(Level(next))
             } else {
                 bookmarksIn(level.folder?.id).forEach { onBookmark(it, depth) }
-                level.folder?.let { onFolderEnd(it, depth - 1) }
+                if (depth > 0) level.folder?.let { onFolderEnd(it, depth - 1) }
                 open.removeAt(open.lastIndex)
             }
         }

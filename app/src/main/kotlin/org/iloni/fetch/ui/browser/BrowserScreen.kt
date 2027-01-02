@@ -2389,6 +2389,10 @@ fun BrowserScreen(
                     librarySheet = null
                     controller.submit(url, searchTemplate)
                 },
+                onOpenTabs = { urls ->
+                    librarySheet = null
+                    controller.openTabs(urls, searchTemplate)
+                },
                 onDismiss = { librarySheet = null },
                 downloads = downloads,
                 site =

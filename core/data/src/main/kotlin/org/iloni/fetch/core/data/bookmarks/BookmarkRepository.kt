@@ -76,6 +76,22 @@ interface BookmarkRepository {
     suspend fun deleteFolder(id: Long)
 
     /**
+     * Moves folders, with everything in them, and bookmarks into [parentId], all at once. What is there
+     * already stays as it is, and so does a folder that [parentId] is or is in.
+     */
+    suspend fun moveAll(
+        folderIds: List<Long>,
+        bookmarkIds: List<Long>,
+        parentId: Long?,
+    )
+
+    /** Deletes folders, with everything in them, and bookmarks, all at once. */
+    suspend fun deleteAll(
+        folderIds: List<Long>,
+        bookmarkIds: List<Long>,
+    )
+
+    /**
      * Adds what a file holds to what is there, all or nothing: into the folders of the same names, and but
      * for bookmarks whose folder has their address already.
      */
