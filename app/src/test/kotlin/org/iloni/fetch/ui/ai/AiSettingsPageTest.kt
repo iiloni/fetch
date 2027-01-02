@@ -150,7 +150,18 @@ class AiSettingsPageTest {
         tap(aiProviderTag(AiProvider.Anthropic))
         enter(AI_KEY_TAG, KEY)
 
-        compose.onNodeWithText("Android couldn\u2019t encrypt the key, so it isn\u2019t saved.").assertExists()
+        compose.onNodeWithText(NOT_SAVED).assertExists()
+        assertFalse(connection(AiProvider.Anthropic).hasKey)
+    }
+
+    @Test
+    fun aKeyThatAFullPhoneCannotStoreIsNotSaved() {
+        repository.canStore = false
+        show()
+        tap(aiProviderTag(AiProvider.Anthropic))
+        enter(AI_KEY_TAG, KEY)
+
+        compose.onNodeWithText(NOT_SAVED).assertExists()
         assertFalse(connection(AiProvider.Anthropic).hasKey)
     }
 
@@ -227,5 +238,6 @@ class AiSettingsPageTest {
 
     private companion object {
         const val KEY = "test-key-0123456789"
+        const val NOT_SAVED = "Android couldn\u2019t encrypt or store the key, so it isn\u2019t saved."
     }
 }

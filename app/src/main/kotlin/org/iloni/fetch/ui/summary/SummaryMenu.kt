@@ -15,18 +15,19 @@ import org.iloni.fetch.ui.icons.FetchIcons
 
 /**
  * Summarizes the page of the tab on screen, [session], and shows that with [onOpenSheet]. There is none until the
- * user has set up a provider, nor in private browsing.
+ * user has set up a provider, nor in private browsing ([isPrivate]), where a new tab has no session yet to tell.
  */
 @Composable
 internal fun summaryMenuItem(
     summaries: PageSummaries,
     session: EngineSession?,
     page: EngineSessionState,
+    isPrivate: Boolean,
     menu: MenuClosing,
     onOpenSheet: () -> Unit,
 ): MenuItem? {
     val connection by summaries.connection.collectAsStateWithLifecycle()
-    if (connection == null || page.isPrivate || session?.isPrivate == true) return null
+    if (connection == null || isPrivate || page.isPrivate || session?.isPrivate == true) return null
     return MenuItem(
         label = stringResource(R.string.summary_page),
         shortLabel = stringResource(R.string.summary_short),

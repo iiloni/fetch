@@ -12,6 +12,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.Proxy
 import java.net.SocketTimeoutException
@@ -81,9 +82,16 @@ internal class AiHttp(
             } catch (_: IOException) {
                 throw AiException(AiProblem.Unreachable)
             }
-        if (addresses.isEmpty() || !addresses.all { it.isOwnNetwork }) throw AiException(AiProblem.NotOwnNetwork)
+        val own = addresses.filter { it.isOwnNetwork }
+        if (own.isEmpty()) throw AiException(AiProblem.NotOwnNetwork)
         // A proxy would be one more that can read along, and could be anywhere.
-        return url.openConnection(Proxy.NO_PROXY) as HttpURLConnection
+        if (own.size == addresses.size) return url.openConnection(Proxy.NO_PROXY) as HttpURLConnection
+        // A computer at home often has an address on the internet too. Android would choose between them, so it gets only this one.
+        val address = own.find { it is Inet4Address } ?: own.first()
+        val there = URL(url.protocol, address.hostAddress, url.port, url.file)
+        return (there.openConnection(Proxy.NO_PROXY) as HttpURLConnection).apply {
+            setRequestProperty("Host", url.authority)
+        }
     }
 
     private fun <T> exchange(

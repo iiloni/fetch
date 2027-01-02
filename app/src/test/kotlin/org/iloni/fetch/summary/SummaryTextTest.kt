@@ -34,36 +34,45 @@ class SummaryTextTest {
     fun aSummaryLosesItsBulletsAndBlankLines() {
         assertEquals(
             listOf("One", "Two", "Three - four", "5. Five", "Bold"),
-            summaryLines("* One\n\n\u2022 Two\n- Three - four\n5. Five\n## **Bold**"),
+            linesIn("* One\n\n\u2022 Two\n- Three - four\n5. Five\n## **Bold**"),
         )
     }
 
     /** It is made from the page: nothing in it may hide or turn round what is read. */
     @Test
     fun aSummaryLosesHiddenCharactersAndIsBounded() {
-        assertEquals(listOf("safe text"), summaryLines("* sa\u202Efe\u200B te\u0007xt"))
+        assertEquals(listOf("safe text"), linesIn("* sa\u202Efe\u200B te\u0007xt"))
         // A letter of those that are made to go unseen, outside the characters of 16 bits.
-        assertEquals(listOf("ab"), summaryLines("a\uDB40\uDC41b"))
-        assertTrue(summaryLines("line\n".repeat(500)).size <= 12)
-        assertTrue(summaryLines("x".repeat(100_000)).single().length <= 4_000)
+        assertEquals(listOf("ab"), linesIn("a\uDB40\uDC41b"))
+        assertTrue(linesIn("line\n".repeat(500)).size <= 12)
+        assertTrue(linesIn("x".repeat(100_000)).single().length <= 4_000)
     }
 
     @Test
     fun whatIsWrittenWithJoinersKeepsThem() {
         val family = "\uD83D\uDC69\u200D\uD83D\uDC67 \u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645"
 
-        assertEquals(listOf(family), summaryLines(family))
+        assertEquals(listOf(family), linesIn(family))
     }
 
     /** Shown as it is, which is only text. */
     @Test
     fun markupIsLeftAsText() {
-        assertEquals(listOf("<a href='https://a.example'>x</a>"), summaryLines("<a href='https://a.example'>x</a>"))
+        assertEquals(listOf("<a href='https://a.example'>x</a>"), linesIn("<a href='https://a.example'>x</a>"))
     }
 
     @Test
     fun whatAModelThoughtIsNoSummary() {
-        assertEquals(listOf("One"), summaryLines("<think>\nHm.\n</think>\n\n* One"))
-        assertTrue(summaryLines("<think>\nHm.").isEmpty())
+        assertEquals(listOf("One"), linesIn("<think>\nHm.\n</think>\n\n* One"))
+        assertTrue(linesIn("<think>\nHm.").isEmpty())
     }
+
+    @Test
+    fun aSummaryWithoutItsEndSaysSo() {
+        assertFalse(summaryIn("* One\n* Two\n" + "\n".repeat(5_000)).isCut)
+        assertTrue(summaryIn("* One\n".repeat(13)).isCut)
+        assertTrue(summaryIn("One ".repeat(2_000)).isCut)
+    }
+
+    private fun linesIn(raw: String) = summaryIn(raw).lines
 }

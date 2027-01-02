@@ -153,6 +153,16 @@ class SummaryScreenTest {
         item.assertDoesNotExist()
     }
 
+    /** It has no session yet that would say it is private. */
+    @Test
+    fun aNewPrivateTabHasNoSummarize() {
+        show()
+        compose.runOnIdle { controller.openNewTabPage(isPrivate = true) }
+        openMenu()
+
+        item.assertDoesNotExist()
+    }
+
     /** Seven icons, which a line has no room for. */
     @Test
     fun besideTheDevConsoleTheMenuHasTwoLinesOfIcons() {

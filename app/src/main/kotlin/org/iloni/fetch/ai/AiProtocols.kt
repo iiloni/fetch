@@ -300,7 +300,9 @@ internal object CompatibleProtocol : AiProtocol {
         }
         val data = parseObject(event)
         if (data.has("error") && !data.isNull("error")) {
-            throw AiException(problemOf(null, data.optJSONObject("error")))
+            val error = data.optJSONObject("error")
+            // Some say there what the status would have been, had the answer not begun.
+            throw AiException(problemOf((error?.opt("code") as? Number)?.toInt(), error))
         }
         val choice = data.list("choices").firstOrNull() ?: return
         val delta = choice.optJSONObject("delta")

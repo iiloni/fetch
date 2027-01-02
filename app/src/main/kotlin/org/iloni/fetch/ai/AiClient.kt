@@ -43,6 +43,9 @@ data class AiModel(
 
 /** Why a request failed, by what the user can do about it. What the provider wrote about it is not passed on. */
 enum class AiProblem {
+    /** Something that a provider takes is not entered any more. */
+    NotSetUp,
+
     /** There is none, or Android cannot decrypt it any more. */
     KeyMissing,
     WrongKey,

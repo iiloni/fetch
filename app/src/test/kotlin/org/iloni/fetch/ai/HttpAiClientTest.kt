@@ -392,6 +392,11 @@ class HttpAiClientTest {
         assertEquals("nothing of the kind there", AiProblem.BadAddress, problemAsking(Compatible))
         server.stream(COMPATIBLE[1], error("server_error"))
         assertEquals("after it began", AiProblem.Busy, problemAsking(Compatible))
+        // OpenRouter's.
+        server.stream(COMPATIBLE[1], """{"error":{"code":429,"message":"m"}}""")
+        assertEquals(AiProblem.TooManyRequests, problemAsking(Compatible))
+        server.stream(COMPATIBLE[1], """{"error":{"code":402,"message":"m"}}""")
+        assertEquals(AiProblem.NoCredit, problemAsking(Compatible))
     }
 
     // Where it goes
@@ -419,6 +424,19 @@ class HttpAiClientTest {
         val problem = problemOf { HttpAiClient(misled).ask(local, request).toList() }.problem
         assertEquals(AiProblem.NotOwnNetwork, problem)
         assertTrue(server.requests.isEmpty())
+    }
+
+    /** A computer at home can have an address on the internet too, which gets nothing. */
+    @Test
+    fun aNameWithAnAddressOnTheInternetTooIsReachedInTheOwnNetwork() {
+        server.stream(*COMPATIBLE)
+        val addresses = listOf("2001:db8::1", "::1", "127.0.0.1").map(InetAddress::getByName)
+        val client = HttpAiClient(AiHttp(resolve = { addresses }))
+        val address = server.address.replace("127.0.0.1", "nas.lan") + "/v1"
+
+        runBlocking { client.ask(AiAccess(Compatible, address, "m", KEY), request).toList() }
+
+        assertEquals("/v1/chat/completions", server.requests.single().target)
     }
 
     @Test

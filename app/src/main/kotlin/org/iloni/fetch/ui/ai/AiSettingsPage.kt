@@ -47,6 +47,7 @@ import org.iloni.fetch.ui.settings.SettingsDivider
 import org.iloni.fetch.ui.settings.SettingsGroup
 import org.iloni.fetch.ui.settings.SettingsPageRow
 import org.iloni.fetch.ui.translate.Note
+import java.io.IOException
 import java.security.GeneralSecurityException
 
 /** What the user is entering about a provider. */
@@ -225,6 +226,10 @@ private fun Connection(
                             repository.setKey(connection.provider, connection.address, key)
                             true
                         } catch (e: GeneralSecurityException) {
+                            Log.w(LOG_TAG, "No key stored: ${e.javaClass.simpleName}")
+                            false
+                        } catch (e: IOException) {
+                            // Such as where the phone is full.
                             Log.w(LOG_TAG, "No key stored: ${e.javaClass.simpleName}")
                             false
                         }

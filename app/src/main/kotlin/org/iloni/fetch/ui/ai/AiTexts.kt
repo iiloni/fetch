@@ -32,6 +32,7 @@ internal fun problemText(
     val isOwnAddress = connection.provider == AiProvider.Compatible
     val text =
         when (problem) {
+            AiProblem.NotSetUp -> R.string.ai_problem_not_set_up
             AiProblem.KeyMissing -> R.string.ai_problem_key_missing
             AiProblem.WrongKey -> R.string.ai_problem_wrong_key
             AiProblem.NotAllowed -> R.string.ai_problem_not_allowed
@@ -58,7 +59,7 @@ internal fun problemText(
 internal val AiProblem.isAboutSetup: Boolean
     get() =
         when (this) {
-            AiProblem.KeyMissing, AiProblem.WrongKey, AiProblem.NotAllowed, AiProblem.NoModel,
+            AiProblem.NotSetUp, AiProblem.KeyMissing, AiProblem.WrongKey, AiProblem.NotAllowed, AiProblem.NoModel,
             AiProblem.Insecure, AiProblem.NotOwnNetwork, AiProblem.BadAddress, AiProblem.BadRequest,
             -> true
 

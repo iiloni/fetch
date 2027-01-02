@@ -11,6 +11,7 @@ import org.iloni.fetch.core.data.ai.AiKeyUnreadableException
 import org.iloni.fetch.core.data.ai.AiProvider
 import org.iloni.fetch.core.data.ai.AiRepository
 import org.iloni.fetch.core.data.ai.AiSettings
+import java.io.IOException
 import java.security.GeneralSecurityException
 
 /** The AI providers' setup in memory, readable at once by the test. */
@@ -20,6 +21,7 @@ class FakeAiRepository(
     override val settings = MutableStateFlow(initial)
     val keys = mutableMapOf<AiProvider, String>()
     var canEncrypt = true
+    var canStore = true
     var canDecrypt = true
 
     private fun change(
@@ -53,6 +55,7 @@ class FakeAiRepository(
         key: String,
     ) {
         if (!canEncrypt) throw GeneralSecurityException()
+        if (!canStore) throw IOException()
         keys[provider] = key
         change(provider) { it.copy(hasKey = true) }
     }

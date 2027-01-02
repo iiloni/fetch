@@ -34,7 +34,7 @@ do with it but copy it. The worst a page can do is to have itself summarized wro
 **Errors are Fetch's own words.** What a provider says is looked at for its codes alone. Its text could be anything, such as a request to enter the key somewhere else.
 
 **Plain HTTP for the user's own network alone.** A program such as Ollama has no certificate. Android can allow plain HTTP for single names but not for ranges of addresses, so the app allows it as a whole
-(`network_security_config.xml`) and `AiHttp` sets the limit: the address must be written as one in the own network, and what its name leads to must be in it as well. It goes past any proxy. Settings and the first notice say
+(`network_security_config.xml`) and `AiHttp` sets the limit: the address must be written as one in the own network, and of what its name leads to, only an address in that network is connected to. It goes past any proxy. Settings and the first notice say
 that others on the network can read it. `isLocalHost` could not decide this alone: it is there to keep pages away from that network, so it takes whatever is odd for local.
 
 **Nothing is stored but the setup.** A summary is in memory while its page stays open, so that opening it again costs nothing. Part of an answer that broke off is not shown as one, as it could lack the point.

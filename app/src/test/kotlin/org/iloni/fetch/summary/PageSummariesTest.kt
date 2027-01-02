@@ -222,6 +222,30 @@ class PageSummariesTest {
     }
 
     @Test
+    fun anAnswerWithTooManyLinesSaysThatItsEndIsMissing() {
+        client.answers = listOf(AiAnswer("* A point\n".repeat(20), AiEnd.Complete))
+        openAndAccept()
+
+        assertTrue((state as SummaryState.Done).isAnswerCut)
+    }
+
+    /** As after the user went to Settings from the card. */
+    @Test
+    fun aSetupThatIsIncompleteByNowSaysSo() {
+        client.problem = AiProblem.WrongKey
+        openAndAccept()
+        runBlocking { repository.removeKey(AiProvider.Anthropic) }
+
+        summaries.retry()
+        assertEquals(SummaryState.Failed(AiProblem.NotSetUp), state)
+
+        client.problem = null
+        runBlocking { repository.setKey(AiProvider.Anthropic, "", "another-key") }
+        summaries.retry()
+        assertTrue("$state", state is SummaryState.Done)
+    }
+
+    @Test
     fun anAnswerThatBreaksOffLeavesNothing() {
         client.problem = AiProblem.BadAnswer
         openAndAccept()
@@ -284,6 +308,19 @@ class PageSummariesTest {
         session.update { it.copy(url = "https://a.example/story#two") }
 
         assertTrue("$state", state is SummaryState.Done)
+    }
+
+    @Test
+    fun aSiteWithItsPagesInTheFragmentHasManyPages() {
+        session.update { it.copy(url = "https://a.example/#/story/1") }
+        openAndAccept()
+        session.update { it.copy(url = "https://a.example/#/story/2") }
+        assertNull("the card closes", summaries.card.value)
+
+        summaries.open(session)
+        summaries.acceptNotice()
+
+        assertEquals(2, client.asked.size)
     }
 
     @Test

@@ -4,10 +4,12 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -22,7 +24,11 @@ internal class DataStoreAiRepository(
     private val cipher: KeyCipher = AesKeyCipher(),
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : AiRepository {
-    override val settings: Flow<AiSettings> = store.data.map { it.toSettings() }.distinctUntilChanged()
+    override val settings: Flow<AiSettings> =
+        store.data
+            .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
+            .map { it.toSettings() }
+            .distinctUntilChanged()
 
     override suspend fun setProvider(provider: AiProvider?) {
         store.edit { if (provider == null) it.remove(PROVIDER) else it[PROVIDER] = provider.name }
@@ -72,7 +78,12 @@ internal class DataStoreAiRepository(
     }
 
     override suspend fun access(provider: AiProvider): AiAccess {
-        val stored = store.data.first()
+        val stored =
+            try {
+                store.data.first()
+            } catch (_: IOException) {
+                throw AiKeyUnreadableException()
+            }
         val address = stored.addressOf(provider)
         val key =
             stored[keyOf(provider)]?.let { encrypted ->

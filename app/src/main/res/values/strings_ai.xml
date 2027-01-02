@@ -45,13 +45,14 @@
     <string name="ai_key_title">API key for %1$s</string>
     <string name="ai_key_body">You make one on your provider’s website. Fetch never shows it again.</string>
     <string name="ai_key_invalid">A key is one word, without spaces.</string>
-    <string name="ai_key_failed">Android couldn’t encrypt the key, so it isn’t saved.</string>
+    <string name="ai_key_failed">Android couldn’t encrypt or store the key, so it isn’t saved.</string>
     <string name="ai_model_hint">Search, or type a name</string>
     <string name="ai_model_use">Use</string>
     <string name="ai_models_loading">Loading models…</string>
     <string name="ai_models_none">No model of that name in the list. You can use it all the same.</string>
 
     <!-- What went wrong. The provider, or the host of its address. -->
+    <string name="ai_problem_not_set_up">Your AI provider isn’t fully set up. Finish that in Settings.</string>
     <string name="ai_problem_key_missing">Fetch has no key for %1$s that it can read. Enter it again in Settings.</string>
     <string name="ai_problem_wrong_key">%1$s doesn’t accept your API key. Check it in Settings.</string>
     <string name="ai_problem_not_allowed">Your API key isn’t allowed to do this at %1$s. Try another model or key.</string>
@@ -84,7 +85,7 @@
     <string name="summary_no_text">There’s no text to summarize on this page.</string>
     <string name="summary_too_short">This page is too short to summarize.</string>
     <string name="summary_cut">Based on the first part of this page.</string>
-    <string name="summary_answer_cut">The model stopped before its end.</string>
+    <string name="summary_answer_cut">The end of this summary is missing.</string>
     <string name="summary_not_article">This page doesn’t look like an article, so the summary may miss the point.</string>
     <string name="summary_caution">Written by a model, which can be wrong.</string>
     <string name="summary_copy">Copy</string>

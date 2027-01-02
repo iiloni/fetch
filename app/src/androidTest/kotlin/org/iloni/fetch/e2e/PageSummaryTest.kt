@@ -107,9 +107,10 @@ class PageSummaryTest {
     @Test
     fun aPageThatIsNoArticleSaysSo() {
         val list = (1..60).joinToString("") { "<li><a href='/item/$it'>Item number $it</a></li>" }
-        val text = textOf("/list", "<ul>$list</ul>")
+        val text = checkNotNull(textOf("/list", "<ul>$list</ul>"))
 
-        assertFalse("$text", text?.isArticle == true)
+        assertFalse("$text", text.isArticle)
+        assertTrue("$text", "Item number 7" in text.text)
     }
 
     // The summary

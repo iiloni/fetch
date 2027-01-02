@@ -26,24 +26,35 @@ private val INSTRUCTIONS =
     Write in the language of the page, in plain text: no title, no introduction, no Markdown, no links.
     """.trimIndent()
 
+/** The [lines] of a summary, and whether there were more of them than one has. */
+internal data class SummaryText(
+    val lines: List<String>,
+    val isCut: Boolean = false,
+)
+
 /**
  * What a model [raw]ly wrote as the lines of its summary, without their bullets. It was made from a
  * page, so it is as untrusted as one: characters that hide or reorder text go, and so does whatever
  * is longer than any summary asked for.
  */
-fun summaryLines(raw: String): List<String> =
-    raw
-        .withoutThoughts()
-        .take(MAX_SUMMARY_CHARS)
-        .lines()
-        .map { line ->
-            line
-                .visible()
-                .replace("**", "")
-                .trim()
-                .replace(BULLET, "")
-        }.filter { it.isNotEmpty() }
-        .take(MAX_SUMMARY_LINES)
+internal fun summaryIn(raw: String): SummaryText {
+    val answer = raw.withoutThoughts().trim()
+    val lines =
+        answer
+            .take(MAX_SUMMARY_CHARS)
+            .lines()
+            .map { line ->
+                line
+                    .visible()
+                    .replace("**", "")
+                    .trim()
+                    .replace(BULLET, "")
+            }.filter { it.isNotEmpty() }
+    return SummaryText(
+        lines = lines.take(MAX_SUMMARY_LINES),
+        isCut = answer.length > MAX_SUMMARY_CHARS || lines.size > MAX_SUMMARY_LINES,
+    )
+}
 
 /** Some programs on the user's own network hand over what a model thought first, as a part of its answer. */
 private fun String.withoutThoughts(): String =

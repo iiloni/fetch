@@ -51,7 +51,7 @@ sealed interface SummaryState {
         /** Whether the page had more text than was sent. */
         val isPageCut: Boolean,
         val isArticle: Boolean,
-        /** Whether the model was stopped at a limit. */
+        /** Whether its end is missing: the model was stopped at a limit, or wrote more than a summary. */
         val isAnswerCut: Boolean,
     ) : SummaryState
 
@@ -143,7 +143,12 @@ class PageSummaries(
     fun retry() {
         val open = mutableCard.value ?: return
         if (open.state !is SummaryState.Failed && open.state !is SummaryState.NotThisPage) return
-        val connection = connection.value ?: return
+        val connection = connection.value
+        if (connection == null) {
+            // Something of it was removed in Settings meanwhile.
+            show(SummaryState.Failed(AiProblem.NotSetUp))
+            return
+        }
         // Going on from the notice may not be stored yet.
         val wasAccepted = open.connection.isNoticeAccepted && connection.address == open.connection.address
         val isAccepted = connection.isNoticeAccepted || (wasAccepted && connection.provider == open.connection.provider)
@@ -165,7 +170,7 @@ class PageSummaries(
         if (mutableCard.value?.tabId == tabId) close()
     }
 
-    /** Forgets the page as soon as its session leaves it. A fragment is a place on the same page. */
+    /** Forgets the page as soon as its session leaves it. */
     private fun watch(
         tabId: String,
         session: EngineSession,
@@ -230,19 +235,21 @@ class PageSummaries(
         if (access.address != connection.address || access.model != connection.model) {
             throw AiException(AiProblem.BadRequest)
         }
-        var lines = emptyList<String>()
+        var summary = SummaryText(emptyList())
         var end = AiEnd.Complete
         client.ask(access, summaryRequest(page)).collect { answer ->
-            lines = summaryLines(answer.text)
+            summary = summaryIn(answer.text)
             answer.end?.let { end = it }
-            if (lines.isNotEmpty() && answer.end == null) show(SummaryState.Writing(lines))
+            if (summary.lines.isNotEmpty() && answer.end == null) show(SummaryState.Writing(summary.lines))
         }
-        if (lines.isEmpty()) throw AiException(if (end == AiEnd.Cut) AiProblem.TooLong else AiProblem.BadAnswer)
+        if (summary.lines.isEmpty()) {
+            throw AiException(if (end == AiEnd.Cut) AiProblem.TooLong else AiProblem.BadAnswer)
+        }
         return SummaryState.Done(
-            lines = lines,
+            lines = summary.lines,
             isPageCut = page.isCut,
             isArticle = page.isArticle,
-            isAnswerCut = end == AiEnd.Cut,
+            isAnswerCut = end == AiEnd.Cut || summary.isCut,
         )
     }
 
@@ -257,4 +264,8 @@ class PageSummaries(
 internal fun EngineSessionState.canBeSummarized(isPrivateSession: Boolean): Boolean =
     !isPrivateSession && !isPrivate && !isBlank && hasPage && !isLoading && LinkKind.of(url) == LinkKind.Web
 
-private val EngineSessionState.documentUrl: String get() = url.substringBefore('#')
+/** Where the page is. A fragment is a place on it, but for the sites that have their pages in there, as in `#/story/2`. */
+private val EngineSessionState.documentUrl: String
+    get() = if (url.substringAfter('#', "").firstOrNull() in ROUTE_STARTS) url else url.substringBefore('#')
+
+private val ROUTE_STARTS = setOf('/', '!')

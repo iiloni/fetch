@@ -2511,7 +2511,9 @@ fun BrowserScreen(
                             tools =
                                 listOfNotNull(
                                     summaries?.let {
-                                        summaryMenuItem(it, session, page, closing) { openSheet(LibrarySheet.Summary) }
+                                        summaryMenuItem(it, session, page, tabs.isPrivate, closing) {
+                                            openSheet(LibrarySheet.Summary)
+                                        }
                                     },
                                     devConsoleMenuItem(devConsole, closing, hasPage = !isOnNewTabPage)
                                         .takeIf { browserSettings.isDevConsoleOn },
