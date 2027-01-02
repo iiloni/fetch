@@ -85,20 +85,29 @@ class VideoControlsTest {
         tapControl(R.string.video_controls_open)
     }
 
-    /** Taps the control described as [id]. They go by themselves, and a tap on the video brings them back, or puts them away. */
+    /** Taps the control described as [id]. They go by themselves, and a tap on the video brings them back. */
     private fun tapControl(
         id: Int,
         vararg arguments: Any,
     ) {
         val control = fetch.described(id, *arguments)
-        fetch.await("\"${fetch.string(id, *arguments)}\" is there") {
-            if (!fetch.shows(control)) {
-                fetch.tapPage(0.5f, 0.05f)
-                runCatching { fetch.await("it comes up", COMES_UP_MS) { fetch.shows(control) } }
-            }
-            fetch.shows(control)
+        repeat(TRIES) {
+            // Waited for before the video is tapped: with the controls up, that tap would put them away.
+            if (runCatching { fetch.tap(control, COMES_UP_MS) }.isSuccess) return
+            fetch.tapPage(0.5f, 0.05f)
         }
-        fetch.tap(control)
+        throw AssertionError("\"${fetch.string(id, *arguments)}\" does not come up")
+    }
+
+    /** Whether the video is all there is on the screen, from edge to edge. */
+    private fun fillsScreen(): Boolean {
+        val screen = fetch.screenshot().copy(Bitmap.Config.ARGB_8888, false)
+        return listOf(0.05f, 0.95f).all { across ->
+            listOf(0.05f, 0.95f).all { down ->
+                val at = screen.getPixel((screen.width * across).toInt(), (screen.height * down).toInt())
+                Color.green(at) > GREEN_AT_LEAST && Color.red(at) < RED_AT_LEAST && Color.blue(at) < RED_AT_LEAST
+            }
+        }
     }
 
     @Test
@@ -145,6 +154,8 @@ class VideoControlsTest {
         assertTrue("it plays on", video?.isPlaying == true)
         fetch.comeBack()
         fetch.await("Fetch has the screen again") { activity()?.isInPictureInPictureMode == false }
+        // Android says so before the window has grown, and a tap beside it is the home screen's.
+        fetch.await("the video fills the screen") { fillsScreen() }
         tapControl(R.string.media_pause)
         fetch.await("the video is paused") { video?.isPlaying == false }
     }
@@ -180,7 +191,9 @@ class VideoControlsTest {
     private companion object {
         /** Pure red is about 100 under the dimmed screen, and the green video close to none. */
         const val RED_AT_LEAST = 70
+        const val GREEN_AT_LEAST = 120
         const val COMES_UP_MS = 2_000L
+        const val TRIES = 10
         const val UNFOLDED_WIDTH = 2076
         const val UNFOLDED_HEIGHT = 2152
         const val DENSITY = 390
