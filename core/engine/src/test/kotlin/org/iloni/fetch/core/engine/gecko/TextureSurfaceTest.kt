@@ -72,6 +72,17 @@ class TextureSurfaceTest {
         )
     }
 
+    /** The engine scrolls to a field as its window is resized, and the page is to stay as it is (FET-242). */
+    @Test
+    fun theEngineHearsOfAResizeThatEndsWithTheSameSize() {
+        surface.remeasure()
+        surface.onSurfaceTextureAvailable(texture, 100, 200)
+        surface.remeasure()
+        surface.onHidden()
+        surface.remeasure()
+        assertEquals(listOf("available 100x200", "size 100x199", "size 100x200", "destroyed"), gecko.calls)
+    }
+
     @Test
     fun theEngineIsReadiedOnlyForASurfaceThatGrowsUnderThePage() {
         val surface =

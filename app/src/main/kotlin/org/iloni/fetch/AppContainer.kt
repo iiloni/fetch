@@ -85,6 +85,7 @@ class AppContainer(
             appScope.bindTrackingProtection(settings.settings, engine)
             appScope.bindDarkPages(settings.settings, isAppDark, engine)
             appScope.bindLinkPreviews(settings.settings, engine)
+            appScope.bindSiteBars(settings.settings, engine)
             appScope.bindDevConsole(settings.settings, engine)
         }
     }

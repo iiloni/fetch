@@ -36,6 +36,13 @@
     <string name="settings_preview_expansion_current">Replace current tab</string>
     <string name="settings_preview_expansion_current_detail">Back returns to the page you were on</string>
 
+    <!-- PROTOTYPE (FET-242): to go once one is chosen. -->
+    <string name="settings_site_bar_title">Prototype: bars at the bottom of a site</string>
+    <string name="settings_site_bar_footer">For comparing. Only clear cases change: a bar as wide as the page, fixed to the bottom of the screen.</string>
+    <string name="settings_site_bar_today">As today</string>
+    <string name="settings_site_bar_lower">A: right above the address bar</string>
+    <string name="settings_site_bar_swap">B: at the bottom once the address bar is small</string>
+    <string name="settings_site_bar_under">C: always at the bottom, under the address bar</string>
     <string name="settings_scroll_title">On scroll</string>
     <string name="settings_collapse_center">Shrink to the center</string>
     <string name="settings_collapse_side">Shrink to the side</string>

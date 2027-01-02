@@ -131,6 +131,7 @@ fun SettingsHost(
     val actions =
         SettingsActions(
             onSearchEngine = { engine -> writer.write { setSearchEngine(engine) } },
+            onSiteBarStyle = { style -> writer.write { setSiteBarStyle(style) } },
             onCollapseStrategy = { strategy -> writer.write { setCollapseStrategy(strategy) } },
             onUrlPillSide = { side -> writer.write { setUrlPillSide(side) } },
             onExpandedBarStyle = { style -> writer.write { setExpandedBarStyle(style) } },

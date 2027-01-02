@@ -25,6 +25,7 @@ import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.data.settings.PreviewExpansion
 import org.iloni.fetch.core.data.settings.SearchEngine
 import org.iloni.fetch.core.data.settings.SearchEngines
+import org.iloni.fetch.core.data.settings.SiteBarStyle
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.data.settings.UrlPillSide
@@ -239,6 +240,30 @@ private fun ToolbarPage(
     }
     GestureSettings(settings, actions.onGestures, hasPhoneBar, hasUnfoldedBar)
     if (hasPhoneBar) FloatedPageGroup(settings.floatedPage, actions.onFloatedPage, onlyFolded = hasUnfoldedBar)
+    // PROTOTYPE (FET-242), to go with the choice.
+    SettingsGroup(
+        title = stringResource(R.string.settings_site_bar_title),
+        footer = stringResource(R.string.settings_site_bar_footer),
+    ) {
+        SettingsChoices {
+            SiteBarStyle.entries.forEachIndexed { index, style ->
+                if (index > 0) SettingsDivider()
+                SettingsChoiceRow(
+                    title =
+                        stringResource(
+                            when (style) {
+                                SiteBarStyle.AsToday -> R.string.settings_site_bar_today
+                                SiteBarStyle.Lower -> R.string.settings_site_bar_lower
+                                SiteBarStyle.Swap -> R.string.settings_site_bar_swap
+                                SiteBarStyle.Under -> R.string.settings_site_bar_under
+                            },
+                        ),
+                    selected = settings.siteBarStyle == style,
+                    onSelect = { actions.onSiteBarStyle(style) },
+                )
+            }
+        }
+    }
     SettingsGroup(title = stringResource(R.string.settings_scroll_title)) {
         SettingsChoices {
             CollapseStrategy.entries.forEachIndexed { index, strategy ->

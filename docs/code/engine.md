@@ -15,9 +15,11 @@ pages).
 - `EngineSurface` is the composable that shows a session, with a `RenderBackend` of `TextureView` or `SurfaceView`.
 - `FetchGeckoView` is the view in it. It reports a finger pulling the page down at its top (`PagePull`), and up at its end where `EngineSurface`
   asks for that (`pullsUp`), and keeps the rest of the gesture from the page for whoever claims it. It marks itself important for autofill, whose delegate is GeckoView's own, installed by the view.
-- **The keyboard.** `EngineSurface(keyboard = …)` tells its page how much of its own height the keyboard has, and whoever shows the page makes the surface that
-  much shorter ([pages.md](pages.md)). `FetchGeckoView` keeps GeckoView's own listener for it to itself (`addWindowInsetsListener`), has the engine
-  scroll to the field in use (`scrollToFocusedField`, in GeckoView's own package), and holds the last frame in place until there is one of the new size (`keepFrameInPlace`).
+- **The keyboard.** `EngineSurface` tells its page how much of it the keyboard has ([pages.md](pages.md)): with `keyboard` a surface that gets that much shorter, which
+  holds the last frame in place until there is one of the new size (`keepFrameInPlace`), and with `covered` one that keeps its height, for a page that fits the screen
+  (`EngineSession.fitsScreen`, from `PageFitHelper` and the extension `pagefit`). `PageFootRoom` works out what the engine hears of that and of the bar (why, in ADR 0001).
+  `FetchGeckoView` keeps GeckoView's own listener for the keyboard to itself (`addWindowInsetsListener`), and has the engine
+  scroll to the field in use (`scrollToFocusedField`, in GeckoView's own package).
   `KeyboardRequests` is what the page asks of it, and passes over what it asks only because the app gave it the focus (`holdKeyboard`).
   Without a connection to a field, `FetchGeckoView` tells Android of none, or the input method would keep the keys.
 - `BrowserEngine.setActivityLauncher` (and `releaseActivityLauncher`) takes the visible activity for the runtime's `ActivityDelegate` (`ActivityForwarder`), which fails at once without one.

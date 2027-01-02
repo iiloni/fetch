@@ -1,0 +1,19 @@
+{
+  "manifest_version": 2,
+  "name": "Fetch page foot",
+  "description": "Tells Fetch how tall the bar is that a page fixes to the bottom of the screen.",
+  "version": "1.0",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "pagefoot@fetch.iloni.org"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["pagefoot.js"],
+      "run_at": "document_end"
+    }
+  ],
+  "permissions": ["geckoViewAddons", "nativeMessaging", "nativeMessagingFromContent"]
+}

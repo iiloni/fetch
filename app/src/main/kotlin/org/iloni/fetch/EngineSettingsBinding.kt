@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.iloni.fetch.core.data.settings.BrowserSettings
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
+import org.iloni.fetch.core.data.settings.SiteBarStyle
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.engine.BrowserEngine
@@ -52,6 +53,18 @@ internal fun CoroutineScope.bindLinkPreviews(
 ): Job =
     launch {
         settings.map { it.linkPreviews.toEngine() }.distinctUntilChanged().collect(engine::setLinkPreviews)
+    }
+
+/** PROTOTYPE (FET-242): has pages tell of their bars while a style needs it. */
+internal fun CoroutineScope.bindSiteBars(
+    settings: Flow<BrowserSettings>,
+    engine: BrowserEngine,
+): Job =
+    launch {
+        settings
+            .map { it.siteBarStyle != SiteBarStyle.AsToday }
+            .distinctUntilChanged()
+            .collect(engine::setMeasuresFootBars)
     }
 
 /** Has the dev console ready in [engine] while developer mode and its own switch are both on, and gone otherwise. */

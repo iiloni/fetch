@@ -78,11 +78,13 @@ class GeckoBrowserEngine(
             }
             installer.attach(GeckoExtensionHost(runtime.webExtensionController))
             iconHelper = PageIconHelper(runtime.webExtensionController)
+            fitHelper = PageFitHelper(runtime.webExtensionController)
             iconLoader = PageIconLoader(GeckoIconFetcher(runtime), IsolatedSvgIconDrawer(appContext))
             imageLoader = PageImageLoader(GeckoImageFetcher(runtime))
             darkPages.attach(DarkPagesHelper(runtime)::apply)
             deviceTheme.attach { isDark -> runtime.configurationChanged(nightConfiguration(isDark)) }
             linkPreviewHelper = LinkPreviewHelper(runtime).also { it.set(linkPreviews) }
+            pageFootHelper = PageFootHelper(runtime).also { it.set(measuresFootBars) }
             devConsoleHelper.start(runtime)
             runtime.activityDelegate = GeckoRuntime.ActivityDelegate { pending -> activities.start(pending) }
         }
@@ -90,11 +92,20 @@ class GeckoBrowserEngine(
 
     // Set as the runtime starts, which every session waits for.
     private lateinit var iconHelper: PageIconHelper
+    private lateinit var fitHelper: PageFitHelper
     private lateinit var iconLoader: PageIconLoader
     private lateinit var imageLoader: PageImageLoader
     private var linkPreviewHelper: LinkPreviewHelper? = null
 
     private var linkPreviews = LinkPreviews.Off
+
+    private var pageFootHelper: PageFootHelper? = null
+    private var measuresFootBars = false
+
+    override fun setMeasuresFootBars(on: Boolean) {
+        measuresFootBars = on
+        pageFootHelper?.set(on)
+    }
 
     private val activities = ActivityForwarder()
 
@@ -159,9 +170,11 @@ class GeckoBrowserEngine(
             externalApps,
             appPermissions,
             iconHelper,
+            fitHelper,
             iconLoader,
             imageLoader,
             checkNotNull(linkPreviewHelper),
+            checkNotNull(pageFootHelper),
             translator,
             privateSessions,
             // Looked up at each request, so sessions already open follow a change.

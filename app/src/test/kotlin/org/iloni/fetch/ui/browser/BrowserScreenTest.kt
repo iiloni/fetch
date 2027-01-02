@@ -345,6 +345,51 @@ class BrowserScreenTest {
         assertTrue(session.visibleToolbarHeight in 1 until full)
     }
 
+    @Test
+    fun whatIsAtThePagesFootGoesAlongWithTheBar() {
+        show()
+        load()
+        compose.waitForIdle()
+        val heights = mutableListOf(session.visibleToolbarHeight)
+
+        fun follow() {
+            repeat(60) {
+                compose.mainClock.advanceTimeByFrame()
+                session.visibleToolbarHeight.let { if (it != heights.last()) heights += it }
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        for (y in listOf(200, 400)) compose.runOnUiThread { session.scrollTo(y) }
+        follow()
+        val small = heights.last()
+        assertTrue("step by step: $heights", heights.size > 8)
+        assertTrue("$heights", heights.zipWithNext().all { (one, next) -> one - next < (heights.first() - small) / 2 })
+        for (y in listOf(350, 250)) compose.runOnUiThread { session.scrollTo(y) }
+        follow()
+        assertEquals("$heights", heights.first(), heights.last())
+        compose.mainClock.autoAdvance = true
+    }
+
+    /** It would drop behind the keyboard and come up again, and a chat's list lose its place. */
+    @Test
+    fun theKeyboardOfThePageLeavesItsFootAsItIs() {
+        show()
+        load()
+        giveTheWindowAKeyboard(0)
+        val full = session.dynamicToolbarMaxHeight
+        val covered = session.visibleToolbarHeight
+        assertFalse(session.isToolbarBehindKeyboard)
+        giveTheWindowAKeyboard(KEYBOARD)
+        assertTrue(session.isToolbarBehindKeyboard)
+        // The engine takes the page to the field.
+        scrollTo(200, 400)
+        assertEquals(covered, session.visibleToolbarHeight)
+        assertEquals(full, session.dynamicToolbarMaxHeight)
+        giveTheWindowAKeyboard(0)
+        assertFalse(session.isToolbarBehindKeyboard)
+        assertEquals(covered, session.visibleToolbarHeight)
+    }
+
     /** So that a page which loads before it is on the screen is not laid out anew there (FET-230). */
     @Test
     fun theEngineExpectsPagesWhereTheScreenPutsThem() {

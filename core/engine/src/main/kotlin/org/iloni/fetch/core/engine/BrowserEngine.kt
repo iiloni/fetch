@@ -77,6 +77,9 @@ interface BrowserEngine {
      */
     fun setLinkPreviews(previews: LinkPreviews)
 
+    /** PROTOTYPE (FET-242): whether pages tell of a bar they fix to their foot ([EngineSession.footBar]). */
+    fun setMeasuresFootBars(on: Boolean) = Unit
+
     /** What a session's page logs and asks the network for, for the dev console. Off until it is enabled. */
     val devConsole: DevConsoleBridge
 

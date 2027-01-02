@@ -94,6 +94,16 @@ internal class TextureSurface(
         give()
     }
 
+    /**
+     * Has the engine's window hear of a new size, and end up with the one it has. It scrolls to the field in use on that, and otherwise only
+     * half a second after it was asked to.
+     */
+    fun remeasure() {
+        val surface = surface?.takeIf { isGiven && height > 1 } ?: return
+        gecko.onSurfaceTextureSizeChanged(surface, width, height - 1)
+        gecko.onSurfaceTextureSizeChanged(surface, width, height)
+    }
+
     private fun take() {
         val surface = surface ?: return
         isGiven = false

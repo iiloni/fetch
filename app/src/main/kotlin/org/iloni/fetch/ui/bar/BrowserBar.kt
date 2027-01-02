@@ -452,6 +452,7 @@ fun BrowserBar(
     window: WindowChrome? = null,
     toTop: ToTopChrome = ToTopChrome(),
     offer: TranslationOfferChrome = TranslationOfferChrome(),
+    pillsLift: Dp = 0.dp,
 ) {
     val spacing = FetchTheme.spacing
     val motion = FetchTheme.motion
@@ -459,6 +460,8 @@ fun BrowserBar(
     val alone = standIn != null && mode == BarMode.Collapsed
     val placement = pillPlacement(tier, if (alone) BarMode.Browsing else mode, strategy, side, form)
     val barHeight = spacing.barHeight(form)
+    // PROTOTYPE (FET-242): a site's bar stands between the bar and what floats over it.
+    val overSiteBar by animateDpAsState(pillsLift, motion.bar(), label = "overSiteBar")
     val offScreen = placement.hidden || hidden
     val bias by animateFractionAsState(placement.bias, motion.bar, label = "pillBias")
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -740,7 +743,7 @@ fun BrowserBar(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .width(navSpan)
-                    .padding(bottom = navLift.coerceAtLeast(0.dp))
+                    .padding(bottom = (navLift + overSiteBar).coerceAtLeast(0.dp))
                     // Lifted with the Compact pill by a swipe up, never pushed down into it.
                     .graphicsLayer { translationY = if (expanded) 0f else minOf(swipes.offsetY, 0f) },
         ) {
@@ -903,7 +906,7 @@ fun BrowserBar(
                     val clear = roundTheEnd(between, barEnd + pillEnd) + barEnd - pillEnd
                     // A mini-pill that has another name now has not moved.
                     val held = if (beside == 1f) 0f else clear.coerceAtLeast(0f)
-                    val resting = (barHeight + spacing.pillMargin).toPx() * (1f - down)
+                    val resting = (barHeight + spacing.pillMargin + overSiteBar).toPx() * (1f - down)
                     val lift = maxOf(resting, held) * (1f - parkedHidden.value.coerceIn(0f, 1f))
                     layout(row, pill.height + lift.roundToInt()) { pill.place(x.roundToInt(), 0) }
                 }
@@ -994,7 +997,7 @@ fun BrowserBar(
             ToTopPlace(
                 onRight = isToTopRight,
                 lift =
-                    barHeight + spacing.pillMargin +
+                    barHeight + spacing.pillMargin + pillsLift +
                         if (toTopHasOwnRow) spacing.touchTarget + spacing.pillMargin else 0.dp,
                 goesBesideMini = goesBesideMini,
                 isMini = goesBesideMini && mode == BarMode.Collapsed && !alone,

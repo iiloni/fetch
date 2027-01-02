@@ -292,18 +292,47 @@ reasons that showed on the real engine (FET-161):
   be up. No public call asks for it again: `SessionTextInput` does, but only for a field that a touch gave the focus, not one that had it
   already, as in a pane the user comes back to.
 
-So `FetchGeckoView` keeps GeckoView's listener to itself, by overriding the public `addWindowInsetsListener`. The app makes each page's view
-shorter by what the keyboard has of it, tells the view the same number, and the view then sends GeckoView's own message for the field
-(`scrollToFocusedField`): at once, and again with the first frame at the new height, as the engine may act on the first before it knows that
-height. The message can only be sent from GeckoView's package, so that one function is in it. A GeckoView that changes the way there
+So `FetchGeckoView` keeps GeckoView's listener to itself, by overriding the public `addWindowInsetsListener`. The app tells each page's view
+what the keyboard has of it, and the view then sends GeckoView's own message for the field
+(`scrollToFocusedField`). One that gets shorter does so at once, and again with the first frame at the new height, as the engine may act on the first before
+it knows that height. The message can only be sent from GeckoView's package, so that one function is in it. A GeckoView that changes the way there
 fails the build, and one that changes the message fails `KeyboardTest`.
 
 The page sees what it would in any browser: a smaller visual viewport over the same layout, or a smaller layout if it asks for one
 (`interactive-widget`).
 
-The view changes its height once each way: when the keyboard is all the way up, and when it sets off to go. Resizing it on each frame would lay the page
-out dozens of times. Resizing it as the keyboard sets off would show an empty strip above it. A `TextureView` would stretch
+The page makes room once each way: when the keyboard is all the way up, and when it sets off to go. On each frame it would be laid
+out dozens of times, and as the keyboard sets off it would leave an empty strip above it. In a view that gets shorter, a `TextureView` would stretch
 its last frame over the new height, so that frame is held in place until the next.
+
+**What a page has at its foot moves with the bar, frame by frame.** Measured with GeckoView 162 on the emulator at 60 Hz (FET-242), from the
+page's own pixels, with a new `setVerticalClipping` on every frame:
+
+- **The engine keeps up.** What is `position: fixed` at the bottom is drawn where it was asked to be, each time, two frames later. The compositor moves
+  it, and the page is not laid out. The page hears of a `resize` of its `visualViewport` only.
+- **`dvh` follows as well**, and that does lay the page out on each frame. A page of `100dvh` with 400 messages was three to five frames behind, and
+  its longest frame took 46 ms.
+
+So the engine is told where the bar will be two frames on (`FootFollower`), and the two stay together. `setDynamicToolbarMaxHeight` stays as it is meanwhile, as each
+change of that lays every page out.
+
+**Behind a page that fits the screen, the keyboard is a toolbar to the engine, and the view keeps its height** (FET-242). A page like that, as chats with a list
+inside them are, takes what the keyboard has of it for a change of its own size. A view's new height reaches the page with Gecko's next layout of the window around it, but
+what the keyboard and the toolbar take goes straight to the page. So a shorter view came in two steps, whatever the order:
+
+- **Told of the keyboard at once,** a page as tall as the screen was taller by all of it for a frame. A list in it that was at its end lost its place.
+- **Told once the page had its new size,** it was too short for some 70 ms and then grew. Gemini took that for the keyboard going, and let go of its field.
+
+Now `PageFootRoom` adds the keyboard to the toolbar, and the page changes once. The bar is behind the keyboard, so only what the keyboard takes beyond it is
+added: a page of `100dvh` keeps its height, and one that asks to be resized (`interactive-widget=resizes-content`) ends on the keyboard. Before, it ended
+above that by what the bar had covered. The engine hears of the keyboard first, as it lays the page out by that only with the next change of the toolbar.
+
+**Every other page still gets a shorter view.** One that scrolls doesn't mind its height changing for a moment, and needs the view to be as short as it looks: the
+engine scrolls to a field, and to what Find in page finds, by the height of the view, and doesn't count what a toolbar covers. With a view of full height, a field at the
+foot of a long page stayed behind the keyboard. GeckoView doesn't say which kind a page is, so a small built-in extension (`pagefit`) does, as a field gets the focus.
+
+Asked to scroll to the field, Gecko waits for its window to change its size, for half a second at most. A view that keeps its height doesn't, so the view tells of a size one pixel shorter
+and at once of its own again (`TextureSurface.remeasure`).
 
 **Every page draws with a render backend of its own.** GeckoView 162 has all pages share two (`gfx.webrender.render-backend-thread-count`), dealt
 out in turn. Ten seconds after a page went out of sight it has that page's backend free its memory, and the backend drops the

@@ -256,6 +256,9 @@ class FakeEngineSession(
         private set
     var visibleToolbarHeight = 0
         private set
+    override var fitsScreen = false
+    var isToolbarBehindKeyboard = false
+        private set
     var isClosed = false
         private set
     var mediaPlays = 0
@@ -433,6 +436,10 @@ class FakeEngineSession(
                 startReload()
             }
         }
+    }
+
+    override fun setToolbarBehindKeyboard(behind: Boolean) {
+        isToolbarBehindKeyboard = behind
     }
 
     override fun setDynamicToolbarMaxHeight(heightPx: Int) {

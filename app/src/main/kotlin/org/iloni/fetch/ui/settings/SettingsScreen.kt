@@ -86,6 +86,7 @@ import org.iloni.fetch.core.data.settings.FloatedPageChoice
 import org.iloni.fetch.core.data.settings.LinkPreviewMode
 import org.iloni.fetch.core.data.settings.PreviewExpansion
 import org.iloni.fetch.core.data.settings.SearchEngine
+import org.iloni.fetch.core.data.settings.SiteBarStyle
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.data.settings.UrlPillSide
@@ -154,6 +155,7 @@ class SettingsActions(
     val onClearBrowsingData: (ClearBrowsingDataScope) -> Unit,
     val onOpenLink: (url: String) -> Unit,
     val onGestures: (change: (BarGestures) -> BarGestures) -> Unit = {},
+    val onSiteBarStyle: (SiteBarStyle) -> Unit = {},
     val onLinkPreviews: (LinkPreviewMode) -> Unit = {},
     val onPreviewExpansion: (PreviewExpansion) -> Unit = {},
     val onFloatedPage: (FloatedPageChoice) -> Unit = {},
