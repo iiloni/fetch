@@ -433,10 +433,13 @@ class BrowserScreenTest {
         load()
         compose.runOnIdle { session.awaitPage("https://other.example/") }
         compose.onNodeWithTag(PAGE_COVER_TAG).assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithTag(PAGE_LOADER_TAG).assertIsDisplayed()
 
         compose.runOnIdle { session.stop() }
         compose.mainClock.advanceTimeBy(10_000)
         compose.onNodeWithTag(PAGE_COVER_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(PAGE_LOADER_TAG).assertDoesNotExist()
         compose.onNodeWithText("other.example").assertIsDisplayed()
     }
 

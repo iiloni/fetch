@@ -8,8 +8,14 @@ status bar and bottom edge).
 ## The page and its cover
 
 - `BrowserScreen` shows the active tab's page through `EngineSurface`.
-- `PageCover` lies over it until its session has painted and its surface shows it: the tab's last picture, if taken in the same
-  layout, or Fetch's background. So the engine's blank colors never show.
+- `PageCover` lies over it until its session has painted and its surface shows it: the tab's last picture, blurred, if taken in the same
+  layout, or Fetch's background, with a loader over either. So the engine's blank colors never show.
+- `PictureBlur.kt` blurs the picture once, small and off the main thread, so it needs no live blur.
+- `PageCoverLook` has how much of the blur and the loader is there. A page that has to load is blurred from the picture's first frame, and gets
+  the loader after `LOADER_DELAY_MS`. One that is loaded and only waits for its surface (`PageCoverState.isBrief`) gets both after `BRIEF_MS`.
+- The tab switcher's hero draws the same look over its sharp picture, by how near it is to the page (`SwitcherPull.covers`, `drawOnHero`), so the blur
+  comes and goes on the way. A swipe's `PageFace` stays sharp and fades out over the blurred cover.
+- The loader goes with the cover, or before it once there is nothing left to wait for (`PageCoverState.isLoading`).
 - It stays, without the picture, over a session whose page never came (`EngineSessionState.isAwaited`). The controller drops the tab's
   picture once the tab is at another address without a page.
 - A page given more room (a fold, a turn, a split screen) stays in sight without the cover. Until it is laid out again, the room it

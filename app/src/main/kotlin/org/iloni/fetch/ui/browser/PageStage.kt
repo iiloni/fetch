@@ -306,7 +306,14 @@ internal fun PageStage(
                                 }
                                 // Out of sight there is nothing to cover, nor a fade to finish in sight.
                                 if (layer.isRevealed) {
-                                    PageCover(cover, content.isPrivate, Modifier.fillMaxSize(), whole)
+                                    PageCover(
+                                        cover = cover,
+                                        isPrivate = content.isPrivate,
+                                        modifier = Modifier.fillMaxSize(),
+                                        whole = whole,
+                                        looks = pull?.covers.takeIf { isLive },
+                                        speaks = hasBar,
+                                    )
                                 }
                             }
                         }

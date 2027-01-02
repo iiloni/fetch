@@ -1053,7 +1053,8 @@ internal fun Modifier.switcherZoom(transition: TabSwitcherTransition?): Modifier
  * bounds below the status bar, where the page shows) to its card's picture as the grid's zoom
  * carries it, its corners rounding to the card's as it lands. Pulled by a finger it is the live page,
  * a card with round corners from the first of the way, which gives way to the picture as it lands. Out of a pane it is
- * that from the start, with the ring of the pane that [has the focus][isFocused], which stays behind.
+ * that from the start, with the ring of the pane that [has the focus][isFocused], which stays behind. The picture of a
+ * page that is still covered blurs as it nears the page, as its cover is (`PageCoverLook`).
  */
 @Composable
 internal fun SwitcherHero(
@@ -1110,6 +1111,10 @@ internal fun SwitcherHero(
                         }
                     } else if (!drawsLive || live < 1f) {
                         drawContent()
+                        // The live page brings its own loader.
+                        transition.pull?.covers?.get(hero.tabId)?.run {
+                            drawOnHero(transition.fraction, hasLoader = !transition.byFinger)
+                        }
                     }
                     if (page != null && drawsLive) {
                         // Not the layer's own alpha: the page itself is drawn from it in the same frame.
