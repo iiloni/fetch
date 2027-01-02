@@ -34,6 +34,8 @@ dock) and 0003 (sheets at the side).
 
 - `BookmarksSheet` shows one folder at a time over its path (`FolderPathRow`), its folders two abreast where the sheet is wide enough, with a More menu
   (`LibraryMenuButton`).
+- `BookmarkEditor.kt` has a bookmark's dialog, and `AddedBookmarkEditor`, which opens it over the browser for a page that was just bookmarked:
+  `rememberBookmarkToggle` (`ui/browser/PageActions.kt`) tells `BrowserScreen` which that is.
 - `BookmarkFolders.kt` has the dialogs: a folder's name and place, the folder picker, which leaves out a folder being moved, and what
   deleting one takes along.
 - `BookmarkSelection.kt` has what can be done with several: its bar, what is asked first, and sharing. `ChosenBookmarks` is what is

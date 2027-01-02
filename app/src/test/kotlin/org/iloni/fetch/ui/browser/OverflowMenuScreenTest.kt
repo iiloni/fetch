@@ -32,6 +32,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -65,6 +66,10 @@ import org.iloni.fetch.tier.WindowGeometry
 import org.iloni.fetch.ui.HOLD_TOOLTIP_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.extensions.AD_BLOCKER_BANNER_TAG
+import org.iloni.fetch.ui.library.BOOKMARK_ADDED_TAG
+import org.iloni.fetch.ui.library.BOOKMARK_DELETE_TAG
+import org.iloni.fetch.ui.library.BOOKMARK_SAVE_TAG
+import org.iloni.fetch.ui.library.BOOKMARK_TITLE_FIELD_TAG
 import org.iloni.fetch.ui.library.FakeBookmarkRepository
 import org.iloni.fetch.ui.library.FakeHistoryRepository
 import org.iloni.fetch.ui.library.FakeShortcutRepository
@@ -181,7 +186,14 @@ class OverflowMenuScreenTest {
             assertEquals("https://example.com/article", saved.url)
             assertEquals("An article", saved.title)
         }
-        // The menu stays open, with the star filled.
+        // The bookmark's editor takes the menu's place.
+        compose.onNodeWithTag(BOOKMARK_ADDED_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(MENU_BOOKMARK_TAG).assertDoesNotExist()
+        compose.onNodeWithTag(BOOKMARK_SAVE_TAG).performClick()
+        compose.onNodeWithTag(BOOKMARK_ADDED_TAG).assertDoesNotExist()
+
+        // Taking it back leaves the menu open, to show the star empty.
+        openMenu()
         compose.onNodeWithTag(MENU_BOOKMARK_TAG).assertContentDescriptionEquals("Remove bookmark").performClick()
         compose.runOnIdle { assertTrue(bookmarks.state.value.isEmpty()) }
         compose.onNodeWithTag(MENU_BOOKMARK_TAG).assertContentDescriptionEquals("Bookmark this page")
@@ -200,7 +212,31 @@ class OverflowMenuScreenTest {
 
         compose.runOnIdle { slow.release() }
         compose.runOnIdle { assertEquals(1, slow.state.value.size) }
-        compose.onNodeWithTag(MENU_BOOKMARK_TAG).assertContentDescriptionEquals("Remove bookmark")
+        compose.onNodeWithTag(BOOKMARK_ADDED_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun theEditorChangesOrRemovesTheBookmarkJustAdded() {
+        show()
+        load("https://example.com/article", title = "An article")
+        openMenu()
+        compose.onNodeWithTag(MENU_BOOKMARK_TAG).performClick()
+        compose.onNodeWithText("Bookmark added").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
+        compose.onNodeWithTag(BOOKMARK_TITLE_FIELD_TAG).performTextReplacement("Read later")
+        compose.onNodeWithTag(BOOKMARK_SAVE_TAG).performClick()
+        compose.runOnIdle {
+            val saved = bookmarks.state.value.single()
+            assertEquals("Read later", saved.title)
+            assertEquals("https://example.com/article", saved.url)
+            bookmarks.state.value = emptyList()
+        }
+
+        openMenu()
+        compose.onNodeWithTag(MENU_BOOKMARK_TAG).performClick()
+        compose.onNodeWithTag(BOOKMARK_DELETE_TAG).performClick()
+        compose.onNodeWithTag(BOOKMARK_ADDED_TAG).assertDoesNotExist()
+        compose.runOnIdle { assertTrue(bookmarks.state.value.isEmpty()) }
     }
 
     @Test

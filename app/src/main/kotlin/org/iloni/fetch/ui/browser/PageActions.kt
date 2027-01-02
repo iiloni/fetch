@@ -69,20 +69,21 @@ internal class PageToggle(
     val toggle: () -> Unit,
 )
 
-/** The bookmark of the page at [url], followed while [watched]. */
+/** The bookmark of the page at [url], followed while [watched]. Giving it one tells [onAdd] which, once it is there. */
 @Composable
 internal fun rememberBookmarkToggle(
     bookmarks: BookmarkRepository,
     url: String,
     title: String,
     watched: Boolean,
+    onAdd: (id: Long) -> Unit = {},
 ): PageToggle =
     rememberPageToggle(
         source = bookmarks,
         url = url,
         watched = watched,
         isOn = { bookmarks.isBookmarked(url) },
-        change = { from -> bookmarks.toggle(url, title, from) },
+        change = { from -> bookmarks.toggle(url, title, from)?.let(onAdd) },
     )
 
 /** The new tab page's shortcut to the page at [url], followed while [watched]. */

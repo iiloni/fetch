@@ -225,7 +225,7 @@ From top to bottom:
 - **On a phone on its side** the switches and settings share a row, or with six settings the switches and places, so that all of it fits. In another **short window** what is
   between the two rows of icons scrolls, starting at its end, and dissolves into the glass where there is more. Where the text is too large for all this, that
   part is a list, and the icons over it name themselves while held, as those under it do **(default)**.
-- The star and the pin leave the menu open, to show the change. Everything else closes it.
+- The pin leaves the menu open, to show the change, and so does the star when it takes a bookmark away. Everything else closes it.
 
 ### Reopening a closed tab
 
@@ -768,6 +768,9 @@ Two sheets opened from the menu:
   bookmarks, and a
   dialog to add, edit or delete a bookmark. Each bookmark can be pinned to the new tab page
   from the list or the dialog **(default)**.
+  - **Bookmarking a page opens its bookmark's dialog**, from the menu, a button of the bar or a hold: it is bookmarked already, and can be
+    renamed, put in a folder or removed there. Done, Back and a tap outside keep it. Bookmarking several tabs from the
+    switcher opens none **(default)**.
   - **Folders nest** to any depth. A tap opens one, coming in from the end, and the path under its name, Back or the dock's
     arrow leads out again, before Back closes the sheet. A folder can be added, renamed, moved with all
     that is in it (never into itself) and deleted. A bookmark's dialog chooses its folder, or

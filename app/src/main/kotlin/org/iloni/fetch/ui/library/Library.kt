@@ -22,19 +22,20 @@ class LibraryRepositories(
 
 /**
  * The menu's star: bookmarks the page, or removes every bookmark of exactly [url] if it is
- * bookmarked already. [title] names a new bookmark; one without a title is named by its address.
+ * bookmarked already. [title] names a new bookmark; one without a title is named by its address. Returns the id of
+ * the one it added.
  */
 internal suspend fun BookmarkRepository.toggle(
     url: String,
     title: String,
     bookmarked: Boolean,
-) {
+): Long? =
     if (bookmarked) {
         bookmarks(url).first().filter { it.url == url }.forEach { delete(it.id) }
+        null
     } else {
         add(title.ifBlank { displayUrl(url) }, url)
     }
-}
 
 /** Whether a bookmark read from a file may point at [url]: a web page, with a site to go to. */
 internal fun isBookmarkableAddress(url: String): Boolean = LinkKind.of(url) == LinkKind.Web && webHost(url) != null

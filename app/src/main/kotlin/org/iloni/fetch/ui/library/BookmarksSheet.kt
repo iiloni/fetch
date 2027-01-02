@@ -1013,125 +1013,6 @@ private fun PinButton(
     }
 }
 
-@Composable
-private fun BookmarkEditorDialog(
-    tree: BookmarkTree,
-    initial: Bookmark?,
-    initiallyPinned: Boolean,
-    defaultFolderId: Long?,
-    onAddFolder: AddFolder,
-    onDismiss: () -> Unit,
-    onSave: (BookmarkDraft) -> Unit,
-    onDelete: (() -> Unit)?,
-) {
-    val colors = FetchTheme.colors
-    var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
-    var url by rememberSaveable(initial?.id) { mutableStateOf(initial?.url.orEmpty()) }
-    var folderId by
-        rememberSaveable(initial?.id) { mutableStateOf(if (initial != null) initial.folderId else defaultFolderId) }
-    var pickingFolder by rememberSaveable { mutableStateOf(false) }
-    var pinned by rememberSaveable(initial?.id) { mutableStateOf(initiallyPinned) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = FetchTheme.shapes.dialog,
-        containerColor = colors.surfaceElevated,
-        title = {
-            Text(
-                text = stringResource(if (initial == null) R.string.bookmarks_add else R.string.bookmarks_edit),
-                style = FetchTheme.typography.title,
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(FetchTheme.spacing.sm)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(stringResource(R.string.bookmarks_field_title)) },
-                    singleLine = true,
-                    shape = FetchTheme.shapes.control,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    modifier = Modifier.fillMaxWidth().testTag(BOOKMARK_TITLE_FIELD_TAG),
-                )
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text(stringResource(R.string.bookmarks_field_url)) },
-                    singleLine = true,
-                    shape = FetchTheme.shapes.control,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                    modifier = Modifier.fillMaxWidth().testTag(BOOKMARK_URL_FIELD_TAG),
-                )
-                FolderField(
-                    tree = tree,
-                    folderId = folderId,
-                    onClick = { pickingFolder = true },
-                    modifier = Modifier.padding(top = FetchTheme.spacing.sm),
-                )
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = FetchTheme.spacing.touchTarget)
-                            .toggleable(value = pinned, role = Role.Switch, onValueChange = { pinned = it }),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.bookmarks_pin_to_new_tab),
-                        style = FetchTheme.typography.body,
-                        color = colors.content,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(checked = pinned, onCheckedChange = null)
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = url.isNotBlank(),
-                onClick = {
-                    val normalizedUrl = normalizeUrlInput(url)
-                    onSave(
-                        BookmarkDraft(
-                            id = initial?.id,
-                            title = title.trim().ifEmpty { displayUrl(normalizedUrl) },
-                            url = normalizedUrl,
-                            folderId = folderId,
-                            pinned = pinned,
-                        ),
-                    )
-                },
-            ) {
-                Text(stringResource(R.string.bookmarks_save))
-            }
-        },
-        dismissButton = {
-            Row {
-                if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
-                        Text(stringResource(R.string.bookmarks_delete), color = colors.destructive)
-                    }
-                }
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.library_cancel))
-                }
-            }
-        },
-    )
-    if (pickingFolder) {
-        FolderPickerDialog(
-            tree = tree,
-            selected = folderId,
-            onPick = {
-                folderId = it
-                pickingFolder = false
-            },
-            onAddFolder = onAddFolder,
-            onDismiss = { pickingFolder = false },
-        )
-    }
-}
-
 private fun BookmarkFolder.matches(query: String): Boolean = name.contains(query.trim(), ignoreCase = true)
 
 private fun Bookmark.matches(query: String): Boolean {
@@ -1168,8 +1049,6 @@ private val TWO_COLUMNS_FROM = 560.dp
 private val PIN_SIZE = 22.dp
 
 internal const val BOOKMARK_LIST_TAG = "bookmark_list"
-internal const val BOOKMARK_TITLE_FIELD_TAG = "bookmark_title_field"
-internal const val BOOKMARK_URL_FIELD_TAG = "bookmark_url_field"
 internal const val BOOKMARKS_NEW_FOLDER_TAG = "bookmarks_new_folder"
 internal const val BOOKMARKS_EDIT_FOLDER_TAG = "bookmarks_edit_folder"
 internal const val BOOKMARKS_SORT_TAG = "bookmarks_sort"

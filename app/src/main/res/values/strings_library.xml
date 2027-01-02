@@ -19,6 +19,10 @@
 
     <string name="bookmarks_title">Bookmarks</string>
     <string name="bookmarks_add">Add bookmark</string>
+    <!-- The dialog that opens once a page is bookmarked. Leaving it in any way but Remove keeps the bookmark. -->
+    <string name="bookmarks_added">Bookmark added</string>
+    <string name="bookmarks_done">Done</string>
+    <string name="bookmarks_remove">Remove</string>
     <string name="bookmarks_edit">Edit bookmark</string>
     <string name="bookmarks_delete">Delete</string>
     <string name="bookmarks_save">Save</string>
