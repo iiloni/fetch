@@ -8,7 +8,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
-import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -231,8 +230,8 @@ class BarButtonsScreenTest {
         }
         compose.waitForIdle()
         compose.onNodeWithTag(NAV_PILL_TAG).assertDoesNotExist()
-        // Dimmed, it can still be held.
-        button(BarAction.Forward).assertHasNoClickAction()
+        // Dimmed, it has nothing to show when held either.
+        button(BarAction.Forward).assertIsNotEnabled()
     }
 
     @Test

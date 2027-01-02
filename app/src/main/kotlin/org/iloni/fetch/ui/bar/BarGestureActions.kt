@@ -1,6 +1,7 @@
 package org.iloni.fetch.ui.bar
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.layout.LayoutCoordinates
 import org.iloni.fetch.core.data.settings.BarAction
 
 /**
@@ -12,8 +13,12 @@ class GestureAction(
     val label: String?,
     /** What to say once it is done, for one that nothing on the screen shows. */
     val done: String?,
+    /** Follows the button on the bar that has this, for what opens over that. */
+    val onPlace: ((LayoutCoordinates) -> Unit)?,
     val onPerform: () -> Unit,
 ) {
+    constructor(label: String?, done: String?, onPerform: () -> Unit) : this(label, done, onPlace = null, onPerform)
+
     constructor(label: String?, onPerform: () -> Unit) : this(label, done = null, onPerform)
 }
 

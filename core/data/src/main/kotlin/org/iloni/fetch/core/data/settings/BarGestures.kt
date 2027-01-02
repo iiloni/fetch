@@ -84,6 +84,11 @@ enum class ButtonHold(
     BookmarkPage("bookmark_page"),
     Bookmarks("bookmarks"),
     SearchBookmarks("search_bookmarks"),
+
+    /** The pages that the button leads to in the tab, to go straight to one. */
+    TabHistory("tab_history"),
+
+    /** Every tab's. */
     History("history"),
     SearchHistory("search_history"),
 
@@ -122,7 +127,7 @@ val BarAction.holds: List<ButtonHold>
             }
 
             BarAction.Back, BarAction.Forward -> {
-                listOf(ButtonHold.History, ButtonHold.SearchHistory, ButtonHold.Off)
+                listOf(ButtonHold.TabHistory, ButtonHold.History, ButtonHold.SearchHistory, ButtonHold.Off)
             }
 
             BarAction.Reload -> {

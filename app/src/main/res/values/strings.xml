@@ -35,6 +35,10 @@
     <!-- What holding a button on the bar does. -->
     <string name="hold_hard_reload">Hard reload</string>
     <string name="hold_search_bookmarks">Search bookmarks</string>
+    <string name="hold_tab_history">Tab history</string>
+    <string name="tab_history_back">Pages to go back to</string>
+    <string name="tab_history_forward">Pages to go forward to</string>
+    <string name="tab_history_closes_tab">Closes this tab</string>
     <string name="hold_search_history">Search history</string>
     <string name="hold_downloads_folder">Downloads folder</string>
     <string name="hold_downloads_folder_none">No app can show the Downloads folder</string>

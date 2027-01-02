@@ -52,6 +52,7 @@ import org.iloni.fetch.core.engine.DesktopModePolicy
 import org.iloni.fetch.core.engine.DevConsoleBridge
 import org.iloni.fetch.core.engine.DownloadRequest
 import org.iloni.fetch.core.engine.EngineEvent
+import org.iloni.fetch.core.engine.EngineHistoryPage
 import org.iloni.fetch.core.engine.EngineNavigation
 import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionSnapshot
@@ -1335,6 +1336,23 @@ class BrowserController(
     fun goForward() {
         pointAtCurrentSite()
         mutableSession.value?.goForward()
+    }
+
+    /** Goes straight to [page], one of the [EngineSession.historyPages] of the active tab. */
+    fun goToHistoryPage(page: EngineHistoryPage) {
+        pointAtCurrentSite()
+        mutableSession.value?.goToHistoryPage(page)
+    }
+
+    /** The page that [backFromFirstPage] shows, as the tab it is or was. Null where it leads to another app, or nowhere. */
+    fun pageBeforeFirst(): TabModel? {
+        val state = mutableTabs.value
+        val tab = state.activeTab ?: return null
+        return when (state.backFromFirstPage) {
+            TabBack.ReturnToPage -> live[tab.id]?.before?.tab
+            TabBack.ReturnToOpener -> tab.parentId?.let(state::find)
+            TabBack.ReturnToApp, null -> null
+        }
     }
 
     /**

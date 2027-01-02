@@ -18,6 +18,7 @@ import org.iloni.fetch.core.engine.EngineActivityLauncher
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineFavicon
 import org.iloni.fetch.core.engine.EngineFindState
+import org.iloni.fetch.core.engine.EngineHistoryPage
 import org.iloni.fetch.core.engine.EngineInfo
 import org.iloni.fetch.core.engine.EngineNavigation
 import org.iloni.fetch.core.engine.EnginePermissionRequest
@@ -28,6 +29,7 @@ import org.iloni.fetch.core.engine.EngineSession
 import org.iloni.fetch.core.engine.EngineSessionSnapshot
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.ExternalLink
+import org.iloni.fetch.core.engine.HistoryDirection
 import org.iloni.fetch.core.engine.ImageProblem
 import org.iloni.fetch.core.engine.LanguagePair
 import org.iloni.fetch.core.engine.LinkKind
@@ -416,6 +418,28 @@ class FakeEngineSession(
             request(EngineNavigation(history[index], isDirect = true))
             navigate()
         }
+    }
+
+    /** The titles that pages in the history have given, and the addresses of those the user never touched. */
+    private val historyTitles = mutableMapOf<String, String>()
+    val untouchedPages = mutableSetOf<String>()
+
+    override suspend fun historyPages(direction: HistoryDirection): List<EngineHistoryPage> {
+        val places =
+            when (direction) {
+                HistoryDirection.Back -> (0 until index).reversed()
+                HistoryDirection.Forward -> index + 1..history.lastIndex
+            }
+        return places
+            .filter { it == 0 || it == history.lastIndex || history[it] !in untouchedPages }
+            .map { EngineHistoryPage(it, history[it], historyTitles[history[it]].orEmpty()) }
+    }
+
+    override fun goToHistoryPage(page: EngineHistoryPage) {
+        if (history.getOrNull(page.index) != page.url) return
+        index = page.index
+        request(EngineNavigation(page.url, isDirect = true))
+        navigate()
     }
 
     override fun setDesktopMode(
@@ -819,6 +843,7 @@ class FakeEngineSession(
 
     /** The page finished loading (having drawn), with [title] if given. */
     fun finishLoading(title: String? = null) {
+        if (title != null) historyTitles[state.value.url] = title
         mutableState.update {
             it.copy(
                 isLoading = false,

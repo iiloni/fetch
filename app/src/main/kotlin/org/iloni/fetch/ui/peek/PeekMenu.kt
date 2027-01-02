@@ -2,6 +2,7 @@ package org.iloni.fetch.ui.peek
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -50,7 +51,7 @@ import kotlin.math.roundToInt
  * What to do with the address of a preview's page: a menu that rises out of the site in the preview's controls, under the
  * whole [url]. Lay it over the window and its controls. It is in their window rather than one of its own, which
  * would take the keyboard from the page. A parked preview's pill has one like it ([ParkedPeekMenu]),
- * and so has a closed tab's.
+ * and so has a closed tab's. Back and Forward have one of pages.
  */
 @Composable
 internal fun PeekMenu(
@@ -64,6 +65,35 @@ internal fun PeekMenu(
     title: String = stringResource(R.string.link_menu),
     /** Whether what it lies on is what its glass would blur: the page, and not a preview over that. */
     isOverPage: Boolean = false,
+) = PeekMenuFrame(open, anchor, onDismiss, title, isOverPage, modifier) {
+    val spacing = FetchTheme.spacing
+    Text(
+        text = displayUrl(url),
+        style = FetchTheme.typography.caption,
+        color = FetchTheme.colors.contentMuted,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier =
+            Modifier
+                .padding(horizontal = spacing.lg, vertical = spacing.md)
+                .testTag(PEEK_MENU_URL_TAG),
+    )
+    HorizontalDivider(color = FetchTheme.colors.glassBorder)
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = spacing.xs)) {
+        items.forEach { MenuRow(it, live = open) }
+    }
+}
+
+/** The glass of a [PeekMenu] over its [anchor], and how it comes and goes, with any [content]. */
+@Composable
+internal fun PeekMenuFrame(
+    open: Boolean,
+    anchor: () -> Rect,
+    onDismiss: () -> Unit,
+    title: String,
+    isOverPage: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     val back = rememberBackPreview()
     val popover = rememberFetchPopover(open, back = { back.progress })
@@ -72,7 +102,6 @@ internal fun PeekMenu(
     // Only there while it is open, so that it has Back before the preview, whose own step was there first.
     if (open) BackStepHandler(BackStep(back, onDismiss))
     val spacing = FetchTheme.spacing
-    val colors = FetchTheme.colors
     val insets = WindowInsets.safeDrawing
     var pivot by remember { mutableStateOf(TransformOrigin(0.5f, 1f)) }
     Box(modifier.fillMaxSize()) {
@@ -112,23 +141,8 @@ internal fun PeekMenu(
                     .consumeTaps()
                     .testTag(PEEK_MENU_TAG)
                     .then(if (open) Modifier.semantics { paneTitle = title } else Modifier.clearAndSetSemantics {}),
-            ) {
-                Text(
-                    text = displayUrl(url),
-                    style = FetchTheme.typography.caption,
-                    color = colors.contentMuted,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier =
-                        Modifier
-                            .padding(horizontal = spacing.lg, vertical = spacing.md)
-                            .testTag(PEEK_MENU_URL_TAG),
-                )
-                HorizontalDivider(color = colors.glassBorder)
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = spacing.xs)) {
-                    items.forEach { MenuRow(it, live = open) }
-                }
-            }
+                content = content,
+            )
         }
     }
 }

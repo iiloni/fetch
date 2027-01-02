@@ -32,6 +32,7 @@ import org.iloni.fetch.core.engine.DesktopModePolicy
 import org.iloni.fetch.core.engine.EngineEvent
 import org.iloni.fetch.core.engine.EngineFavicon
 import org.iloni.fetch.core.engine.EngineFindState
+import org.iloni.fetch.core.engine.EngineHistoryPage
 import org.iloni.fetch.core.engine.EngineNavigation
 import org.iloni.fetch.core.engine.EnginePermissionRequest
 import org.iloni.fetch.core.engine.EnginePromptRequest
@@ -42,6 +43,7 @@ import org.iloni.fetch.core.engine.EngineSessionSnapshot
 import org.iloni.fetch.core.engine.EngineSessionState
 import org.iloni.fetch.core.engine.ExternalApps
 import org.iloni.fetch.core.engine.ExternalLink
+import org.iloni.fetch.core.engine.HistoryDirection
 import org.iloni.fetch.core.engine.LanguagePair
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.LinkTap
@@ -489,33 +491,53 @@ internal class GeckoEngineSession(
         earlySteps.take {
             // Gecko passes over pages the user never touched, but the one left for the new tab page is what they want back.
             val skipsUntouched = !state.value.isBlank
-            expectHistory(offset = -1, skipsUntouched)
+            expectHistory(historyPage(offset = -1, skipsUntouched))
             session.goBack(skipsUntouched)
         }
 
     override fun goForward() =
         earlySteps.take {
-            expectHistory(offset = 1)
+            expectHistory(historyPage(offset = 1, skipsUntouched = true))
             session.goForward()
         }
 
+    override suspend fun historyPages(direction: HistoryDirection): List<EngineHistoryPage> {
+        // A restored page on its way has the history it was restored with, which Gecko may not have taken up yet.
+        val isFresh = !firstPage.awaitsRestored && refreshSavedState(HISTORY_TIMEOUT_MS)
+        val history = savedState ?: return emptyList()
+        val current = history.currentPage() ?: return emptyList()
+        if (!isFresh && current.url != state.value.url) return emptyList()
+        val entries = history.entries()
+        // As for goBack: the page left for the new tab page counts, touched or not.
+        val skipsNearest = direction == HistoryDirection.Forward || !state.value.isBlank
+        return historySteps(current.index, direction, current.count, skipsNearest) { entries.wasUsed(it) }
+            .map { EngineHistoryPage(it, history[it].uri.orEmpty(), history[it].title.orEmpty()) }
+    }
+
+    override fun goToHistoryPage(page: EngineHistoryPage) =
+        earlySteps.take {
+            val history = savedState
+            if (closed || history?.getOrNull(page.index)?.uri != page.url) return@take
+            expectHistory(historyPageAt(history, page.index))
+            session.gotoHistoryIndex(page.index)
+        }
+
     /**
-     * Gecko does not ask about pages from its history, so their layout is chosen here. [offset] is 1 or -1.
+     * Gecko does not ask about pages from its history, so the layout of the [destination] is chosen here.
      * An entry of the page on screen (`pushState`, a part of the page) loads nothing, and one that is not known
      * may be such: the page keeps its layout then.
      */
-    private fun expectHistory(
-        offset: Int,
-        skipsUntouched: Boolean = true,
-    ) {
-        val destination = historyPage(offset, skipsUntouched)
+    private fun expectHistory(destination: HistoryPage?) {
         mutableState.update { pageLoad.expected(it, destination?.url) }
         if (destination == null || destination.isSameDocument) return
         val desktop = modeFor(LinkRequest(destination.url, isDirectNavigation = true).toNavigation())
         layoutMode.setOff(desktop, destination.url)
     }
 
-    /** What Gecko last told of its history is only trusted once that has caught up with the page showing. */
+    /**
+     * Where a step leads, with [offset] 1 or -1. What Gecko last told of its history is only trusted once that has caught
+     * up with the page showing.
+     */
     private fun historyPage(
         offset: Int,
         skipsUntouched: Boolean,
@@ -524,14 +546,19 @@ internal class GeckoEngineSession(
         val current = history.currentIndex
         if (history.getOrNull(current)?.uri != state.value.url) return null
         val entries = history.entries()
-        val index =
-            historyDestination(current, offset, history.size) {
-                !skipsUntouched ||
-                    entries.getOrNull(it)?.wasUsed ?: true
-            }
+        val index = historyDestination(current, offset, history.size) { !skipsUntouched || entries.wasUsed(it) }
+        return historyPageAt(history, index)
+    }
+
+    private fun historyPageAt(
+        history: GeckoSession.SessionState,
+        index: Int,
+    ): HistoryPage? {
         val url = history.getOrNull(index)?.uri ?: return null
+        val entries = history.entries()
         val document = entries.getOrNull(index)?.document
-        return HistoryPage(url, isSameDocument = document != null && document == entries.getOrNull(current)?.document)
+        val current = entries.getOrNull(history.currentIndex)?.document
+        return HistoryPage(url, isSameDocument = document != null && document == current)
     }
 
     /** Has the engine tell of its history now rather than seconds later, which is too late for a quick Back. */
@@ -646,13 +673,16 @@ internal class GeckoEngineSession(
     }
 
     override suspend fun snapshot(): EngineSessionSnapshot? {
-        if (!closed && session.isOpen) {
-            val before = stateUpdates.value
-            session.flushSessionState()
-            // Gecko answers with an update; without one, the last it sent is moments old at most.
-            withTimeoutOrNull(FLUSH_TIMEOUT_MS) { stateUpdates.first { it != before } }
-        }
+        refreshSavedState(FLUSH_TIMEOUT_MS)
         return wholeState()?.let(::GeckoSnapshot)
+    }
+
+    /** Brings [savedState] up to date. False without an answer in time: the last that Gecko sent is moments old at most. */
+    private suspend fun refreshSavedState(timeoutMs: Long): Boolean {
+        if (closed || !session.isOpen) return false
+        val before = stateUpdates.value
+        session.flushSessionState()
+        return withTimeoutOrNull(timeoutMs) { stateUpdates.first { it != before } } != null
     }
 
     override fun restore(snapshot: EngineSessionSnapshot): Boolean =
@@ -1499,6 +1529,9 @@ internal class GeckoEngineSession(
         /** How long [snapshot] waits for the engine's latest state. */
         const val FLUSH_TIMEOUT_MS = 1_000L
 
+        /** The user is holding a button meanwhile. */
+        const val HISTORY_TIMEOUT_MS = 500L
+
         /** How long a window may stay empty: sites ask their server where to send it, over a slow network too. */
         const val EMPTY_WINDOW_MS = 30_000L
 
@@ -1781,6 +1814,9 @@ internal data class HistoryEntry(
     val document: Long?,
 )
 
+/** Gecko takes an entry that it says nothing of for one that was used. */
+private fun List<HistoryEntry>.wasUsed(index: Int): Boolean = getOrNull(index)?.wasUsed ?: true
+
 internal fun historyEntries(sessionState: String): List<HistoryEntry> {
     val entries = JSONObject(sessionState).optJSONObject("history")?.optJSONArray("entries") ?: return emptyList()
     return (0 until entries.length()).map {
@@ -1806,6 +1842,24 @@ internal fun historyDestination(
     var index = current + offset
     while (index in 1 until count - 1 && !wasUsed(index)) index += offset
     return index
+}
+
+/**
+ * Every entry that Back or Forward stops at on the way from [current], the nearest first. Without [skipsNearest]
+ * the first step leads to the very next one, used or not.
+ */
+internal fun historySteps(
+    current: Int,
+    direction: HistoryDirection,
+    count: Int,
+    skipsNearest: Boolean = true,
+    wasUsed: (Int) -> Boolean,
+): List<Int> {
+    val offset = if (direction == HistoryDirection.Back) -1 else 1
+    val nearest = historyDestination(current, offset, count) { !skipsNearest || wasUsed(it) }
+    return generateSequence(nearest) { historyDestination(it, offset, count, wasUsed) }
+        .takeWhile { it in 0 until count }
+        .toList()
 }
 
 /** Where the link is in the window, on the page [view] shows. */

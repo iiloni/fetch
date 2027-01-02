@@ -398,6 +398,7 @@ class DataStoreSettingsRepositoryTest {
                 "bookmark_page",
                 "bookmarks",
                 "search_bookmarks",
+                "tab_history",
                 "history",
                 "search_history",
                 "new_tab",
@@ -418,8 +419,8 @@ class DataStoreSettingsRepositoryTest {
     fun everyButtonStartsWithItsFirstHoldAndCanHaveItOff() {
         assertEquals(
             mapOf(
-                BarAction.Back to ButtonHold.History,
-                BarAction.Forward to ButtonHold.History,
+                BarAction.Back to ButtonHold.TabHistory,
+                BarAction.Forward to ButtonHold.TabHistory,
                 BarAction.Reload to ButtonHold.HardReload,
                 BarAction.Share to ButtonHold.CopyAddress,
                 BarAction.Bookmark to ButtonHold.Bookmarks,
@@ -445,6 +446,21 @@ class DataStoreSettingsRepositoryTest {
         assertEquals(ButtonHold.Off, BarGestures().buttonHold(BarAction.PinPage))
         assertEquals(ButtonHold.Off, BarGestures().buttonHold(BarAction.ReopenTab))
     }
+
+    /** History was the first choice before the tab's own came to be (FET-241). */
+    @Test
+    fun aHistoryHoldChosenBeforeThereWasTheTabsOwnIsKept() =
+        runTest {
+            val store = store()
+            store.edit { it[stringPreferencesKey("gesture_hold_button_back")] = "history" }
+            val gestures =
+                DataStoreSettingsRepository(store)
+                    .settings
+                    .first()
+                    .gestures
+            assertEquals(ButtonHold.History, gestures.buttonHold(BarAction.Back))
+            assertEquals(ButtonHold.TabHistory, gestures.buttonHold(BarAction.Forward))
+        }
 
     @Test
     fun aButtonsHoldIsKeptApartFromTheOthers() =
