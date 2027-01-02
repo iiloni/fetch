@@ -10,6 +10,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,6 +26,7 @@ import org.iloni.fetch.ui.bar.ADDRESS_TAG
 import org.iloni.fetch.ui.bar.MENU_BUTTON_TAG
 import org.iloni.fetch.ui.browser.MENU_SETTINGS_TAG
 import org.iloni.fetch.ui.settings.SETTINGS_BACK_TAG
+import org.iloni.fetch.ui.settings.SETTINGS_LIST_TAG
 import org.iloni.fetch.ui.settings.SETTINGS_PAGE_SELECTOR_TAG
 import org.iloni.fetch.ui.settings.SETTINGS_TAG
 import org.iloni.fetch.ui.settings.SettingsPage
@@ -137,6 +140,8 @@ class MainActivitySettingsTest {
         openSettings()
         compose.openSettingsPage(SettingsPage.Appearance)
         compose.onNodeWithTag(appIconTag(AppIcon.Dev)).performScrollTo().assertIsSelected()
+        // Scrolled to, it can still lie under the page selector: the page's end is clear of it.
+        compose.onNodeWithTag(SETTINGS_LIST_TAG).performTouchInput { swipeUp() }
 
         compose.onNodeWithTag(appIconTag(AppIcon.Stable)).performClick()
 

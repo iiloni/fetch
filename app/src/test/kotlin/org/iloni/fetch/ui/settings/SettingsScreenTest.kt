@@ -77,6 +77,7 @@ import org.iloni.fetch.core.data.settings.TabCountHold
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.data.settings.VideoControlsMode
 import org.iloni.fetch.core.design.BlackFetchColors
 import org.iloni.fetch.core.design.DarkFetchColors
 import org.iloni.fetch.core.design.FetchTheme
@@ -228,6 +229,18 @@ class SettingsScreenTest {
         row(searchEngineTag(SearchEngines.Kagi)).assertIsSelected()
         row(searchEngineTag(SearchEngines.Google)).assertIsNotSelected()
         compose.onNodeWithText("kagi.com").assertIsDisplayed()
+    }
+
+    @Test
+    fun videoControlsAreBehindAButtonUntilTheUserSaysOtherwise() {
+        show()
+        page(SettingsPage.Appearance)
+        row(videoControlsTag(VideoControlsMode.Button)).assertIsSelected()
+        for (mode in VideoControlsMode.entries) {
+            row(videoControlsTag(mode)).performClick()
+            compose.runOnIdle { assertEquals(mode, current.videoControls) }
+            row(videoControlsTag(mode)).assertIsSelected()
+        }
     }
 
     @Test
@@ -999,7 +1012,7 @@ class SettingsScreenTest {
         show()
         page(SettingsPage.Appearance)
         compose.onNodeWithText("App icon").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithContentDescription("Dev app icon").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Dev app icon").performScrollTo().assertIsDisplayed()
         row(appIconTag(AppIcon.Dev)).assertIsSelected().assertTextEquals("Dev")
         row(appIconTag(AppIcon.Stable)).assertIsNotSelected().assertTextEquals("Stable")
         row(appIconTag(AppIcon.Preview)).assertIsNotSelected().assertTextEquals("Preview")

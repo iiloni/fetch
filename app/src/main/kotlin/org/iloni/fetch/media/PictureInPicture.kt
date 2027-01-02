@@ -2,10 +2,12 @@ package org.iloni.fetch.media
 
 import android.app.Activity
 import android.app.PictureInPictureParams
+import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Log
 import android.util.Rational
 import org.iloni.fetch.core.engine.EngineSessionState
+import org.iloni.fetch.core.engine.PageVideo
 
 /**
  * How the activity should go to picture-in-picture (spec: Media): on its own when the user
@@ -57,9 +59,23 @@ fun clampedAspectRatio(
     }
 }
 
+/** Shrinks the activity to picture-in-picture at the user's word, in the shape of [video]; it may have no sound, and be paused. */
+fun Activity.enterPictureInPicture(video: PageVideo) {
+    val (width, height) = clampedAspectRatio(video.width, video.height)
+    try {
+        enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(width, height)).build())
+    } catch (e: IllegalStateException) {
+        Log.w(LOG_TAG, "Picture-in-picture is not available", e)
+    }
+}
+
+/** Whether the device has picture-in-picture at all. */
+val Context.hasPictureInPicture: Boolean
+    get() = packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
 /** Applies [spec] to the activity, where the device supports picture-in-picture at all. */
 fun Activity.applyPictureInPicture(spec: PictureInPictureSpec) {
-    if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) return
+    if (!hasPictureInPicture) return
     val params =
         PictureInPictureParams
             .Builder()

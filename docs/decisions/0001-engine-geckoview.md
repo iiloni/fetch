@@ -143,6 +143,11 @@ site's `SameSite=Strict` cookies. So it loads with a referrer that is no website
 cross-site. Within one site, where that would leave cookies behind that belong with the link, the engine follows it
 itself. A copy of the extension that a run left installed is removed at the next start. Without the extension, or before it has started, links open as usual.
 
+**Fetch's video controls go by a built-in extension, not the media session.** GeckoView's `MediaSession` can play, pause and seek, but has no call for the speed. It tells a position only if the
+page reports one, and is never active for a video without sound. So `assets/extensions/videocontrols` works on the video element itself, as the engine's own controls do, in the frame that is fullscreen. It never touches
+what protects a video. Two players' controls cannot share a tap, and a paused player keeps its own up, so Fetch's hide the site's while they show. That takes a style sheet of the user's origin
+(`tabs.insertCSS`): the page's own rules, its content policy and shadow trees have no say in it. It was tried in desktop Firefox 162 with a player of a site's own, the engine's controls, a closed shadow tree and an embedded player.
+
 **A link that the page opens itself is told by its call.** Some sites call a tap on a link off and open its address with
 `window.open(link.href, "_blank", "noopener")`. A sign-in opens the same way but for `noopener`, with which `window.open` returns null and the new page has no
 `opener`. That is what tells the two apart, and only the call has it: Gecko hands GeckoView the flag (`createContentWindow`), which drops it. A

@@ -1,6 +1,5 @@
 package org.iloni.fetch.core.engine.gecko
 
-import android.util.Log
 import androidx.compose.ui.geometry.Rect
 import org.iloni.fetch.core.engine.LinkKind
 import org.iloni.fetch.core.engine.LinkPreviews
@@ -22,25 +21,9 @@ import org.mozilla.geckoview.WebExtension
  * once one is open. Pages open by then take part at once. Methods run on the main thread.
  */
 internal class LinkPreviewHelper(
-    private val extension: Extension,
+    private val extension: OptionalExtension,
 ) {
-    constructor(runtime: GeckoRuntime) : this(BuiltIn(runtime))
-
-    /** The packaged extension, as far as the helper needs it. */
-    interface Extension {
-        /** Looks for one that an earlier run of the app has left installed. */
-        fun find(onDone: (isInstalled: Boolean) -> Unit)
-
-        fun install(onDone: (isInstalled: Boolean) -> Unit)
-
-        fun uninstall(onDone: () -> Unit)
-
-        /** Has [delegate] hear from the pages [session] shows, while the extension is installed. */
-        fun listen(
-            session: GeckoSession,
-            delegate: WebExtension.MessageDelegate?,
-        )
-    }
+    constructor(runtime: GeckoRuntime) : this(BuiltInExtension(runtime, ID, LOCATION, NATIVE_APP, LOG_TAG))
 
     private var wanted = LinkPreviews.Off
 
@@ -171,58 +154,6 @@ internal class LinkPreviewHelper(
 
         private fun tell(port: WebExtension.Port) {
             port.postMessage(JSONObject().put("links", links))
-        }
-    }
-
-    private class BuiltIn(
-        private val runtime: GeckoRuntime,
-    ) : Extension {
-        private var installed: WebExtension? = null
-
-        override fun find(onDone: (Boolean) -> Unit) {
-            runtime.webExtensionController.list().accept(
-                { extensions ->
-                    installed = extensions?.firstOrNull { it.id == ID }
-                    onDone(installed != null)
-                },
-                { error ->
-                    Log.w(LOG_TAG, "Could not look for the link preview helper", error)
-                    onDone(false)
-                },
-            )
-        }
-
-        override fun install(onDone: (Boolean) -> Unit) {
-            runtime.webExtensionController.ensureBuiltIn(LOCATION, ID).accept(
-                { extension ->
-                    installed = extension
-                    onDone(extension != null)
-                },
-                { error ->
-                    Log.w(LOG_TAG, "Could not install the link preview helper", error)
-                    onDone(false)
-                },
-            )
-        }
-
-        override fun uninstall(onDone: () -> Unit) {
-            val extension = installed ?: return onDone()
-            installed = null
-            runtime.webExtensionController.uninstall(extension).accept(
-                { onDone() },
-                { error ->
-                    // It stays idle: nothing answers its pages any more.
-                    Log.w(LOG_TAG, "Could not remove the link preview helper", error)
-                    onDone()
-                },
-            )
-        }
-
-        override fun listen(
-            session: GeckoSession,
-            delegate: WebExtension.MessageDelegate?,
-        ) {
-            installed?.let { session.webExtensionController.setMessageDelegate(it, delegate, NATIVE_APP) }
         }
     }
 

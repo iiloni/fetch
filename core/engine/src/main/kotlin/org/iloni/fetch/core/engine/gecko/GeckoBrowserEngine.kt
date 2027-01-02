@@ -45,7 +45,8 @@ import java.io.File
  * install ([extensions]) and the built-in favicon helper ([PageIconHelper]); the one that
  * darkens pages ([DarkPagesHelper]) waits until some page is to be darkened, the one that
  * lists sites' cookies ([SiteDataHelper]) until they are asked for, the one that hands over
- * tapped links ([LinkPreviewHelper]) until they are to be previewed, and the one behind the dev
+ * tapped links ([LinkPreviewHelper]) until they are to be previewed, the one behind Fetch's video
+ * controls ([VideoControlsHelper]) until those are wanted, and the one behind the dev
  * console ([DevConsoleHelper]) until that is turned on.
  */
 class GeckoBrowserEngine(
@@ -83,6 +84,7 @@ class GeckoBrowserEngine(
             darkPages.attach(DarkPagesHelper(runtime)::apply)
             deviceTheme.attach { isDark -> runtime.configurationChanged(nightConfiguration(isDark)) }
             linkPreviewHelper = LinkPreviewHelper(runtime).also { it.set(linkPreviews) }
+            videoControlsHelper = VideoControlsHelper(runtime).also { it.set(videoControls) }
             devConsoleHelper.start(runtime)
             runtime.activityDelegate = GeckoRuntime.ActivityDelegate { pending -> activities.start(pending) }
         }
@@ -95,6 +97,10 @@ class GeckoBrowserEngine(
     private var linkPreviewHelper: LinkPreviewHelper? = null
 
     private var linkPreviews = LinkPreviews.Off
+
+    private var videoControlsHelper: VideoControlsHelper? = null
+
+    private var videoControls = false
 
     private val activities = ActivityForwarder()
 
@@ -162,6 +168,7 @@ class GeckoBrowserEngine(
             iconLoader,
             imageLoader,
             checkNotNull(linkPreviewHelper),
+            checkNotNull(videoControlsHelper),
             translator,
             privateSessions,
             // Looked up at each request, so sessions already open follow a change.
@@ -204,6 +211,11 @@ class GeckoBrowserEngine(
     override fun setLinkPreviews(previews: LinkPreviews) {
         linkPreviews = previews
         linkPreviewHelper?.set(previews)
+    }
+
+    override fun setVideoControls(enabled: Boolean) {
+        videoControls = enabled
+        videoControlsHelper?.set(enabled)
     }
 
     override fun setActivityLauncher(launcher: EngineActivityLauncher?) {

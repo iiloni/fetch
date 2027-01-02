@@ -143,6 +143,13 @@
     <string name="settings_dark_pages_system_light">Darkens light sites when your device is in dark mode.</string>
     <string name="settings_live_blur">Live blur</string>
     <string name="settings_live_blur_detail">Blur the page behind the toolbar and menus. Turn off to save battery.</string>
+    <string name="settings_video_controls_title">Fetch’s controls in fullscreen video</string>
+    <string name="settings_video_controls_footer">Play, seek, speed, picture-in-picture and a touch lock, the same on every site.</string>
+    <string name="settings_video_controls_off">Off</string>
+    <string name="settings_video_controls_button">Behind a button</string>
+    <string name="settings_video_controls_button_detail">The site’s controls work as usual. A small button switches to Fetch’s.</string>
+    <string name="settings_video_controls_instead">Instead of the site’s</string>
+    <string name="settings_video_controls_instead_detail">Fetch’s controls come up first. One of their buttons switches to the site’s.</string>
     <string name="settings_site_tint">Site tint</string>
     <string name="settings_site_tint_detail">Tint the toolbar and menus with the current site’s color. Not used in private tabs.</string>
     <string name="settings_app_icon">App icon</string>

@@ -478,7 +478,10 @@ class FetchDriver(
         check(frame.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)) { "Fetch draws no frames" }
     }
 
-    fun tap(selector: BySelector) = atRest(selector).let { touch(it.centerX(), it.centerY()) }
+    fun tap(
+        selector: BySelector,
+        timeoutMs: Long = TIMEOUT_MS,
+    ) = atRest(selector, timeoutMs).let { touch(it.centerX(), it.centerY()) }
 
     /** Pulls what [selector] finds straight down [to] a share of the screen's height. */
     fun pullDown(
@@ -490,13 +493,16 @@ class FetchDriver(
     }
 
     /** Where the control is on the display, once it stays there. */
-    fun atRest(selector: BySelector): Rect {
+    fun atRest(
+        selector: BySelector,
+        timeoutMs: Long = TIMEOUT_MS,
+    ): Rect {
         var bounds: Rect? = null
         var looks = 0
         // Menus and sheets grow into place, and the bar moves with the keyboard: only a control that
         // has come to rest is tapped. Fetch's main thread answers each look, so frames that take
         // long do not pass for rest.
-        await("$selector is on screen and at rest") {
+        await("$selector is on screen and at rest", timeoutMs) {
             val found = device.findObject(selector)?.visibleBounds?.takeUnless { it.isEmpty }
             looks = if (found != null && found == bounds) looks + 1 else 0
             bounds = found

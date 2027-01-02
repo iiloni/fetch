@@ -1,0 +1,25 @@
+{
+  "manifest_version": 2,
+  "name": "Fetch video controls",
+  "description": "Lets Fetch's own controls play, seek and speed up the video that has the whole screen.",
+  "version": "1.0",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "videocontrols@fetch.iloni.org"
+    }
+  },
+  "background": {
+    "scripts": ["background.js"],
+    "persistent": false
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["video.js"],
+      "all_frames": true,
+      "match_about_blank": true,
+      "run_at": "document_start"
+    }
+  ],
+  "permissions": ["geckoViewAddons", "nativeMessaging", "nativeMessagingFromContent", "http://*/*", "https://*/*"]
+}

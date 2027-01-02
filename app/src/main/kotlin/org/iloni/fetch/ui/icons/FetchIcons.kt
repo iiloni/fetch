@@ -746,7 +746,7 @@ object FetchIcons {
         lineTo(12f, 20f)
     }
 
-    private fun icon(
+    internal fun icon(
         name: String,
         filled: Boolean = false,
         stroked: Boolean = !filled,

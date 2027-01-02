@@ -89,6 +89,7 @@ import org.iloni.fetch.core.data.settings.SearchEngine
 import org.iloni.fetch.core.data.settings.ThemeMode
 import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.data.settings.VideoControlsMode
 import org.iloni.fetch.core.design.FetchGlassEdge
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.LocalFetchGlassBlurEnabled
@@ -155,6 +156,7 @@ class SettingsActions(
     val onOpenLink: (url: String) -> Unit,
     val onGestures: (change: (BarGestures) -> BarGestures) -> Unit = {},
     val onLinkPreviews: (LinkPreviewMode) -> Unit = {},
+    val onVideoControls: (VideoControlsMode) -> Unit = {},
     val onPreviewExpansion: (PreviewExpansion) -> Unit = {},
     val onFloatedPage: (FloatedPageChoice) -> Unit = {},
     val onDeveloperMode: (Boolean) -> Unit = {},
@@ -668,6 +670,8 @@ internal fun settingsPageTag(page: SettingsPage) = "settings_page_${page.name}"
 internal fun searchEngineTag(engine: SearchEngine) = "settings_search_${engine.id}"
 
 internal fun linkPreviewsTag(mode: LinkPreviewMode) = "settings_link_previews_${mode.name}"
+
+internal fun videoControlsTag(mode: VideoControlsMode) = "settings_video_controls_${mode.name}"
 
 internal fun previewExpansionTag(expansion: PreviewExpansion) = "settings_preview_expansion_${expansion.name}"
 

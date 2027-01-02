@@ -42,7 +42,9 @@ import org.iloni.fetch.core.engine.PageLink
 import org.iloni.fetch.core.engine.PagePlace
 import org.iloni.fetch.core.engine.PageSelection
 import org.iloni.fetch.core.engine.PageTranslation
+import org.iloni.fetch.core.engine.PageVideo
 import org.iloni.fetch.core.engine.TrackingProtection
+import org.iloni.fetch.core.engine.VideoCommand
 
 /**
  * A [BrowserEngine] for tests: no GeckoRuntime, no native code. Sessions record what was
@@ -143,6 +145,14 @@ class FakeBrowserEngine(
 
     override fun setLinkPreviews(previews: LinkPreviews) {
         linkPreviews = previews
+    }
+
+    /** What [setVideoControls] last asked for. */
+    var videoControls = false
+        private set
+
+    override fun setVideoControls(enabled: Boolean) {
+        videoControls = enabled
     }
 
     override val devConsole = FakeDevConsoleBridge()
@@ -468,6 +478,16 @@ class FakeEngineSession(
     override fun stopMedia() {
         mediaStops++
         if (state.value.media.isActive) updateMedia { it.stopped() }
+    }
+
+    /** The video in fullscreen, as the page tells of it: a test moves it on. */
+    override val video = MutableStateFlow<PageVideo?>(null)
+
+    /** Every command [controlVideo] was given, in order. */
+    val videoCommands = mutableListOf<VideoCommand>()
+
+    override fun controlVideo(command: VideoCommand) {
+        videoCommands += command
     }
 
     /** Whether the page is put aside, silent and hidden ([setShelved]). */

@@ -43,6 +43,18 @@ enum class TrackingProtectionLevel { Standard, Strict }
 /** Which links open in a preview when tapped, rather than in the tab (spec: Links and peek previews). */
 enum class LinkPreviewMode { Off, OtherSites, AllLinks }
 
+/** How Fetch's own controls share a fullscreen video with the site's (spec: Video controls). */
+enum class VideoControlsMode {
+    /** The site's alone. */
+    Off,
+
+    /** The site's, with a small button over them that brings up Fetch's in their place. */
+    Button,
+
+    /** Fetch's from the start, with a button that brings back the site's. */
+    Instead,
+}
+
 /** Where a preview's page goes when it is expanded. Holding the button does the other one. */
 enum class PreviewExpansion {
     NewTab,
@@ -101,6 +113,7 @@ data class BrowserSettings(
     val siteTint: Boolean = false,
     val linkPreviews: LinkPreviewMode = LinkPreviewMode.Off,
     val previewExpansion: PreviewExpansion = PreviewExpansion.NewTab,
+    val videoControls: VideoControlsMode = VideoControlsMode.Button,
     val translationService: TranslationService = TranslationService.Device,
     /** Counts only on a phone's screen: a large one always shows the tab before. */
     val floatedPage: FloatedPageChoice = FloatedPageChoice.ChooseTab,
@@ -165,6 +178,8 @@ interface SettingsRepository {
 
     suspend fun setPreviewExpansion(expansion: PreviewExpansion)
 
+    suspend fun setVideoControls(mode: VideoControlsMode)
+
     suspend fun setTranslationService(service: TranslationService)
 
     suspend fun setFloatedPage(choice: FloatedPageChoice)
@@ -218,6 +233,7 @@ internal class DataStoreSettingsRepository(
                     siteTint = prefs[SITE_TINT] ?: defaults.siteTint,
                     linkPreviews = prefs[LINK_PREVIEWS].toEnum(defaults.linkPreviews),
                     previewExpansion = prefs[PREVIEW_EXPANSION].toEnum(defaults.previewExpansion),
+                    videoControls = prefs[VIDEO_CONTROLS].toEnum(defaults.videoControls),
                     translationService = prefs[TRANSLATION_SERVICE].toEnum(defaults.translationService),
                     floatedPage = prefs[FLOATED_PAGE].toEnum(defaults.floatedPage),
                     floatingSide = FloatingSide.entries.firstOrNull { it.name == prefs[FLOATING_SIDE] },
@@ -285,6 +301,10 @@ internal class DataStoreSettingsRepository(
 
     override suspend fun setPreviewExpansion(expansion: PreviewExpansion) {
         store.edit { it[PREVIEW_EXPANSION] = expansion.name }
+    }
+
+    override suspend fun setVideoControls(mode: VideoControlsMode) {
+        store.edit { it[VIDEO_CONTROLS] = mode.name }
     }
 
     override suspend fun setTranslationService(service: TranslationService) {
@@ -382,6 +402,7 @@ internal class DataStoreSettingsRepository(
         val SITE_TINT = booleanPreferencesKey("site_tint")
         val LINK_PREVIEWS = stringPreferencesKey("link_previews")
         val PREVIEW_EXPANSION = stringPreferencesKey("preview_expansion")
+        val VIDEO_CONTROLS = stringPreferencesKey("video_controls")
         val TRANSLATION_SERVICE = stringPreferencesKey("translation_service")
         val FLOATED_PAGE = stringPreferencesKey("floated_page")
         val FLOATING_SIDE = stringPreferencesKey("floating_side")

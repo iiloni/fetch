@@ -422,6 +422,7 @@ private fun AppearancePage(
             modifier = Modifier.testTag(SETTINGS_SITE_TINT_TAG),
         )
     }
+    VideoControlsSettings(settings.videoControls, actions.onVideoControls)
     if (state.appIconChoices.size > 1) {
         SettingsGroup(title = stringResource(R.string.settings_app_icon)) {
             AppIconPicker(choices = state.appIconChoices, selected = state.appIcon, onSelect = actions.onAppIcon)

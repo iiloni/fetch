@@ -1173,6 +1173,15 @@ Translate then opens Google's translated copy of the page in the tab ([ADR 0010]
   lock screen, in whichever tab it plays (see *While something is going on*). When another app takes the audio, or the
   headphones go, every tab pauses. In split view a fullscreen page covers both
   panes, and only the focused one is shown in picture-in-picture.
+- **Video controls**: Fetch has controls of its own for a video that has the whole screen, the same on every site: play and pause, 10 seconds back
+  and forward, a bar to seek with, the speed (0.5 to 2), picture-in-picture, a lock against touches and a way out of fullscreen **(default)**.
+  - **Fetch's or the site's, never both.** Every touch is for one of them. By the setting, a small button at the right edge over the site's controls brings up
+    Fetch's in their place **(default)**, or Fetch's are there from the start. One of Fetch's buttons goes back to the site's. The choice lasts until fullscreen ends.
+  - **While Fetch's show**, the site's are hidden, and so are subtitles that the site draws itself. Both are back as Fetch's fade.
+  - **They fade** 4 seconds after they were last used, and a tap brings them back. They stay while the video is paused, and with TalkBack.
+  - **Locked**, a tap or Back only brings up the button that unlocks.
+  - **The speed** stays for the next video until fullscreen ends. A stream without an end says "Live" in place of the bar.
+  - There are none for a small video in something else that is fullscreen, such as a game, nor in a link's preview. What a site or its copy protection does not let a video do, they cannot do either.
 - **Data stays local.** History, bookmarks, tabs and their groups, shortcuts, site overrides, the downloads
   list and settings live in Room and DataStore in `:core:data`, behind repository interfaces shaped so that sync can be
   added later without changing their callers. Android backup and device transfer exclude
@@ -1276,6 +1285,7 @@ Only what v1 needs, beside the engine's privacy and site settings:
 - **Live blur**: on **(default)**; off, glass is always the translucent tint.
 - **Site tint**: off **(default)** or on, giving the glass over a page a hint of the site's color. Never
   in private tabs, on the new tab page or in the tab switcher.
+- **Fetch's controls in fullscreen video**: `Behind a button` **(default)**, `Instead of the site's` or `Off` (see *Engine and privacy*, Video controls).
 - **App icon**: on preview, Preview **(default)** or Stable; on dev, Dev **(default)**, Preview or
   Stable. It changes the home screen, the splash and the new tab page. Stable has only its own, so
   it shows no picker.

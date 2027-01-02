@@ -14,4 +14,25 @@
     <string name="bar_media_paused">Paused</string>
     <string name="bar_media_show_tab">Show the tab</string>
     <string name="bar_media_close">Close media controls</string>
+
+    <!-- Fetch's own controls over a fullscreen video -->
+    <string name="video_controls_open">Fetch’s video controls</string>
+    <string name="video_controls_site">Use the site’s controls</string>
+    <string name="video_controls_show">Show video controls</string>
+    <string name="video_controls_hide">Hide video controls</string>
+    <string name="video_back">Back %1$d seconds</string>
+    <string name="video_forward">Forward %1$d seconds</string>
+    <string name="video_position">Position in the video</string>
+    <!-- Read out: how far the video is, and how long, such as 01:05 of 10:00 -->
+    <string name="video_position_of">%1$s of %2$s</string>
+    <!-- In place of the time, for a stream without an end -->
+    <string name="video_live">Live</string>
+    <!-- %1$s is a speed as in video_speed_times -->
+    <string name="video_speed">Playback speed %1$s</string>
+    <string name="video_speed_times">%1$s×</string>
+    <string name="video_picture_in_picture">Picture-in-picture</string>
+    <string name="video_leave">Leave fullscreen</string>
+    <string name="video_lock">Lock touches</string>
+    <string name="video_unlock">Unlock touches</string>
+    <string name="video_unlock_show">Show the unlock button</string>
 </resources>

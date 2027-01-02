@@ -49,3 +49,14 @@ Behavior: `docs/spec.md`, "Engine and privacy" (Downloads, Media) and "While som
   shows a generic title.
 - `media/PictureInPicture` enters by itself during fullscreen playback, in the video's aspect ratio clamped to Android's limits. Only the
   page shows in the small window, and closing it pauses the media.
+  Android 16 may not say that the window is left when that happens while it still shrinks, so `MainActivity` also takes being resumed for it.
+
+## Fetch's own video controls
+
+In `ui/video`. What they get from the page is in [engine.md](engine.md), "Video controls". Decision: ADR 0001.
+
+- `VideoControlsHost`, mounted by `MainActivity` over the browser and Settings, follows the session with the focus: a page that goes fullscreen takes the focus first, in split view and a
+  floating window too. It shows nothing unless the engine itself says that the page is fullscreen, and nothing in picture-in-picture or under Settings.
+- `VideoControlsState` has whose controls are in use. While they are Fetch's, `TouchLayer` takes every touch, shown or not; otherwise only the button does.
+- `VideoPanel` draws them, always in the dark colors, on tinted glass: they lie outside what the browser's glass can blur.
+- `enterPictureInPicture` (`media/PictureInPicture.kt`) is their button's. It also takes a video without sound, which does not enter by itself.

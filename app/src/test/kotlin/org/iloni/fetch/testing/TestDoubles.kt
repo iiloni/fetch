@@ -41,6 +41,7 @@ import org.iloni.fetch.core.data.settings.TrackingProtectionLevel
 import org.iloni.fetch.core.data.settings.TranslationOfferSettings
 import org.iloni.fetch.core.data.settings.TranslationService
 import org.iloni.fetch.core.data.settings.UrlPillSide
+import org.iloni.fetch.core.data.settings.VideoControlsMode
 import org.iloni.fetch.core.data.sites.SiteOverride
 import org.iloni.fetch.core.data.sites.SiteOverrideRepository
 import org.iloni.fetch.core.data.tabs.SavedTab
@@ -122,6 +123,10 @@ class FakeSettingsRepository(
 
     override suspend fun setPreviewExpansion(expansion: PreviewExpansion) {
         current.update { it.copy(previewExpansion = expansion) }
+    }
+
+    override suspend fun setVideoControls(mode: VideoControlsMode) {
+        current.update { it.copy(videoControls = mode) }
     }
 
     override suspend fun setTranslationService(service: TranslationService) {
