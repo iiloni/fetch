@@ -38,6 +38,9 @@ class MediaPlaybackTracker(
     private val watched = linkedMapOf<EngineSession, Job>()
     private var bound: EngineSession? = null
 
+    /** The last tab that was [bound]: its page may be between two tracks, with no media for a moment. */
+    private var lastBound: EngineSession? = null
+
     /** Told to pause by [pauseAll], and not yet heard to have done so. */
     private val silenced = mutableSetOf<EngineSession>()
     private var started = false
@@ -102,10 +105,11 @@ class MediaPlaybackTracker(
         mutableTarget.value = session?.let { MediaTarget(it, it.media) }
     }
 
-    /** Stops watching tabs that are not on screen and have no media left. */
+    /** Stops watching tabs that are not on screen and have no media left, but for the last that had the controls. */
     private fun prune() {
         val active = activeSession.value
-        val gone = watched.keys.filter { it !== active && it !== bound && !it.media.isActive }
+        bound?.let { lastBound = it }
+        val gone = watched.keys.filter { it !== active && it !== lastBound && !it.media.isActive }
         for (session in gone) {
             watched.remove(session)?.cancel()
             silenced -= session
