@@ -253,6 +253,13 @@ class MainActivity : ComponentActivity() {
         recentsCover.onTopResumedChanged(isTop)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // An activity in the small window is paused. Brought back while the window still shrinks, Android 16 often
+        // never says that it has left it, and the controls would stay away.
+        inPictureInPicture = false
+    }
+
     override fun onPause() {
         super.onPause()
         appContainer.browser.onLeaving()

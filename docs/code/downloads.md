@@ -49,6 +49,7 @@ Behavior: `docs/spec.md`, "Engine and privacy" (Downloads, Media) and "While som
   shows a generic title.
 - `media/PictureInPicture` enters by itself during fullscreen playback, in the video's aspect ratio clamped to Android's limits. Only the
   page shows in the small window, and closing it pauses the media.
+  Android 16 may not say that the window is left when that happens while it still shrinks, so `MainActivity` also takes being resumed for it.
 
 ## Fetch's own video controls
 

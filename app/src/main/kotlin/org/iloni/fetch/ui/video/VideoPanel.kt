@@ -252,10 +252,10 @@ private fun SeekBar(
         SliderDefaults.colors(
             thumbColor = colors.accent,
             activeTrackColor = colors.accent,
-            inactiveTrackColor = colors.glassField,
+            inactiveTrackColor = colors.content.copy(alpha = TRACK_ALPHA),
             disabledThumbColor = colors.contentMuted,
             disabledActiveTrackColor = colors.contentMuted,
-            disabledInactiveTrackColor = colors.glassField,
+            disabledInactiveTrackColor = colors.content.copy(alpha = TRACK_ALPHA),
         )
     val slider = remember { SliderState() }
     // As the slider that is given a value does it: the place is the video's, or the finger's, never its own.
@@ -453,6 +453,7 @@ private val SKIP_ICON = 38.dp
 private val SKIP_TEXT = 11.dp
 private val THUMB = 16.dp
 private val TRACK = 4.dp
+private const val TRACK_ALPHA = 0.24f
 
 internal const val VIDEO_PLAY_TAG = "video_play"
 internal const val VIDEO_BACK_TAG = "video_back"

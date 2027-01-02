@@ -152,9 +152,9 @@ class VideoControlsTest {
             !fetch.shows(fetch.described(R.string.media_pause)) && !fetch.shows(fetch.described(R.string.video_leave))
         }
         assertTrue("it plays on", video?.isPlaying == true)
+        // While the window still shrinks, upon which Android may go on saying that the activity is in it.
         fetch.comeBack()
-        fetch.await("Fetch has the screen again") { activity()?.isInPictureInPictureMode == false }
-        // Android says so before the window has grown, and a tap beside it is the home screen's.
+        // Before that, a tap beside the window is the home screen's.
         fetch.await("the video fills the screen") { fillsScreen() }
         tapControl(R.string.media_pause)
         fetch.await("the video is paused") { video?.isPlaying == false }
