@@ -204,13 +204,13 @@ From top to bottom:
 | --- | --- |
 | **The page** | Reload (or Stop), Share, Bookmark, Pin, Shortcut (Add to Home screen) and Find, each an icon over a word, with a line under them |
 | **Switches** | Desktop site and Dark page, on one ground they share |
-| **Settings** | Split view (Exit split view in one), Float ([Floating window](#floating-tabs)), Translate ([Page translation](#page-translation)), Site settings and Settings, each an icon over its name, with the [dev console](#dev-console) before Settings once it is turned on |
+| **Settings** | Split view (Exit split view in one), Float ([Floating window](#floating-tabs)), Translate ([Page translation](#page-translation)), Site settings and Settings, each an icon over its name, with [Summarize](#ai) and the [dev console](#dev-console) before Settings once they are set up or turned on |
 | **Places** | Bookmarks, History and Downloads, each on a tile in a color of its own |
 | **Tabs** | Home (the new tab page in this tab), New tab, New private tab, Reopen closed tab (Close private tabs in private browsing), Close tab and Show all tabs (the tab count), icons alone with a line over them |
 
 - **Holding an icon without a word shows its name**, a dimmed one too, and does nothing more. Reopen closed tab also says which tab
   **(default)**.
-- **Every name under an icon is whole.** That row has five, and six with the dev console. With six, on a phone under 364 dp wide and on one on its side they are
+- **Every name under an icon is whole.** That row has five, and six with Summarize or the dev console. With both, its seven are on two lines **(default)**. With six, on a phone under 364 dp wide and on one on its side they are
   Split, Site and Console there, still read out in full **(default)**.
 - **Everything is one tap away**: there is no second level.
 - **Back and Forward are not in it**: they float beside the bar whenever they are not on it.
@@ -1054,6 +1054,26 @@ Translate then opens Google's translated copy of the page in the tab ([ADR 0010]
 - **The copy is a page of Google's.** The address bar, sharing, bookmarks, history, site settings and a tab opened again have its `translate.goog` address **(default)**.
 - **If Google can't open the page,** its own page says so, and Back and Show original lead back. If Google can't be reached at all, a short message says that and the page loads again by itself **(default)**.
 
+## AI
+
+Fetch summarizes the page on screen with an AI provider that the user sets up with an account and key of their own ([ADR 0011](decisions/0011-ai-providers.md)). It is off until then, and nothing in the menu speaks of it.
+
+- **Settings › AI** has the choice of what summarizes pages: **Nothing** **(default)**, **Anthropic**, **Google Gemini** or **OpenAI-compatible**, which is any address with that interface, such as OpenAI, OpenRouter or Ollama. Each keeps its
+  setup while another is in use **(default)**.
+  - **The key** is encrypted on the phone, is never shown again and can be removed. It is sent only to the address it was entered for. Another address needs its key and model anew. A compatible server can do without one.
+  - **The model** is picked from the provider's own list, or typed by name.
+  - **Test connection** asks the model for one word, and says what is wrong if it fails.
+  - **An address without encryption** (`http://`) is only possible in the user's own network, and Settings warns that others there can read along.
+- **Summarize** in the menu opens a sheet over the page, at its side in the Expanded tier, which names the provider and the model throughout. Without a page that has loaded it is dimmed.
+  - **The first time at each address** it says what is sent and to whom, and nothing is sent before **Send and summarize** is tapped. After that the tap on Summarize is enough **(default)**.
+  - **What is sent** is the page's text and no more about it, neither its address nor its title: at most the first 50,000 characters, and the summary says so if there was more **(default)**. Text that only the user can
+    see, as on a page behind a sign-in, is part of it.
+  - **The summary** is a few lines in the page's language, with its key figures, and shows as it is written. It is plain text to read and copy: links and markup in it do nothing. It says that a model wrote it.
+  - **Closing the sheet ends it**, and so does another tab, a reload or going on from the page. A finished one is kept while its page stays open, in memory alone, and never on disk.
+  - **What went wrong is said** in Fetch's own words with what to do about it: a wrong key, no credit, too many requests, no connection, a page too long. An answer that breaks off is not shown **(default)**.
+- **Never in private tabs**: Summarize isn't in the menu there.
+- **Nothing is sent by itself**: only on Summarize, on opening the list of models and on Test connection.
+
 ## Engine and privacy
 
 - **Raw GeckoView** is the engine, behind the `:core:engine` adapter: nothing outside that
@@ -1261,6 +1281,7 @@ Only what v1 needs, beside the engine's privacy and site settings:
   **(default)** or `Two rows` (see *Responsive tiers*). A foldable has one layout for the phone's bar and one for the unfolded one, under its Phone / Unfolded switch.
 - **Translate pages with**: `On your device` **(default)** or `Google Translate` (see *Page translation*).
 - **Translation**: the downloaded languages and their sizes, to delete them, whether Fetch offers translations, on by default **(default)**, and the languages and sites it never does for (see *Page translation*).
+- **AI**: the provider that summarizes pages, if any, with its address, key and model (see *AI*).
 - **Search engine**, from a built-in list: Google **(default)**, DuckDuckGo, Startpage,
   Kagi, Brave Search and Ecosia. No custom engines in v1.
 - **Preview links when tapped**: `Off` **(default)**, `Links to other sites` or `All links` (see *Links and
@@ -1291,7 +1312,7 @@ applies to Fetch's own interface and system bars at once; pages keep following t
 light or dark mode **(default)**, unless Dark web pages is on and Fetch is dark.
 
 Settings is split into pages, one topic each, as Catch's and Bounce's are: Toolbar, Links, Appearance,
-Search and Translation under Browsing; Tracking, Ad blocker, Sites and Browsing data under Privacy; and Updates and
+Search, Translation and AI under Browsing; Tracking, Ad blocker, Sites and Browsing data under Privacy; and Updates and
 About. It has no top bar: each page's large title settles into a small glass pill in the top
 corner as the page scrolls under feathered glass. In the Compact tier the bar becomes Settings' dock in place,
 Back and the open page's name, which opens a glass picker of the pages (tap, or hold and slide);

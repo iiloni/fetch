@@ -37,12 +37,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
+import org.iloni.fetch.R
 import org.iloni.fetch.core.data.settings.BarAction
 import org.iloni.fetch.core.data.settings.UrlPillSide
 import org.iloni.fetch.core.data.shortcuts.ShortcutRepository
 import org.iloni.fetch.core.design.FetchTheme
 import org.iloni.fetch.core.design.fetchGlassFade
 import org.iloni.fetch.downloads.FetchDownloadManager
+import org.iloni.fetch.summary.PageSummaries
 import org.iloni.fetch.ui.BackPreview
 import org.iloni.fetch.ui.BackPreviewSurface
 import org.iloni.fetch.ui.DismissScrim
@@ -53,6 +56,7 @@ import org.iloni.fetch.ui.actions.title
 import org.iloni.fetch.ui.consumeTaps
 import org.iloni.fetch.ui.downloads.DownloadsSheet
 import org.iloni.fetch.ui.drawSheetBack
+import org.iloni.fetch.ui.icons.FetchIcons
 import org.iloni.fetch.ui.library.BookmarksSheet
 import org.iloni.fetch.ui.library.HistorySheet
 import org.iloni.fetch.ui.library.LibraryRepositories
@@ -61,6 +65,8 @@ import org.iloni.fetch.ui.rememberBackPreview
 import org.iloni.fetch.ui.rememberSwipeAway
 import org.iloni.fetch.ui.sites.ActiveSite
 import org.iloni.fetch.ui.sites.SiteSheet
+import org.iloni.fetch.ui.summary.SUMMARY_SHEET_TAG
+import org.iloni.fetch.ui.summary.SummarySheet
 import org.iloni.fetch.ui.swipeToDismiss
 import org.iloni.fetch.ui.translate.TranslatablePage
 import org.iloni.fetch.ui.translate.TranslateSheet
@@ -77,8 +83,8 @@ import org.iloni.fetch.ui.window.rememberEdgePark
 import org.iloni.fetch.ui.window.sideWindowSize
 import kotlin.math.roundToInt
 
-/** The sheets the menu opens (spec: Bookmarks and History, Downloads, Site settings, Page translation). */
-enum class LibrarySheet { Bookmarks, History, Downloads, Site, Translate }
+/** The sheets the menu opens (spec: Bookmarks and History, Downloads, Site settings, Page translation, AI). */
+enum class LibrarySheet { Bookmarks, History, Downloads, Site, Translate, Summary }
 
 /**
  * Presents the open library [sheet] over the browser: anchored to the bottom like the pill, or, where it [floats],
@@ -95,7 +101,8 @@ enum class LibrarySheet { Bookmarks, History, Downloads, Site, Translate }
  * bookmark or history entry hands its address to [onOpen]. The Downloads sheet lists [downloads],
  * and keeps it in step with the system while it is open; without them it is never shown. The Site
  * sheet is for the active tab's [site] and the Translate sheet for its [translatable] page, and each closes when that
- * tab no longer shows one. [isPrivate] is
+ * tab no longer shows one. The Summary sheet shows the card of [summaries], and the two close together;
+ * [onOpenAiSettings] is its way to what it is set up with. [isPrivate] is
  * whether they are opened from private browsing, whose typing the keyboard is asked not to learn from.
  * [searchReady] has Bookmarks and History open with the keyboard up for a search, and [quiet] without a
  * haptic, for a hold that has given its own.
@@ -111,6 +118,8 @@ fun LibrarySheetHost(
     downloads: FetchDownloadManager? = null,
     site: ActiveSite? = null,
     translatable: TranslatablePage? = null,
+    summaries: PageSummaries? = null,
+    onOpenAiSettings: () -> Unit = {},
     isPrivate: Boolean = false,
     back: BackPreview = rememberBackPreview(),
     takesBack: Boolean = true,
@@ -134,6 +143,15 @@ fun LibrarySheetHost(
     val pageGone =
         (sheet == LibrarySheet.Site && site == null) || (sheet == LibrarySheet.Translate && translatable == null)
     LaunchedEffect(pageGone) { if (pageGone) dismiss() }
+    LaunchedEffect(sheet, summaries) {
+        if (sheet == LibrarySheet.Summary) {
+            // Nor is there a card after Android has restarted Fetch: only the user's tap asks for a summary.
+            summaries?.card?.first { it == null }
+            dismiss()
+        } else {
+            summaries?.close()
+        }
+    }
     val swipe = rememberSwipeAway(open = sheet != null, onDismiss = { dismiss() })
     val park = rememberEdgePark(parked, open = sheet != null, edge = side.edge, floats = floats, onPark = onPark)
     // A finger that has it across a fold no longer has the sheet it took.
@@ -197,7 +215,7 @@ fun LibrarySheetHost(
                     },
             ) {
                 // Those about the page are as tall as their controls, unlike the lists: it stays in sight.
-                val wraps = shown.sheet == LibrarySheet.Site || shown.sheet == LibrarySheet.Translate
+                val wraps = shown.sheet != null && shown.sheet !in LISTS
                 val size = if (floats) Modifier.sideWindowSize(wraps) else Modifier.sheetSize(wraps)
                 val sheetModifier =
                     size
@@ -208,14 +226,14 @@ fun LibrarySheetHost(
                 Box(Modifier.movedBy(swipe).movedBy(park)) {
                     shown.sheet?.let {
                         ParkHandle(
-                            title = stringResource(it.action.title),
+                            title = stringResource(it.action?.title ?: R.string.summary_title),
                             park = park,
                             shown = handleShown && sheet != null,
                             onPull = { onPark(false) },
                             onClose = onDismiss,
                             modifier = Modifier.align(side.inner),
                             swipeModifier = Modifier.swipeToDismiss(swipe),
-                        ) { ParkHandleIcon(it.action.icon) }
+                        ) { ParkHandleIcon(it.action?.icon ?: FetchIcons.Summary) }
                     }
                     Box(Modifier.parkedAway(parked && sheet != null).fetchGlassFade { park.alpha }) {
                         KeyboardPrivacy(isPrivate) {
@@ -271,6 +289,16 @@ fun LibrarySheetHost(
                                     }
                                 }
 
+                                LibrarySheet.Summary -> {
+                                    if (summaries != null) {
+                                        SummarySheet(
+                                            summaries = summaries,
+                                            onOpenSettings = onOpenAiSettings,
+                                            modifier = sheetModifier.testTag(SUMMARY_SHEET_TAG),
+                                        )
+                                    }
+                                }
+
                                 null -> {
                                     Unit
                                 }
@@ -312,8 +340,8 @@ private fun Modifier.sheetSize(wraps: Boolean): Modifier =
         layout(sheet.width, sheet.height) { sheet.place(0, 0) }
     }
 
-/** The menu's row that opens it, whose name and icon it goes by. */
-private val LibrarySheet.action: BarAction
+/** The action that opens it, whose name and icon it goes by. A summary is only in the menu. */
+private val LibrarySheet.action: BarAction?
     get() =
         when (this) {
             LibrarySheet.Bookmarks -> BarAction.Bookmarks
@@ -321,6 +349,7 @@ private val LibrarySheet.action: BarAction
             LibrarySheet.Downloads -> BarAction.Downloads
             LibrarySheet.Site -> BarAction.SiteSettings
             LibrarySheet.Translate -> BarAction.Translate
+            LibrarySheet.Summary -> null
         }
 
 /** A plain holder, not state: it only follows the sheet passed in. */
@@ -329,6 +358,8 @@ private class LastSheet {
     var site: ActiveSite? = null
     var translatable: TranslatablePage? = null
 }
+
+private val LISTS = setOf(LibrarySheet.Bookmarks, LibrarySheet.History, LibrarySheet.Downloads)
 
 private val SHEET_MAX_WIDTH = 640.dp
 private const val SHEET_HEIGHT_FRACTION = 0.85f

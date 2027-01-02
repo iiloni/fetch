@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Plain HTTP for Fetch's own requests, which only the user's own AI provider may be reached by, and only in
+    their own network (ADR 0011). Android can allow single names but no range of addresses, so the rule
+    is in the code: AiHttp, in the app's `ai` package. Every other request of Fetch's own insists on HTTPS
+    itself, and pages go through the engine, which this does not concern.
+-->
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config
+        cleartextTrafficPermitted="true"
+        tools:ignore="InsecureBaseConfiguration">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

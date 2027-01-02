@@ -58,6 +58,7 @@ internal fun SettingsPageBody(
     onClearRequest: () -> Unit,
     updatesContent: (@Composable () -> Unit)?,
     translationContent: (@Composable () -> Unit)?,
+    aiContent: (@Composable () -> Unit)?,
     sitesContent: (@Composable () -> Unit)?,
     siteDataContent: (@Composable (SiteDataListState) -> Unit)?,
     siteData: SiteDataListState,
@@ -69,6 +70,10 @@ internal fun SettingsPageBody(
 
         SettingsPage.Translation -> {
             translationContent?.invoke()
+        }
+
+        SettingsPage.Ai -> {
+            aiContent?.invoke()
         }
 
         SettingsPage.Links -> {

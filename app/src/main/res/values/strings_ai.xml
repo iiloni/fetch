@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The user's own AI provider, and summaries of pages by it (spec: AI) -->
+<resources>
+    <string name="settings_page_ai">AI</string>
+
+    <!-- Providers. The one for other addresses goes by its address once it has one. -->
+    <string name="ai_provider_anthropic">Anthropic</string>
+    <string name="ai_provider_gemini">Google Gemini</string>
+    <string name="ai_provider_compatible">OpenAI-compatible</string>
+
+    <!-- Its page in Settings -->
+    <string name="ai_provider_title">Summarize pages with</string>
+    <string name="ai_provider_none">Nothing</string>
+    <string name="ai_provider_none_detail">Fetch has no Summarize, and sends nothing</string>
+    <string name="ai_provider_anthropic_detail">Claude, with your own API key</string>
+    <string name="ai_provider_gemini_detail">With your own API key</string>
+    <string name="ai_provider_compatible_detail">OpenAI, OpenRouter, Ollama on your own computer and others</string>
+    <string name="ai_provider_footer">Once this is set up, Summarize is in the menu. Tapping it sends the text of the open page to your provider, who may charge you for it. Nothing is sent otherwise, and never from private tabs.</string>
+    <string name="ai_connection_title">Connection</string>
+    <string name="ai_address">Address</string>
+    <string name="ai_address_none">Not set</string>
+    <string name="ai_key">API key</string>
+    <string name="ai_key_none">Not set</string>
+    <string name="ai_key_none_optional">Not set. Many servers of your own need none.</string>
+    <string name="ai_key_saved">Saved on this phone</string>
+    <string name="ai_key_remove">Remove API key</string>
+    <string name="ai_model">Model</string>
+    <string name="ai_model_none">Not chosen</string>
+    <string name="ai_test">Test connection</string>
+    <string name="ai_test_detail">Asks the model for one word</string>
+    <string name="ai_test_running">Asking the model…</string>
+    <string name="ai_test_works">It works</string>
+    <!-- The provider, or the host of its address -->
+    <string name="ai_connection_footer">The key is encrypted on this phone and is sent only to %1$s.</string>
+    <string name="ai_connection_footer_address">The key is encrypted on this phone and is sent only to this address. Another address needs it again.</string>
+    <string name="ai_plain_warning">This address has no encryption. Anyone on your network can read the key and the pages you summarize.</string>
+
+    <string name="ai_save">Save</string>
+    <string name="ai_cancel">Cancel</string>
+    <string name="ai_address_hint">Such as https://api.openai.com/v1, or http:// for a computer in your own network</string>
+    <string name="ai_address_clears">Another address needs its key and model again.</string>
+    <string name="ai_address_invalid">This isn’t an address Fetch can use.</string>
+    <string name="ai_address_needs_https">Outside your own network, the address has to begin with https://.</string>
+    <!-- The provider, or the host of its address -->
+    <string name="ai_key_title">API key for %1$s</string>
+    <string name="ai_key_body">You make one on your provider’s website. Fetch never shows it again.</string>
+    <string name="ai_key_invalid">A key is one word, without spaces.</string>
+    <string name="ai_key_failed">Android couldn’t encrypt the key, so it isn’t saved.</string>
+    <string name="ai_model_hint">Search, or type a name</string>
+    <string name="ai_model_use">Use</string>
+    <string name="ai_models_loading">Loading models…</string>
+    <string name="ai_models_none">No model of that name in the list. You can use it all the same.</string>
+
+    <!-- What went wrong. The provider, or the host of its address. -->
+    <string name="ai_problem_key_missing">Fetch has no key for %1$s that it can read. Enter it again in Settings.</string>
+    <string name="ai_problem_wrong_key">%1$s doesn’t accept your API key. Check it in Settings.</string>
+    <string name="ai_problem_not_allowed">Your API key isn’t allowed to do this at %1$s. Try another model or key.</string>
+    <string name="ai_problem_no_credit">Your account at %1$s has no credit left, or is at its spending limit.</string>
+    <string name="ai_problem_too_many">That was too much for your account at %1$s for now. Try again in a minute.</string>
+    <string name="ai_problem_no_model">%1$s doesn’t have this model. Choose another in Settings.</string>
+    <string name="ai_problem_too_long">This page is too long for the model.</string>
+    <string name="ai_problem_refused">The model won’t answer this.</string>
+    <string name="ai_problem_busy">%1$s is too busy or has a problem. Try again later.</string>
+    <string name="ai_problem_unreachable">Couldn’t reach %1$s. Check your connection.</string>
+    <string name="ai_problem_unreachable_address">Couldn’t reach %1$s. Check your connection and the address.</string>
+    <string name="ai_problem_insecure">There’s no secure connection to %1$s, so nothing was sent.</string>
+    <string name="ai_problem_insecure_address">There’s no secure connection to %1$s, so nothing was sent. If it’s a computer in your own network without encryption, its address has to begin with http://.</string>
+    <string name="ai_problem_not_own_network">%1$s isn’t in your own network, so nothing was sent without encryption.</string>
+    <string name="ai_problem_timeout">%1$s took too long to answer.</string>
+    <string name="ai_problem_bad_address">What answers at %1$s isn’t an AI provider. Check the address in Settings.</string>
+    <string name="ai_problem_bad_request">%1$s didn’t accept this. The model may not fit, or the page may be too long for it.</string>
+    <string name="ai_problem_bad_answer">The answer broke off or made no sense.</string>
+
+    <!-- Summarizing a page -->
+    <string name="summary_page">Summarize page</string>
+    <!-- Under its icon in the menu -->
+    <string name="summary_short">Summarize</string>
+    <string name="summary_title">Summary</string>
+    <!-- The provider, or the host of its address, and the model -->
+    <string name="summary_by">%1$s · %2$s</string>
+    <string name="summary_notice">To summarize this page, Fetch sends its text to %1$s with your API key. If you’re signed in here, that can be text only you can see. %1$s handles it by its own terms, and may charge you.\n\nThis happens only when you tap Summarize, and never in private tabs.</string>
+    <string name="summary_continue">Send and summarize</string>
+    <string name="summary_preparing">Reading the page…</string>
+    <string name="summary_no_text">There’s no text to summarize on this page.</string>
+    <string name="summary_too_short">This page is too short to summarize.</string>
+    <string name="summary_cut">Based on the first part of this page.</string>
+    <string name="summary_answer_cut">The model stopped before its end.</string>
+    <string name="summary_not_article">This page doesn’t look like an article, so the summary may miss the point.</string>
+    <string name="summary_caution">Written by a model, which can be wrong.</string>
+    <string name="summary_copy">Copy</string>
+    <string name="summary_copied">Summary copied</string>
+    <string name="summary_retry">Try again</string>
+    <string name="summary_settings">Open Settings</string>
+</resources>

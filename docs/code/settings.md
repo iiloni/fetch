@@ -17,7 +17,7 @@ Behavior: `docs/spec.md`, "Settings (v1)" and "Buttons on the bar". Decision: AD
 
 ## Pages
 
-- `SettingsScreen` is stateless and shows one `SettingsPage` at a time: Toolbar, Links, Appearance, Search, Translation, Tracking, Ad blocker, Sites, Browsing data, Updates and
+- `SettingsScreen` is stateless and shows one `SettingsPage` at a time: Toolbar, Links, Appearance, Search, Translation, AI, Tracking, Ad blocker, Sites, Browsing data, Updates and
   About, with Customize toolbar and Developer a page further in, under `SettingsSection` headings. Every change goes to `SettingsRepository` at once.
 - There is no top bar. The page's large title settles into a glass title pill as it scrolls, under `fetchGlassEdge` at the top and
   bottom. Its content is at most 640 dp wide.
@@ -33,6 +33,7 @@ What is worth knowing about each page:
 | Links | Whether tapped links open in a preview, and what expanding one does (`PreviewExpansion`) |
 | Appearance | Theme, Pure black and dark web pages (both muted under the Light theme), live blur, which Settings' own glass follows, Site tint, and `AppIconPicker`, only where the channel has a choice |
 | Translation | A `translationContent` slot ([translate.md](translate.md)) |
+| AI | An `aiContent` slot ([ai.md](ai.md)) |
 | Ad blocker | `AdBlockerStatusCard`, with retry and a forced update check followed through `ExtensionManager.isRunning` |
 | Browsing data | History's `ClearBrowsingDataDialog`, over `BrowsingDataCleaner`, and a `siteDataContent` slot ([sites.md](sites.md)) |
 | Sites | A `sitesContent` slot ([sites.md](sites.md)) |

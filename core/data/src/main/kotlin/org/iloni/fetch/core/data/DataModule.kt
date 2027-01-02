@@ -10,6 +10,8 @@ import androidx.datastore.preferences.preferencesDataStoreFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import org.iloni.fetch.core.data.ai.AiRepository
+import org.iloni.fetch.core.data.ai.DataStoreAiRepository
 import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
 import org.iloni.fetch.core.data.bookmarks.RoomBookmarkRepository
 import org.iloni.fetch.core.data.downloads.DownloadRepository
@@ -33,6 +35,7 @@ import java.io.File
 class DataModule private constructor(
     private val database: FetchDatabase,
     private val preferences: DataStore<Preferences>,
+    private val aiPreferences: DataStore<Preferences>,
 ) {
     val shortcuts: ShortcutRepository by lazy { RoomShortcutRepository(database.pinnedShortcuts()) }
     val settings: SettingsRepository by lazy { DataStoreSettingsRepository(preferences) }
@@ -41,6 +44,7 @@ class DataModule private constructor(
     val siteOverrides: SiteOverrideRepository by lazy { RoomSiteOverrideRepository(database.siteOverrides()) }
     val downloads: DownloadRepository by lazy { RoomDownloadRepository(database.downloads()) }
     val savedTabs: SavedTabRepository by lazy { RoomSavedTabRepository(database.savedTabs()) }
+    val ai: AiRepository by lazy { DataStoreAiRepository(aiPreferences) }
 
     companion object {
         /** A damaged settings file is replaced with defaults instead of failing every read. */
@@ -59,6 +63,7 @@ class DataModule private constructor(
             return DataModule(
                 database = FetchDatabase.open(app),
                 preferences = settingsStore { app.preferencesDataStoreFile("settings") },
+                aiPreferences = settingsStore { app.preferencesDataStoreFile("ai") },
             )
         }
     }

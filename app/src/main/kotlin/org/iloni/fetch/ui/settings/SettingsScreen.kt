@@ -178,7 +178,7 @@ class SettingsActions(
  * Appearance offers the [appIconChoices], [appIcon] being the one in use, when there is a choice.
  * [clearing] mutes the clear row while a clear runs, and [adBlockerCheck] says how the ad
  * blocker's update check is going. [updatesContent] is the self-updater, shown as the Updates
- * page, [translationContent] the languages downloaded for translating, [sitesContent] every site's settings, shown as the Sites page, and [siteDataContent] what each
+ * page, [translationContent] the languages downloaded for translating, [aiContent] the AI providers, [sitesContent] every site's settings, shown as the Sites page, and [siteDataContent] what each
  * site stored, shown on the Browsing data page and filtered by the search that floats at the bottom of
  * the screen there, above the dock if there is one. A device that [foldsBetweenTiers] has the toolbar of either to
  * customize, any other only its own. [pageBack] is how far a Back gesture has taken a page opened from
@@ -202,6 +202,7 @@ internal fun SettingsScreen(
     adBlockerCheck: AdBlockerCheck = AdBlockerCheck.None,
     updatesContent: (@Composable () -> Unit)? = null,
     translationContent: (@Composable () -> Unit)? = null,
+    aiContent: (@Composable () -> Unit)? = null,
     sitesContent: (@Composable () -> Unit)? = null,
     siteDataContent: (@Composable (SiteDataListState) -> Unit)? = null,
     pageBack: () -> Float = { 0f },
@@ -231,6 +232,7 @@ internal fun SettingsScreen(
             onClearRequest = { clearDialogOpen = true },
             updatesContent = updatesContent,
             translationContent = translationContent,
+            aiContent = aiContent,
             sitesContent = sitesContent,
             siteDataContent = siteDataContent,
             siteData = siteData,

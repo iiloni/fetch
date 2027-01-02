@@ -24,6 +24,13 @@ paths:
 - Never pass a page's address to `loadUrl`: that is the user's own. A page's link carries its `LinkSource` (`docs/code/links.md`).
 - Nothing of a private tab is written to disk.
 
+## AI providers
+
+- A key leaves `AiRepository.access` for one request by `AiClient`, and goes nowhere else: no log, error, saved state or address. Log a class name or an `AiProblem`, never an exception's message.
+- Nothing is sent to a provider but on the user's tap, and nothing of a private tab at all.
+- What a page says and what a model answers are both untrusted: show an answer as plain text, and never act on it (ADR 0011).
+- Android no longer keeps Fetch's own requests from plain HTTP. Any other client than `AiHttp` must insist on HTTPS itself.
+
 ## The launcher entry
 
 - Never rename or remove the manifest's `*Icon` aliases: Android remembers which is enabled by name, so an installed app could

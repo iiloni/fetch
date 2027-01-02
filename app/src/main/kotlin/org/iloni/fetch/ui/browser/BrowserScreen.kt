@@ -140,6 +140,7 @@ import org.iloni.fetch.core.engine.RenderBackend
 import org.iloni.fetch.downloads.FetchDownloadManager
 import org.iloni.fetch.images.ImageActions
 import org.iloni.fetch.media.MediaPlaybackTracker
+import org.iloni.fetch.summary.PageSummaries
 import org.iloni.fetch.tier.LayoutTier
 import org.iloni.fetch.tier.LayoutTierPolicy
 import org.iloni.fetch.tier.WindowGeometry
@@ -241,6 +242,7 @@ import org.iloni.fetch.ui.split.TabDragLayer
 import org.iloni.fetch.ui.split.TabDragTarget
 import org.iloni.fetch.ui.split.rememberSplitRoom
 import org.iloni.fetch.ui.split.rememberTabDrag
+import org.iloni.fetch.ui.summary.summaryMenuItem
 import org.iloni.fetch.ui.tabs.RunNewTabEntrance
 import org.iloni.fetch.ui.tabs.SideTargets
 import org.iloni.fetch.ui.tabs.TabCard
@@ -289,7 +291,7 @@ import kotlin.math.roundToInt
  * gives up the keyboard, focus and Back, lets the status bar's icons follow the theme and holds
  * back its ad blocker banner. The bar has controls for the media [media] follows and shows
  * the [downloads]' progress, and [downloadNotices] as they start and end.
- * [images] saves, copies and shares images held in a page. A cold start's [splash] is told when the first screen is settled,
+ * [images] saves, copies and shares images held in a page, and [summaries] summarizes one. A cold start's [splash] is told when the first screen is settled,
  * and hands its icon to the new tab page's wordmark. [recentsCover] is told when private browsing shows.
  */
 @Composable
@@ -309,6 +311,7 @@ fun BrowserScreen(
     downloadNotices: DownloadNotices? = null,
     media: MediaPlaybackTracker? = null,
     images: ImageActions = LocalContext.current.appContainer.images,
+    summaries: PageSummaries? = null,
     onOpenSettings: ((SettingsPage) -> Unit)? = null,
     covered: Boolean = false,
     splash: SplashHandoff? = null,
@@ -2423,6 +2426,8 @@ fun BrowserScreen(
                             },
                         )
                     },
+                summaries = summaries,
+                onOpenAiSettings = { onOpenSettings?.invoke(SettingsPage.Ai) },
                 isPrivate = tabs.isPrivate,
                 back = sheetBack,
                 takesBack = !covered,
@@ -2505,6 +2510,9 @@ fun BrowserScreen(
                             closing,
                             tools =
                                 listOfNotNull(
+                                    summaries?.let {
+                                        summaryMenuItem(it, session, page, closing) { openSheet(LibrarySheet.Summary) }
+                                    },
                                     devConsoleMenuItem(devConsole, closing, hasPage = !isOnNewTabPage)
                                         .takeIf { browserSettings.isDevConsoleOn },
                                 ),

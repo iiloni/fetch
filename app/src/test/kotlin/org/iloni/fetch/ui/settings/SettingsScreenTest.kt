@@ -1238,7 +1238,7 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun theFirstSectionStartsWithToolbarAndEndsWithTranslation() {
+    fun theFirstSectionStartsWithToolbarAndEndsWithAi() {
         tier = LayoutTier.Expanded
         show()
         val listed =
@@ -1248,6 +1248,7 @@ class SettingsScreenTest {
                 SettingsPage.Appearance,
                 SettingsPage.Search,
                 SettingsPage.Translation,
+                SettingsPage.Ai,
             )
         val rest = SettingsPage.entries.filter { it.section != SettingsSection.Browsing && it.parent == null }
         val tops =

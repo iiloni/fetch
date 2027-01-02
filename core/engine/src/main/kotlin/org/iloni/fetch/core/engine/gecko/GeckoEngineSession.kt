@@ -52,6 +52,7 @@ import org.iloni.fetch.core.engine.PageImage
 import org.iloni.fetch.core.engine.PageImageResult
 import org.iloni.fetch.core.engine.PagePlace
 import org.iloni.fetch.core.engine.PageSelection
+import org.iloni.fetch.core.engine.PageText
 import org.iloni.fetch.core.engine.PageTranslation
 import org.iloni.fetch.core.engine.PageTranslator
 import org.iloni.fetch.core.engine.SitePermissionChoice
@@ -708,6 +709,9 @@ internal class GeckoEngineSession(
             }
         return frame?.takeUnless { it.isEmptyCapture() }
     }
+
+    override suspend fun extractText(maxChars: Int): PageText? =
+        if (closed || isPrivate || state.value.isBlank) null else session.readPageText(maxChars)
 
     override suspend fun samplePageEdgeColors(): PageEdgeColors? {
         val target = view ?: return null

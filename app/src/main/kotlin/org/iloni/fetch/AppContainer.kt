@@ -17,12 +17,15 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.iloni.fetch.ai.AiClient
+import org.iloni.fetch.ai.HttpAiClient
 import org.iloni.fetch.appicon.AppIcons
 import org.iloni.fetch.browser.BrowserController
 import org.iloni.fetch.browser.FaviconStore
 import org.iloni.fetch.browser.TabThumbnailStore
 import org.iloni.fetch.browser.shortcutIconOrigins
 import org.iloni.fetch.core.data.DataModule
+import org.iloni.fetch.core.data.ai.AiRepository
 import org.iloni.fetch.core.data.bookmarks.BookmarkRepository
 import org.iloni.fetch.core.data.downloads.DownloadRepository
 import org.iloni.fetch.core.data.history.HistoryRepository
@@ -45,6 +48,7 @@ import org.iloni.fetch.images.ImageHandover
 import org.iloni.fetch.images.copyImage
 import org.iloni.fetch.media.MediaPlaybackTracker
 import org.iloni.fetch.media.MediaSessionBridge
+import org.iloni.fetch.summary.PageSummaries
 import org.iloni.fetch.ui.ThemeChoice
 import org.iloni.fetch.ui.library.BrowsingDataCleaner
 import org.iloni.fetch.ui.library.LibraryRepositories
@@ -65,13 +69,14 @@ import java.io.File
  * [engineFactory] lets tests run the whole app on a fake engine; GeckoView allows one
  * runtime per process, and tests never start it. [systemDownloadsFactory] does the same for
  * Android's `DownloadManager`, [downloadStorageFactory] for the public Downloads folder, and
- * [updateClientFactory] for the self-updater's network.
+ * [updateClientFactory] for the self-updater's network and [aiClientFactory] for the AI providers'.
  */
 class AppContainer(
     context: Context,
     systemDownloadsFactory: (Context) -> SystemDownloadManager = ::AndroidSystemDownloadManager,
     downloadStorageFactory: (Context) -> DownloadStorage = { MediaStoreDownloads(it) },
     private val updateClientFactory: () -> UpdateClient = ::HttpUpdateClient,
+    private val aiClientFactory: () -> AiClient = { HttpAiClient() },
     engineFactory: (Context) -> BrowserEngine = { GeckoBrowserEngine(it) },
 ) {
     private val appContext = context.applicationContext
@@ -193,6 +198,13 @@ class AppContainer(
     val siteOverrides: SiteOverrideRepository get() = data.siteOverrides
     val downloads: DownloadRepository get() = data.downloads
     val savedTabs: SavedTabRepository get() = data.savedTabs
+    val ai: AiRepository get() = data.ai
+
+    /** The AI providers' network (spec: AI). */
+    val aiClient: AiClient by lazy { aiClientFactory() }
+
+    /** Summaries of pages, each only when the user asks for it (spec: AI). */
+    val summaries: PageSummaries by lazy { PageSummaries(appScope, browser.tabs, ai, aiClient) }
 
     /**
      * The menu's Bookmarks and History sheets. Clearing everything also clears the engine's
