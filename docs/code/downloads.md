@@ -47,5 +47,14 @@ Behavior: `docs/spec.md`, "Engine and privacy" (Downloads, Media) and "While som
   is lost.
 - `MediaSessionBridge` puts that tab into a platform `MediaSession`, a media notification (`MediaActionReceiver` for its buttons) and audio focus. A private tab's media
   shows a generic title.
+- `MediaPlaybackService`, a `mediaPlayback` foreground service with that same notification, has Android leave Fetch and its pages' processes running, and give
+  them the audio, out of sight. The bridge starts it whenever media plays, and its `hold` says for how long:
+  - `Awake` while media plays and for 30 seconds after, with a wake lock, as Gecko's own is gone between two tracks. Media that goes away altogether
+    gets those 30 seconds only out of sight (`awaitNextTrack`).
+  - `Resting` for the rest of the 10 minutes after a pause, without the lock. Then `None`, which ends it and leaves the notification of paused media.
+  - Stop, a swipe on the notification, and Fetch swiped out of the app switcher end it at once.
+- Android refuses that start out of sight unless the user asked for it (the notification, the lock screen, a headset). The media then plays for as long as Android lets it,
+  and the service is tried again as Fetch is back on screen.
+- Out of sight, the audio focus is asked for only once the service is up: Android 15 and later refuse it before.
 - `media/PictureInPicture` enters by itself during fullscreen playback, in the video's aspect ratio clamped to Android's limits. Only the
   page shows in the small window, and closing it pauses the media.

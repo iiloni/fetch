@@ -702,7 +702,7 @@ entry, they may mark it **Reviewed** or delete it.
   for the lock screen and the system's media controls (media-session notifications are
   exempt from `POST_NOTIFICATIONS`), but Android may still end the process during long
   background audio. A `mediaPlayback` foreground service is the follow-up if that shows up
-  on device. A notification left by an ended process clears itself on its next tap.
+  on device (since FET-74 there is one: Android froze Fetch within seconds of another app coming up). A notification left by an ended process clears itself on its next tap.
 - **Fullscreen** was already immersive with Back leaving it (FET-8); this PR leaves it as is.
 - **`/code-review` findings and dispositions.** Nine fixed, one kept:
   - The dialog showed the site's raw name while a sanitized one was saved (an `.apk` could

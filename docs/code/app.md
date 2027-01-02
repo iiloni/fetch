@@ -19,7 +19,8 @@ Decisions: ADR 0001 (engine, modules, dependency injection), 0002 (splash, icons
 - It is the engine's `EngineActivityLauncher` (`ActivityResultEngineLauncher`, in `ui/prompts`), which starts WebAuthn's Google Play
   services sheets and returns their results.
 - The manifest declares `CREDENTIAL_MANAGER_SET_ORIGIN` for passkeys; camera, microphone and location for sites the
-  user allows; picture-in-picture for the activity; and notifications and the foreground service for downloads.
+  user allows; picture-in-picture for the activity; notifications and the foreground service
+  for downloads; and another for media that plays out of sight (`mediaPlayback`, [downloads.md](downloads.md)).
 
 ## Theme and splash
 

@@ -29,6 +29,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!--
+        A page's audio keeps playing behind other apps and with the screen off
+        (media/MediaPlaybackService). Android grants it without asking.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- The hardware permissions above must not make Fetch require the hardware behind them. -->
     <uses-feature
@@ -170,6 +175,11 @@
         <receiver
             android:name=".media.MediaActionReceiver"
             android:exported="false" />
+        <!-- Runs while a page plays media, and for a while after it was paused. -->
+        <service
+            android:name=".media.MediaPlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- Runs while downloads are being saved; its receiver is the notification's Cancel. -->
         <service
